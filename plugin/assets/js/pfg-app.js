@@ -113,7 +113,7 @@
     if (s && s.kind === 'browser') {
       kindEl.appendChild(note('warn', [
         h('div', {}, [
-          'You are signed in with a key kept in this browser. Payments are not available, and this account is lost if you clear your browser data. For a lasting account that can set up payments, use a signer app or a browser extension. ',
+          'You are signed in with an account tied to your browser. Consider a permanent account to avoid losing access. You can do this later. ',
           moreInfoLink(),
         ]),
         h('div', { class: 'pfg-row', style: 'margin-top:10px' }, [btn('Upgrade my sign-in', 'pfg-btn-primary', function () { openLogin(view === 'editor' ? null : showHostedList, { upgrade: true }); })]),

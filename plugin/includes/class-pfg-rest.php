@@ -297,7 +297,8 @@ class PFG_Rest {
 		$has_recipients = ! empty( $model['value']['recipients'] );
 		$has_funding    = ! empty( $model['funding']['url'] );
 		if ( $has_recipients || $has_funding ) {
-			return new WP_Error( 'pfg_payments_locked', 'Payments are not supported when you sign in with a key kept in this browser. Sign in with a signer app or a browser extension to set up payments.', array( 'status' => 403 ) );
+			// Wording kept in step with the note in pfg-editor.js (the two must read the same).
+			return new WP_Error( 'pfg_payments_locked', 'Payments are not supported when you sign in with a key kept in this browser. To set up payments, use a signer app or a browser extension.', array( 'status' => 403 ) );
 		}
 		return null;
 	}

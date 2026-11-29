@@ -85,7 +85,7 @@ click('Move feed'); $('#pfg-move-url').value = 'https://new.example.com/acme.xml
 ok(w.PFGHosting.moves.length === 1 && w.PFGHosting.moves[0][0] === 7 && w.PFGHosting.moves[0][1] === 'https://new.example.com/acme.xml' && !$('.pfg-overlay') && /Feed moved/.test(w.document.body.textContent), 'confirming moves the feed, closes the window and shows a message');
 // ---- browser-key account: reminder bar and upgrade
 sess.kind = 'browser'; extPresent = true; opened.back();
-ok($$('button').some(b => b.textContent === 'Upgrade my sign-in') && /key kept in this browser/.test($('.pfg-bar').parentNode.textContent) && /Payments are not available/.test(w.document.body.textContent), 'browser-key account: persistent reminder with an Upgrade button');
+ok($$('button').some(b => b.textContent === 'Upgrade my sign-in') && /account tied to your browser\. Consider a permanent account to avoid losing access\. You can do this later\./.test($('.pfg-bar').parentNode.textContent) && !/key kept in this browser|Payments are not available|clear your browser data/.test($('.pfg-bar').parentNode.textContent), 'browser-key account: persistent reminder with an Upgrade button and the shortened wording');
 ok($$('button').find(b => b.textContent === 'Upgrade my sign-in').closest('.pfg-note-warn'), 'the Upgrade my sign-in button sits inside the in-browser-key message box');
 click('Upgrade my sign-in'); ok($('.pfg-overlay') && /Upgrade your sign-in/.test($('.pfg-overlay h2').textContent) && !tabNames().includes('Create account') && !tabNames().includes('This browser'), 'upgrade window offers only signer app / extension tabs');
 click('Sign in with extension'); await tick(); await tick();
