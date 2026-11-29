@@ -44,3 +44,8 @@ Findings from the owner-requested security review. Do not implement until the ow
 76. Low. Leftover .pfg temp files if a feed write fails part-way. Fix: remove the temp file on every failure path and sweep stale ones.
 77. Low. The suspended-feeds folder relies on .htaccess (ignored by nginx); the HMAC-derived names are the real protection. Fix: say so in the docs and the admin screen, and offer an nginx snippet.
 78. Low. Search amplification: one search can trigger up to 9 outbound Music Index calls, and details_for_guid 404s are not cached. Fix: cache misses briefly and lower the per-search detail lookups.
+
+
+## New (2026-11-28)
+
+79. button to share the data with the artist. (Owner, 2026-11-28.)
