@@ -12,12 +12,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 class PFG_Installer {
 
 	const DB_VERSION_OPTION = 'pfg_db_version';
-	const DB_VERSION        = '4';
+	const DB_VERSION        = '5';
 
 	/**
 	 * Table name helper.
 	 *
-	 * @param string $name accounts|sessions|nonces|feeds.
+	 * @param string $name accounts|sessions|nonces|feeds|limits.
 	 * @return string
 	 */
 	public static function table( $name ) {
@@ -61,6 +61,7 @@ class PFG_Installer {
 		$sessions = self::table( 'sessions' );
 		$nonces   = self::table( 'nonces' );
 		$feeds    = self::table( 'feeds' );
+		$limits   = self::table( 'limits' );
 
 		// Accounts are keyed by Nostr public key (hex). They are not WordPress users.
 		dbDelta(
@@ -120,6 +121,17 @@ class PFG_Installer {
 				KEY status (status)
 			) {$charset};"
 		);
+
+		// Rate limiting (v5): one row per bucket and caller, counted with atomic UPDATEs.
+		dbDelta(
+			"CREATE TABLE {$limits} (
+				bk char(32) NOT NULL,
+				hits int(10) unsigned NOT NULL DEFAULT 0,
+				expires int(10) unsigned NOT NULL,
+				PRIMARY KEY  (bk),
+				KEY expires (expires)
+			) {$charset};"
+		);
 	}
 
 	/**
@@ -127,7 +139,7 @@ class PFG_Installer {
 	 */
 	public static function drop_tables() {
 		global $wpdb;
-		foreach ( array( 'accounts', 'sessions', 'nonces', 'feeds' ) as $t ) {
+		foreach ( array( 'accounts', 'sessions', 'nonces', 'feeds', 'limits' ) as $t ) {
 			$wpdb->query( 'DROP TABLE IF EXISTS ' . self::table( $t ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 		}
 		delete_option( self::DB_VERSION_OPTION );

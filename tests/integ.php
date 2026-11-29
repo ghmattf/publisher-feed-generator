@@ -300,6 +300,21 @@ ok(code(call('POST', '/lookup/search', ['q' => 'x&limit=999#'])) === 200 && strp
 $GLOBALS['__http'] = fn($u, $a) => new WP_Error('x', 'down'); ok(code(call('POST', '/lookup/search', ['q' => 'anything'])) === 502, 'Music Index down -> 502 with friendly message');
 $GLOBALS['__tr'] = []; $hit429 = false; for ($i = 0; $i < 25; $i++) { if (code(call('POST', '/lookup/search', ['q' => 'abc'])) === 429) { $hit429 = true; break; } } ok($hit429, 'lookups are rate limited (429)');
 
+// ---- the limiter counts in its own table with atomic statements (TODO 74)
+$limWho = '203.0.113.7';
+$lim = 0; for ($i = 0; $i < 3; $i++) if (PFG_Auth::rate_limit('test_bucket', 3, 60, $limWho) === true) $lim++;
+ok($lim === 3, 'rate limiter allows exactly the window\'s worth of requests');
+$limBlocked = PFG_Auth::rate_limit('test_bucket', 3, 60, $limWho);
+ok(is_wp_error($limBlocked) && $limBlocked->get_error_code() === 'pfg_rate' && $limBlocked->get_error_data()['status'] === 429, 'the next request in the same window is refused with 429');
+ok(PFG_Auth::rate_limit('test_bucket', 3, 60, '203.0.113.8') === true, 'a different caller has its own count');
+$limKey = substr(hash('sha256', 'test_bucket|' . $limWho), 0, 32);
+$wpdb->query("UPDATE wp_pfg_limits SET expires = " . (time() - 1) . " WHERE bk = '" . $limKey . "'"); // the window runs out
+ok(PFG_Auth::rate_limit('test_bucket', 3, 60, $limWho) === true, 'once the window has run out the next request opens a new one');
+$lim = 0; for ($i = 0; $i < 2; $i++) if (PFG_Auth::rate_limit('test_bucket', 3, 60, $limWho) === true) $lim++;
+ok($lim === 2 && is_wp_error(PFG_Auth::rate_limit('test_bucket', 3, 60, $limWho)), 'the new window counts from one again and is limited too');
+ok(!array_filter(array_keys($GLOBALS['__tr']), fn($k) => strpos($k, 'pfg_rl_') === 0), 'the limiter keeps no transient (option) rows');
+$wpdb->query("DELETE FROM wp_pfg_limits");
+
 $_COOKIE['pfg_session'] = $savedCookie; $GLOBALS['__tr'] = [];
 // ---- browser-key accounts: payments locked server-side
 $skC = bin2hex(random_bytes(32)); $nC = nonce();

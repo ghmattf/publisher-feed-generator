@@ -32,16 +32,52 @@ class PFG_Auth {
 
 	/**
 	 * Fixed-window rate limit. Returns true when allowed, a WP_Error when not.
+	 *
+	 * The count lives in its own table (one row per bucket and caller) and every change is a
+	 * single statement, so concurrent requests queue on the row lock instead of reading the
+	 * same number and writing it back: a burst cannot slip past the limit.
 	 */
 	public static function rate_limit( $bucket, $max, $window, $who = null ) {
+		global $wpdb;
 		$who  = null === $who ? self::client_ip() : $who;
-		$key  = 'pfg_rl_' . substr( hash( 'sha256', $bucket . '|' . $who ), 0, 32 );
-		$hits = (int) get_transient( $key );
-		if ( $hits >= $max ) {
-			return new WP_Error( 'pfg_rate', 'Too many requests. Please wait a moment and try again.', array( 'status' => 429 ) );
+		$key  = substr( hash( 'sha256', $bucket . '|' . $who ), 0, 32 );
+		$t    = PFG_Installer::table( 'limits' );
+		$now  = time();
+		$max  = (int) $max;
+		$win  = (int) $window;
+		$hits = (int) $max;
+		$sql  = "UPDATE {$t} SET hits = hits + 1 WHERE bk = %s AND expires > %d AND hits < %d"; // phpcs:ignore WordPress.DB.PreparedSQL
+
+		// Housekeeping: a caller nobody has heard from for a day leaves no row behind.
+		// (The rows the old transient limiter left in wp_options expire on their own.) // phpcs:ignore
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$t} WHERE expires < %d", $now - DAY_IN_SECONDS ) ); // phpcs:ignore
+
+		// 1. The window is still running and there is room left: this request is counted.
+		if ( 1 === (int) $wpdb->query( $wpdb->prepare( $sql, $key, $now, $hits ) ) ) { // phpcs:ignore
+			return true;
 		}
-		set_transient( $key, $hits + 1, $window );
-		return true;
+
+		$row = $wpdb->get_row( $wpdb->prepare( "SELECT hits, expires FROM {$t} WHERE bk = %s", $key ), ARRAY_A ); // phpcs:ignore
+		if ( ! $row ) {
+			// 2. First request from this caller: make the row (the primary key makes a
+			// concurrent duplicate fail, and the loser counts into the winner's row below).
+			if ( $wpdb->query( $wpdb->prepare( "INSERT INTO {$t} (bk, hits, expires) VALUES (%s, 1, %d)", $key, $now + $win ) ) ) { // phpcs:ignore
+				return true;
+			}
+		} elseif ( (int) $row['expires'] <= $now ) {
+			// 3. The window has run out: open the next one, but only while it is still
+			// closed (a concurrent request may have opened it a moment ago).
+			if ( 1 === (int) $wpdb->query( $wpdb->prepare( "UPDATE {$t} SET hits = 1, expires = %d WHERE bk = %s AND expires <= %d", $now + $win, $key, $now ) ) ) { // phpcs:ignore
+				return true;
+			}
+		}
+
+		// 4. Lost a race in 2 or 3: the row now exists with a running window, so count once more.
+		if ( 1 === (int) $wpdb->query( $wpdb->prepare( $sql, $key, $now, $hits ) ) ) { // phpcs:ignore
+			return true;
+		}
+
+		return new WP_Error( 'pfg_rate', 'Too many requests. Please wait a moment and try again.', array( 'status' => 429 ) );
 	}
 
 	/* ------------------------------------------------------------------ */
