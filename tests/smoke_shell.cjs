@@ -10,7 +10,7 @@ let fails = 0; const ok = (c, m) => { console.log(c ? 'ok  :' : 'FAIL:', m); if 
 // fake nostr + hosting
 w.PFGNostr = {};
 let forgot = 0, extPresent = false, extUsed = 0, sess = null, listed = [{ id: 7, slug: 'acme', title: 'Acme', status: 'published', url: 'https://phafe.com/acme.xml', guid: 'g' }];
-w.PFGHosting = { init: () => true, upgraded: 0, upgradeAccount: async (p) => { await p; w.PFGHosting.upgraded++; sess = { npub: 'npub1abcdefghijklmnopqrstuvwxyz', csrf: 'c', feeds: [], kind: 'signer' }; return sess; }, moves: [], moveFeed: async (id, u) => { w.PFGHosting.moves.push([id, u]); }, hasBrowserKey: () => w.__bk === true, forgetBrowserKey: () => { w.__bk = false; }, browserKeyName: () => "", createBrowserAccount: async () => ({}), connectBrowserKey: async () => ({}), on() {}, getSession: () => sess, resume: async () => null, logout: async () => { sess = null; },
+w.PFGHosting = { init: () => true, upgraded: 0, upgradeAccount: async (p) => { await p; w.PFGHosting.upgraded++; sess = { npub: 'npub1abcdefghijklmnopqrstuvwxyz', csrf: 'c', feeds: [], kind: 'signer' }; return sess; }, moves: [], moveFeed: async (id, u) => { w.PFGHosting.moves.push([id, u]); }, hasBrowserKey: () => w.__bk === true, forgetBrowserKey: () => { w.__bk = false; }, browserKeyName: () => "", browserKeyProtected: () => w.__bkWrapped !== false, browserKeyUnlocked: () => false, setUnlockUi: fn => { w.__unlockUi = fn; }, unlockBrowserKey: async p => { w.__usedPass = p; return 'a'.repeat(64); }, createBrowserAccount: async (n, p) => { w.__madePass = p; return {}; }, connectBrowserKey: async p => { w.__usedPass = p; return {}; }, on() {}, getSession: () => sess, resume: async () => null, logout: async () => { sess = null; },
   listFeeds: async () => listed, connectBunker: async () => 'pk', hasExtension: () => extPresent, connectExtension: async () => { extUsed++; return 'pk'; }, npubOf: pk => 'npub1for' + pk, forgetSigner: () => { forgot++; }, login: async () => { sess = { npub: 'npub1abcdefghijklmnopqrstuvwxyz', csrf: 'c', feeds: [] }; return sess; },
   startNostrConnect: () => ({ uri: 'nostrconnect://x', qr: '<svg></svg>', done: new Promise(() => {}), cancel() {} }) };
 w.eval(fs.readFileSync(P + 'pfg-core.js', 'utf8'));
@@ -85,7 +85,7 @@ click('Move feed'); $('#pfg-move-url').value = 'https://new.example.com/acme.xml
 ok(w.PFGHosting.moves.length === 1 && w.PFGHosting.moves[0][0] === 7 && w.PFGHosting.moves[0][1] === 'https://new.example.com/acme.xml' && !$('.pfg-overlay') && /Feed moved/.test(w.document.body.textContent), 'confirming moves the feed, closes the window and shows a message');
 // ---- browser-key account: reminder bar and upgrade
 sess.kind = 'browser'; extPresent = true; opened.back();
-ok($$('button').some(b => b.textContent === 'Upgrade my sign-in') && /key kept in this browser/.test($('.pfg-bar').parentNode.textContent) && /Payments are not available/.test(w.document.body.textContent), 'browser-key account: persistent reminder with an Upgrade button');
+ok($$('button').some(b => b.textContent === 'Upgrade my sign-in') && /account tied to your browser\. Consider a permanent account to avoid losing access\. You can do this later\./.test($('.pfg-bar').parentNode.textContent) && !/key kept in this browser|Payments are not available|clear your browser data/.test($('.pfg-bar').parentNode.textContent), 'browser-key account: persistent reminder with an Upgrade button and the shortened wording');
 ok($$('button').find(b => b.textContent === 'Upgrade my sign-in').closest('.pfg-note-warn'), 'the Upgrade my sign-in button sits inside the in-browser-key message box');
 click('Upgrade my sign-in'); ok($('.pfg-overlay') && /Upgrade your sign-in/.test($('.pfg-overlay h2').textContent) && !tabNames().includes('Create account') && !tabNames().includes('This browser'), 'upgrade window offers only signer app / extension tabs');
 click('Sign in with extension'); await tick(); await tick();
@@ -100,6 +100,9 @@ click('Close'); ok(!$('.pfg-overlay'), 'Feed URL window closes');
 // Forget this key: the whole Get started window is drawn again ("Create a new account" is back)
 sess = null; w.__bk = true; w.confirm = () => true; opened.needSignIn(() => {});
 ok($('.pfg-overlay') && !$('#pfg-newname') && !$$('button').some(b => b.textContent === 'Create a new account') && $$('button').some(b => b.textContent === 'Forget this key'), 'a kept browser key: "Create a new account" is not offered, "Forget this key" is');
+ok($('#pfg-key-pass') && $('#pfg-key-pass').type === 'password' && !$('#pfg-key-pass2'), 'signing in with the kept key asks for its passphrase');
+click("Sign in with this browser's key");
+ok(/Enter the passphrase for the key kept in this browser\./.test($('.pfg-overlay').textContent) && w.__usedPass === undefined, 'with no passphrase nothing is unlocked and nothing is signed in');
 click('Forget this key');
 ok($('.pfg-overlay') && !$('#pfg-newname') && $$('button').some(b => b.textContent === 'Create a new account') && /Already using Nostr\?/.test($('.pfg-overlay').textContent), 'after "Forget this key" the Get started screen is redrawn with "Create a new account"');
 w.__bk = false; click('Cancel');
@@ -110,5 +113,14 @@ click('Get started');
 ok($('.pfg-overlay'), 'sign-in window opens for the zero-feed account');
 click('Paste bunker link'); $('#pfg-bunker').value = 'bunker://abc'; click('Connect'); await tick(); await tick();
 ok(opened.hosted && opened.hosted.id === null && !$('.pfg-overlay') && !/My feeds/.test(w.document.body.textContent), 'sign-in with no feeds goes straight to the new-feed editor (no "New feed" click)');
+// ---- creating an account: the passphrase is asked for twice and handed to the key maker
+w.__bk = false; opened.needSignIn(() => {});
+ok($('#pfg-new-pass') && $('#pfg-new-pass').type === 'password' && $('#pfg-new-pass2') && $('#pfg-new-pass2').type === 'password' && /cannot be recovered if you forget it/.test($('.pfg-overlay').textContent), 'creating an account asks for a passphrase (twice) and says it cannot be recovered');
+click('Create a new account');
+ok(/at least 8 characters/.test($('.pfg-overlay').textContent) && w.__madePass === undefined, 'an empty passphrase is refused before any key is made');
+$('#pfg-new-pass').value = 'long enough phrase'; click('Create a new account');
+ok(/The two passphrases are not the same/.test($('.pfg-overlay').textContent) && w.__madePass === undefined, 'the two passphrases must match');
+$('#pfg-new-pass2').value = 'long enough phrase'; click('Create a new account'); await tick(); await tick();
+ok(w.__madePass === 'long enough phrase' && !$('.pfg-overlay'), 'matching passphrases create the account and the passphrase reaches the key maker');
 console.log(fails ? fails + ' FAILURES' : 'shell smoke test passed'); process.exit(fails ? 1 : 0);
 })();

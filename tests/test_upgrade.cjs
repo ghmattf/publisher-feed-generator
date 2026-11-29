@@ -9,6 +9,9 @@ const w = dom.window; let fails = 0; const ok = (c, m) => { console.log(c ? 'ok 
 const U = 'https://phafe.com/wp-json/pfg/v1/';
 const urls = { nonce: U + 'auth/nonce', login: U + 'auth/login', me: U + 'me', logout: U + 'auth/logout', feeds: U + 'me/feeds', feedTemplate: U + 'me/feeds/0', upgrade: U + 'me/upgrade' };
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
+// jsdom has no WebCrypto subtle: hand it Node's, so the passphrase wrapping runs for real
+Object.defineProperty(w.crypto, 'subtle', { value: crypto.webcrypto.subtle, configurable: true });
+w.TextEncoder = TextEncoder; w.TextDecoder = TextDecoder;
 let n = 0, kind = 'browser', pubkey = null, upgradeReq = null, upgradeStatus = 200;
 w.fetch = async (url, opts) => {
   const reply = (status, data) => ({ ok: status < 400, status, json: async () => data });
@@ -26,10 +29,25 @@ w.PFGNostr = { SimplePool: class {}, nip19: {}, sha256Hex: sha, generateSecretKe
 w.eval(fs.readFileSync(P + 'pfg-hosting.js', 'utf8'));
 const H = w.PFGHosting; H.init({ urls, relays: [] });
 
-const oldPk = await H.createBrowserAccount('Mia');
+const PASS = 'correct horse battery';
+const oldPk = await H.createBrowserAccount('Mia', PASS);
 let s = await H.login();
 ok(s.kind === 'browser' && H.hasBrowserKey() && s.pubkey === oldPk, 'precondition: signed in with a browser key');
-const oldSk = JSON.parse(w.localStorage.getItem('pfg_browser_key')).sk;
+const stored = JSON.parse(w.localStorage.getItem('pfg_browser_key'));
+ok(stored.v === 2 && !stored.sk && stored.salt && stored.iv && stored.ct && stored.name === 'Mia' && typeof stored.created === 'number', 'the key is wrapped with its passphrase (salt, iv, ciphertext) and is never stored in the clear');
+ok(H.browserKeyProtected() && H.browserKeyUnlocked(), 'the kept key is protected and unlocked while the page lives');
+
+// signing out locks the key again — the state a fresh page load has (the key only lives in memory)
+await H.logout();
+ok(!H.hasSigner() && !H.browserKeyUnlocked() && H.hasBrowserKey(), 'after signing out the kept key is locked, not silently available');
+let wrong = null; try { await H.unlockBrowserKey('not the passphrase'); } catch (e) { wrong = e; }
+ok(wrong && /does not open the key kept in this browser/.test(wrong.message) && !H.hasSigner(), 'a wrong passphrase is refused with a plain message');
+let short = null; try { await H.unlockBrowserKey('abc'); } catch (e) { short = e; }
+ok(short && /at least 8 characters/.test(short.message), 'a short passphrase is refused before anything is tried');
+let prompts = 0;
+H.setUnlockUi(() => { prompts++; return H.unlockBrowserKey(PASS); });
+s = await H.login();
+ok(prompts === 1 && s.kind === 'browser' && s.pubkey === oldPk && H.getSession().kind === 'browser', 'signing back in asks for the passphrase once and opens the same account again');
 
 // the new signer (a pretend extension with a different key)
 const sk2 = T.generateSecretKey(), pk2 = T.getPublicKey(sk2);
@@ -39,6 +57,7 @@ w.nostr = { getPublicKey: async () => pk2, signEvent: async function (t) { retur
 upgradeStatus = 409; let err = null;
 try { await H.upgradeAccount(H.connectExtension()); } catch (e) { err = e; }
 ok(err && /already has an account/.test(err.message), 'server refusal reaches the person');
+ok(prompts === 1, 'the key stayed unlocked: the upgrade needed no second passphrase prompt');
 ok(H.hasBrowserKey() && H.getSession().kind === 'browser' && H.hasSigner() && w.sessionStorage.getItem('pfg_signer') === '{"local":true}', 'after a failed upgrade the browser key is kept and is the active signer again');
 
 // 2. success
@@ -54,8 +73,14 @@ ok([evOld, evNew].every(e => tg(e, 'u') === urls.upgrade && tg(e, 'method') === 
 ok(tg(evOld, 'nonce') !== tg(evNew, 'nonce'), 'each event has its own nonce');
 ok(upgradeReq.h['X-PFG-CSRF'] === 'c1', 'session CSRF header sent');
 ok(!H.hasBrowserKey() && w.localStorage.getItem('pfg_browser_key') === null, 'the key kept in this browser is removed after a successful upgrade');
+ok(!H.browserKeyUnlocked(), 'nothing of the old key is left unlocked in memory either');
 ok(w.sessionStorage.getItem('pfg_signer') === '{"ext":true}', 'the extension is now the remembered signer');
 let err2 = null; try { await H.upgradeAccount(H.connectExtension()); } catch (e) { err2 = e; }
 ok(err2 && /Only an account made with a key kept in this browser/.test(err2.message), 'a signer account cannot start an upgrade');
+// an older key with no passphrase (made before this change) is protected as soon as one is chosen for it
+w.localStorage.setItem('pfg_browser_key', JSON.stringify({ sk: 'b'.repeat(64), name: 'Old', created: 1 }));
+await H.unlockBrowserKey('a brand new passphrase');
+const migrated = JSON.parse(w.localStorage.getItem('pfg_browser_key'));
+ok(migrated.v === 2 && !migrated.sk && migrated.salt && migrated.name === 'Old' && H.hasSigner(), 'an older unprotected key is wrapped with the passphrase chosen for it');
 console.log(fails ? fails + ' FAILURES' : 'upgrade tests passed'); process.exit(fails ? 1 : 0);
 })();

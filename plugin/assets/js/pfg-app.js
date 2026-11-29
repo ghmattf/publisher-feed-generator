@@ -113,7 +113,7 @@
     if (s && s.kind === 'browser') {
       kindEl.appendChild(note('warn', [
         h('div', {}, [
-          'You are signed in with a key kept in this browser. Payments are not available, and this account is lost if you clear your browser data. For a lasting account that can set up payments, use a signer app or a browser extension. ',
+          'You are signed in with an account tied to your browser. Consider a permanent account to avoid losing access. You can do this later. ',
           moreInfoLink(),
         ]),
         h('div', { class: 'pfg-row', style: 'margin-top:10px' }, [btn('Upgrade my sign-in', 'pfg-btn-primary', function () { openLogin(view === 'editor' ? null : showHostedList, { upgrade: true }); })]),
@@ -372,6 +372,50 @@
       .catch(function (e) { setBanner('bad', errText(e)); });
   }
 
+  /* ---------------- passphrase prompt for the key kept in this browser ---------------- */
+  // pfg-hosting.js calls this when a signature is needed and the key is still locked (after a reload).
+  // Resolves with the key once the passphrase is right; rejects when the prompt is cancelled.
+  function unlockPrompt(rec) {
+    return new Promise(function (resolve, reject) {
+      var first = !!(rec && typeof rec.sk === 'string'); // an unprotected key: choose its passphrase now
+      var overlay = h('div', { class: 'pfg-app pfg-overlay' + (root && root.classList.contains('pfg-light') ? ' pfg-light' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': first ? 'Protect the key kept in this browser' : 'Enter your passphrase' });
+      var modal = h('div', { class: 'pfg-modal' });
+      overlay.appendChild(modal);
+      var done = false;
+      function close() { if (overlay.parentNode) overlay.parentNode.removeChild(overlay); document.removeEventListener('keydown', onKey); }
+      function finish(sk) { if (done) return; done = true; close(); resolve(sk); }
+      function cancel() { if (done) return; done = true; close(); reject(new Error('The passphrase was not entered.')); }
+      function onKey(ev) { if (ev.key === 'Escape') cancel(); }
+      document.addEventListener('keydown', onKey);
+      var pass = h('input', { type: 'password', id: 'pfg-unlock-pass', autocomplete: first ? 'new-password' : 'current-password', 'aria-label': 'Passphrase' });
+      var pass2 = first ? h('input', { type: 'password', id: 'pfg-unlock-pass2', autocomplete: 'new-password', 'aria-label': 'Repeat passphrase' }) : null;
+      var msg = h('div');
+      function go() {
+        var bad = !pass.value ? (first ? 'Choose a passphrase for the key kept in this browser.' : 'Enter the passphrase for the key kept in this browser.')
+          : (first && pass.value.length < 8 ? 'Please choose a passphrase of at least 8 characters.'
+          : (first && pass.value !== pass2.value ? 'The two passphrases are not the same.' : ''));
+        if (bad) { clear(msg); msg.appendChild(note('bad', bad)); (first && /same/.test(bad) ? pass2 : pass).focus(); return; }
+        clear(msg);
+        Host.unlockBrowserKey(pass.value).then(finish).catch(function (e) { clear(msg); msg.appendChild(note('bad', errText(e))); pass.focus(); });
+      }
+      modal.appendChild(h('h2', { text: first ? 'Protect the key kept in this browser' : 'Enter your passphrase' }));
+      modal.appendChild(h('p', { class: 'pfg-hint', text: first
+        ? 'This key is not protected yet. Choose a passphrase of at least 8 characters: it is asked for whenever this browser signs something.'
+        : 'The key kept in this browser is protected with a passphrase. Enter it to carry on.' }));
+      modal.appendChild(h('div', { class: 'pfg-field' }, [h('label', { for: 'pfg-unlock-pass', text: first ? 'New passphrase' : 'Passphrase' }), pass]));
+      if (pass2) modal.appendChild(h('div', { class: 'pfg-field', style: 'margin-top:8px' }, [h('label', { for: 'pfg-unlock-pass2', text: 'Repeat passphrase' }), pass2]));
+      modal.appendChild(msg);
+      modal.appendChild(h('div', { class: 'pfg-row', style: 'margin-top:12px' }, [
+        btn(first ? 'Protect and continue' : 'Unlock', 'pfg-btn-primary', go),
+        btn('Cancel', '', cancel),
+      ]));
+      pass.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') go(); });
+      if (pass2) pass2.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') go(); });
+      document.body.appendChild(overlay);
+      pass.focus();
+    });
+  }
+
   /* ---------------- sign-in window ---------------- */
   function openLogin(after, opts) {
     opts = opts || {};
@@ -467,9 +511,23 @@
     function tabNew() {
       clear(panel);
       if (Host.hasBrowserKey()) {
-        panel.appendChild(h('p', { text: 'A key from an account you made here is kept in this browser.' }));
-        panel.appendChild(h('div', { class: 'pfg-row' }, [
-          btn('Sign in with this browser\'s key', 'pfg-btn-primary', function () { finish(Host.connectBrowserKey(), 'Signing in…'); }),
+        // A key made before passphrases was stored unprotected: it is protected as it is signed in with here.
+        var wrapped = Host.browserKeyProtected ? Host.browserKeyProtected() : true;
+        panel.appendChild(h('p', { text: wrapped
+          ? 'A key from an account you made here is kept in this browser.'
+          : 'A key from an account you made here is kept in this browser. It is not protected yet: choose a passphrase for it now.' }));
+        var keyPass = h('input', { type: 'password', id: 'pfg-key-pass', autocomplete: 'current-password', 'aria-label': 'Passphrase' });
+        var keyPass2 = wrapped ? null : h('input', { type: 'password', id: 'pfg-key-pass2', autocomplete: 'new-password', 'aria-label': 'Repeat passphrase' });
+        panel.appendChild(h('div', { class: 'pfg-field' }, [h('label', { for: 'pfg-key-pass', text: wrapped ? 'Passphrase' : 'New passphrase' }), keyPass]));
+        if (keyPass2) panel.appendChild(h('div', { class: 'pfg-field', style: 'margin-top:8px' }, [h('label', { for: 'pfg-key-pass2', text: 'Repeat passphrase' }), keyPass2]));
+        panel.appendChild(h('div', { class: 'pfg-row', style: 'margin-top:10px' }, [
+          btn('Sign in with this browser\'s key', 'pfg-btn-primary', function () {
+            var bad = !keyPass.value ? 'Enter the passphrase for the key kept in this browser.'
+              : (keyPass2 && keyPass.value.length < 8 ? 'Please choose a passphrase of at least 8 characters.'
+              : (keyPass2 && keyPass.value !== keyPass2.value ? 'The two passphrases are not the same.' : ''));
+            if (bad) { status.replaceChildren(note('bad', bad)); (keyPass2 && /same/.test(bad) ? keyPass2 : keyPass).focus(); return; }
+            finish(Host.connectBrowserKey(keyPass.value), 'Signing in…');
+          }),
         ]));
         panel.appendChild(h('p', { class: 'pfg-hint', style: 'margin-top:12px' }, ['For a safer, lasting account that can set up payments, use a signer app or a browser extension. ', moreInfoLink()]));
         panel.appendChild(h('div', { class: 'pfg-row' }, [btn('Forget this key', 'pfg-btn-small pfg-btn-danger', function () {
@@ -482,9 +540,19 @@
     var createBlock = h('div');
     if (!Host.hasBrowserKey()) {
         createBlock.appendChild(h('p', { text: 'You can get started with this and move to a permanent solution later.' }));
+        var newPass = h('input', { type: 'password', id: 'pfg-new-pass', autocomplete: 'new-password', 'aria-label': 'Passphrase' });
+        var newPass2 = h('input', { type: 'password', id: 'pfg-new-pass2', autocomplete: 'new-password', 'aria-label': 'Repeat passphrase' });
+        createBlock.appendChild(h('div', { class: 'pfg-field' }, [h('label', { for: 'pfg-new-pass', text: 'Passphrase' }), newPass]));
+        createBlock.appendChild(h('div', { class: 'pfg-field', style: 'margin-top:8px' }, [h('label', { for: 'pfg-new-pass2', text: 'Repeat passphrase' }), newPass2]));
         createBlock.appendChild(h('div', { class: 'pfg-row', style: 'margin-top:10px; justify-content:center' }, [
-          btn('Create a new account', 'pfg-btn-primary', function () { finish(Host.createBrowserAccount(''), 'Creating your account…'); }),
+          btn('Create a new account', 'pfg-btn-primary', function () {
+            var bad = newPass.value.length < 8 ? 'Please choose a passphrase of at least 8 characters.'
+              : (newPass.value !== newPass2.value ? 'The two passphrases are not the same.' : '');
+            if (bad) { status.replaceChildren(note('bad', bad)); (/same/.test(bad) ? newPass2 : newPass).focus(); return; }
+            finish(Host.createBrowserAccount('', newPass.value), 'Creating your account…');
+          }),
         ]));
+        createBlock.appendChild(h('p', { class: 'pfg-hint', style: 'margin-top:12px' }, ['The passphrase protects the key kept in this browser. It is not stored anywhere, so it cannot be recovered if you forget it.']));
         createBlock.appendChild(h('p', { class: 'pfg-hint', style: 'margin-top:12px' }, ['IMPORTANT! This account only works in this browser, and is lost if you clear your browser data. Payments are not available until you use a signer app or a browser extension. ', moreInfoLink()]));
     }
     var tNew = btn('This browser', 'pfg-tab', function () { sel(tNew); status.replaceChildren(); if (attempt) { attempt.cancel(); attempt = null; } tabNew(); }, { role: 'tab' });
@@ -522,6 +590,7 @@
   showStart();
   if (hostingOn) {
     Host.on('session', function () { renderBar(); });
+    if (Host.setUnlockUi) Host.setUnlockUi(unlockPrompt); // a locked key asks for its passphrase here
     Host.resume().then(function (s) { if (s) { renderBar(); autoNewFeed = true; if (view === 'start') showStart(); } });
   }
 })();

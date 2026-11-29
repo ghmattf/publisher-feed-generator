@@ -44,6 +44,7 @@ class FakeWpdb {
       'sessions' => 'id INTEGER PRIMARY KEY AUTOINCREMENT, token_hash TEXT UNIQUE NOT NULL, csrf_hash TEXT NOT NULL, account_id INT NOT NULL, created_at INT NOT NULL, expires INT NOT NULL',
       'nonces' => 'nonce_hash TEXT PRIMARY KEY, expires INT NOT NULL',
       'feeds' => 'id INTEGER PRIMARY KEY AUTOINCREMENT, account_id INT NOT NULL, slug TEXT UNIQUE NOT NULL, guid TEXT UNIQUE NOT NULL, title TEXT NOT NULL DEFAULT "", status TEXT NOT NULL DEFAULT "pending", data TEXT NOT NULL, created_at INT NOT NULL, updated_at INT NOT NULL, moved_at INT NOT NULL DEFAULT 0',
+      'limits' => 'bk TEXT PRIMARY KEY, hits INT NOT NULL DEFAULT 0, expires INT NOT NULL',
     ] as $t => $cols) $this->pdo->exec("CREATE TABLE wp_pfg_$t ($cols)"); }
   function get_charset_collate(){ return ''; }
   function prepare($sql, ...$args){ if (count($args) === 1 && is_array($args[0])) $args = $args[0]; $i = 0; return preg_replace_callback('/%[sd]/', function($m) use (&$i, $args){ $v = $args[$i++]; return $m[0] === '%d' ? (string)(int)$v : $this->pdo->quote((string)$v); }, $sql); }
