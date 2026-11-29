@@ -1,6 +1,6 @@
 # Security review: Publisher Feed Generator 0.9.2
 
-Date: 2026-11-27. Requested by the owner. Read-only code review; no code was changed and nothing was run against a live site. Severity is the reviewer's judgment. Each finding has a TODO item (numbers in brackets); none is implemented yet.
+Date: 2026-11-27. Requested by the owner. Read-only code review; no code was changed and nothing was run against a live site. Severity is the reviewer's judgment. Each finding has a TODO item (numbers in brackets). Status 2026-11-29: 68 and 74 are implemented (DECISIONS 38 and 37 — the review's Content-Security-Policy suggestion was declined by the owner); the rest are not.
 
 ## Scope
 
@@ -18,7 +18,7 @@ No critical or remotely exploitable flaw was found. The main risks are around th
 
 ### Medium
 - **67. Browser-key payment lock bypass via `/me/upgrade`.** The account `kind` comes from the client's `browserKey` flag at first login. The holder of the browser key plus any signer key of their own can upgrade the account to `signer` and then change payments. Fix: a cool-down after an upgrade before payment changes, with a notice (email or admin-visible); or send the first payment change after an upgrade through the `require_approval` queue.
-- **68. Browser private key in plaintext `localStorage`** (`pfg-hosting.js`, `LOCAL_KEY`). Any XSS on the site origin (including from a theme or other plugin) can read it. Fix: optional passphrase / WebCrypto-wrapped storage; strict Content-Security-Policy on the generator page.
+- **68. Browser private key in plaintext `localStorage`** (`pfg-hosting.js`, `LOCAL_KEY`). Any XSS on the site origin (including from a theme or other plugin) can read it. Fix: optional passphrase / WebCrypto-wrapped storage; strict Content-Security-Policy on the generator page. (Implemented 2026-11-29: passphrase-wrapped storage; the CSP was declined.)
 
 ### Low to Medium
 - **69. REST CORS.** WordPress reflects `Origin` with credentials on REST routes. `SameSite=Strict` mostly protects the cookie, but a same-site sibling subdomain could read `GET /me`, which returns the CSRF token. Fix: restrict CORS on `pfg/v1` to the site origin.
@@ -28,7 +28,7 @@ No critical or remotely exploitable flaw was found. The main risks are around th
 ### Low
 - **72.** Cookie `Secure` depends on `is_ssl()` (false behind some proxies); no `__Host-` prefix.
 - **73.** `trust_cf_ip` allows forged client IPs unless the origin accepts only Cloudflare traffic; behind any other proxy all users share one IP and one rate-limit bucket.
-- **74.** Transient-based rate limiter is not atomic and creates one option row per IP.
+- **74.** Transient-based rate limiter is not atomic and creates one option row per IP. (Implemented 2026-11-29: counted in the `pfg_limits` table with atomic updates.)
 - **75.** Check-then-insert race on the max-feeds-per-account count. Slug and GUID already have unique DB keys, so duplicates are rejected.
 - **76.** Leftover `.pfg` temp files if a feed write fails part-way.
 - **77.** The suspended-feeds folder relies on `.htaccess` (ignored by nginx); the HMAC-derived names are the real protection.

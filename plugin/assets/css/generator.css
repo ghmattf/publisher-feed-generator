@@ -71,7 +71,7 @@
 .pfg-field > label, .pfg-label { font-weight: 600; font-size: .9em; }
 .pfg-hint { color: var(--pfg-muted); font-size: .85em; }
 .pfg-app input[type=text], .pfg-app input[type=url], .pfg-app input[type=email],
-.pfg-app input[type=number], .pfg-app input[type=search], .pfg-app select, .pfg-app textarea {
+.pfg-app input[type=password], .pfg-app input[type=number], .pfg-app input[type=search], .pfg-app select, .pfg-app textarea {
   width: 100%; padding: 8px 10px; font: inherit; color: var(--pfg-text);
   background: var(--pfg-bg); border: 1px solid var(--pfg-border); border-radius: 6px; min-height: 40px;
 }

@@ -192,17 +192,82 @@
   }
 
   /* ---------------- key kept in this browser (for people with no signer app or extension) ---------------- */
-  // The private key is made here and stays in this browser's localStorage. The server never sees it. It has no
-  // password and no backup: it is a way in, and people who want a lasting account switch to a signer or extension.
+  // The key is made here and kept in this browser's localStorage, wrapped with a passphrase through WebCrypto
+  // (PBKDF2 + AES-GCM): localStorage only ever holds ciphertext, so a script running on this origin or a copy of
+  // the browser profile cannot read the key itself. The server never sees the key or the passphrase. There is no
+  // backup of either, so people who want a lasting account switch to a signer or an extension.
   var LOCAL_KEY = 'pfg_browser_key';
+  var MIN_PASS = 8;
+  var unlockedSk = null; // the passphrase has been typed: the key hex, only for as long as this page lives
+  var unlockUi = null; // set by the app: shows the passphrase prompt and resolves with the unlocked key
+
   function localGet() {
     try {
       var o = JSON.parse(localStorage.getItem(LOCAL_KEY) || 'null');
-      return o && typeof o.sk === 'string' && /^[0-9a-f]{64}$/i.test(o.sk) ? o : null;
+      if (!o || typeof o !== 'object') return null;
+      if (typeof o.sk === 'string' && /^[0-9a-f]{64}$/i.test(o.sk)) return o; // an older key with no passphrase
+      if (o.v === 2 && typeof o.salt === 'string' && typeof o.iv === 'string' && typeof o.ct === 'string') return o;
+      return null;
     } catch (e) { return null; }
   }
   function hasBrowserKey() { return !!localGet(); }
   function browserKeyName() { var k = localGet(); return k && typeof k.name === 'string' ? k.name : ''; }
+  /** Is the key kept in this browser wrapped with a passphrase yet? (Keys made before this are not.) */
+  function browserKeyProtected() { var k = localGet(); return !!k && k.v === 2; }
+  /** Has the passphrase been typed during this page's life, so the key can sign? */
+  function browserKeyUnlocked() { return !!unlockedSk; }
+
+  function webCrypto() {
+    var c = window.crypto;
+    if (!c || !c.subtle || !c.getRandomValues || typeof window.TextEncoder === 'undefined') {
+      throw new Error('This page cannot protect a key with a passphrase (it needs a secure https page in a current browser). Please use a signer app or a browser extension instead.');
+    }
+    return c;
+  }
+  function b64(u8) { var s = ''; for (var i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]); return btoa(s); }
+  function unb64(s) { var bin = atob(s), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
+  /** The AES-GCM key for a passphrase (100k PBKDF2-SHA256 rounds over a fresh 16-byte salt). */
+  async function passKey(pass, salt) {
+    var s = webCrypto().subtle;
+    var base = await s.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveKey']);
+    return s.deriveKey({ name: 'PBKDF2', salt: salt, iterations: 100000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  }
+  /** Hide a key hex behind a passphrase. Returns the stored part of the record (no name, no date). */
+  async function wrapSk(skHex, pass) {
+    var c = webCrypto();
+    var salt = c.getRandomValues(new Uint8Array(16));
+    var iv = c.getRandomValues(new Uint8Array(12));
+    var aes = await passKey(pass, salt);
+    var ct = await c.subtle.encrypt({ name: 'AES-GCM', iv: iv }, aes, N.hexToBytes(skHex));
+    return { v: 2, salt: b64(salt), iv: b64(iv), ct: b64(new Uint8Array(ct)) };
+  }
+  /** Read a wrapped record back with its passphrase. A wrong passphrase is a plain, friendly error. */
+  async function unwrapSk(rec, pass) {
+    var aes = await passKey(pass, unb64(rec.salt));
+    var pt;
+    try {
+      pt = await webCrypto().subtle.decrypt({ name: 'AES-GCM', iv: unb64(rec.iv) }, aes, unb64(rec.ct));
+    } catch (e) {
+      throw new Error('That passphrase does not open the key kept in this browser.');
+    }
+    var hex = N.bytesToHex(new Uint8Array(pt));
+    if (!/^[0-9a-f]{64}$/i.test(hex)) throw new Error('That passphrase does not open the key kept in this browser.');
+    return hex;
+  }
+  function checkPass(pass, what) {
+    var p = String(pass || '');
+    if (p.length < MIN_PASS) throw new Error('Please ' + what + ' a passphrase of at least ' + MIN_PASS + ' characters.');
+    return p;
+  }
+  /** The key is unwrapped: remember it (in memory only) and make it the signer. */
+  function setUnlocked(skHex) {
+    var hex = String(skHex || '').toLowerCase();
+    if (!/^[0-9a-f]{64}$/.test(hex)) throw new Error('That passphrase does not open the key kept in this browser.');
+    unlockedSk = hex;
+    signer = localSigner(hex);
+    store({ local: true });
+    return hex;
+  }
   function localSigner(skHex) {
     var sk = N.hexToBytes(skHex);
     return {
@@ -212,44 +277,89 @@
       close: function () {},
     };
   }
-  /** Make a new key in this browser and use it. Resolves with the public key (hex). */
-  async function createBrowserAccount(name) {
+  /**
+   * The key kept in this browser, unlocked with its passphrase if that has not happened yet (the app shows
+   * the prompt). Resolves with the signer, or null when there is no key kept in this browser.
+   */
+  async function localSignerReady() {
+    if (signer && signer.isLocal) return signer;
+    if (unlockedSk) { signer = localSigner(unlockedSk); return signer; }
+    var rec = localGet();
+    if (!rec) return null;
+    if (typeof unlockUi !== 'function') return null;
+    var skHex = await unlockUi(rec);
+    return setUnlocked(skHex);
+  }
+  /**
+   * Unwrap the key kept in this browser with a passphrase (or, for a key made before passphrases, protect it
+   * with the one typed just now). Resolves with the key hex.
+   */
+  async function unlockBrowserKey(pass) {
+    var rec = localGet();
+    if (!rec) throw new Error('No key is kept in this browser.');
+    if (typeof rec.sk === 'string') {
+      var p = checkPass(pass, 'choose');
+      var wrapped = await wrapSk(rec.sk, p);
+      wrapped.name = typeof rec.name === 'string' ? rec.name : '';
+      wrapped.created = rec.created || Math.floor(Date.now() / 1000);
+      try {
+        localStorage.setItem(LOCAL_KEY, JSON.stringify(wrapped));
+      } catch (e) {
+        throw new Error('This browser would not let the page save the protected key. Please use a signer app or a browser extension instead.');
+      }
+      if (!browserKeyProtected()) throw new Error('This browser would not let the page save the protected key. Please use a signer app or a browser extension instead.');
+      return setUnlocked(rec.sk);
+    }
+    var p2 = checkPass(pass, 'enter');
+    return setUnlocked(await unwrapSk(rec, p2));
+  }
+  /** Make a new key in this browser, protected by a passphrase, and use it. Resolves with the public key (hex). */
+  async function createBrowserAccount(name, pass) {
     clearSigner();
+    unlockedSk = null;
+    var p = checkPass(pass, 'choose');
     var skHex = N.bytesToHex(N.generateSecretKey());
+    var rec;
     try {
-      localStorage.setItem(LOCAL_KEY, JSON.stringify({ sk: skHex, name: String(name || '').trim().slice(0, 100), created: Math.floor(Date.now() / 1000) }));
+      rec = await wrapSk(skHex, p);
+    } catch (e) {
+      throw new Error((e && e.message) || 'This browser could not protect a key with a passphrase.');
+    }
+    rec.name = String(name || '').trim().slice(0, 100);
+    rec.created = Math.floor(Date.now() / 1000);
+    try {
+      localStorage.setItem(LOCAL_KEY, JSON.stringify(rec));
     } catch (e) {
       throw new Error('This browser would not let the page keep a key (private browsing, or storage is blocked). Please use a signer app or a browser extension instead.');
     }
-    if (!localGet()) throw new Error('This browser would not let the page keep a key. Please use a signer app or a browser extension instead.');
-    signer = localSigner(skHex);
-    store({ local: true });
+    if (!browserKeyProtected()) throw new Error('This browser would not let the page keep a key. Please use a signer app or a browser extension instead.');
+    setUnlocked(skHex);
     return N.getPublicKey(N.hexToBytes(skHex));
   }
-  /** Use the key already kept in this browser. Resolves with the public key (hex). */
-  async function connectBrowserKey() {
+  /** Use the key kept in this browser (its passphrase is asked for). Resolves with the public key (hex). */
+  async function connectBrowserKey(pass) {
     clearSigner();
-    var k = localGet();
-    if (!k) throw new Error('No key is kept in this browser.');
-    signer = localSigner(k.sk);
-    store({ local: true });
-    return N.getPublicKey(N.hexToBytes(k.sk));
+    if (!localGet()) throw new Error('No key is kept in this browser.');
+    var skHex = await unlockBrowserKey(pass);
+    return N.getPublicKey(N.hexToBytes(skHex));
   }
   /** Delete the key kept in this browser. Anything signed in with it becomes unreachable. */
   function forgetBrowserKey() {
     try { localStorage.removeItem(LOCAL_KEY); } catch (e) { /* ignore */ }
+    unlockedSk = null;
     clearSigner();
   }
 
-  /** Rebuild the signer after a page reload (same tab only). */
+  /**
+   * Rebuild the signer after a page reload (same tab only). A key kept in this browser stays locked after a
+   * reload: its passphrase is asked for the next time a signature is needed (see localSignerReady).
+   */
   function restoreSigner() {
     if (signer) return true;
     var s = loadStore();
     if (s && s.local === true) {
-      var lk = localGet();
-      if (!lk) return false;
-      signer = localSigner(lk.sk);
-      return true;
+      if (unlockedSk) { signer = localSigner(unlockedSk); return true; }
+      return false;
     }
     if (s && s.ext === true) {
       if (!hasExtension()) return false; // the extension is gone or not ready: the user signs in again
@@ -290,7 +400,11 @@
 
   /** Build and sign a NIP-98 HTTP auth event bound to url, method, optional body, and a fresh nonce. */
   async function signHttpAuth(url, method, bodyString, withSigner) {
-    if (!withSigner && !hasSigner()) throw new Error('Your signer is not connected. Please sign in again.');
+    if (!withSigner && !hasSigner()) {
+      // The key kept in this browser is locked after a reload: ask for its passphrase first.
+      var ready = await localSignerReady();
+      if (!ready) throw new Error('Your signer is not connected. Please sign in again.');
+    }
     var sg = withSigner || signer;
     var nonce = await getNonce();
     var tags = [['u', url], ['method', method], ['nonce', nonce]];
@@ -361,7 +475,8 @@
     if (!session || session.kind !== 'browser') throw new Error('Only an account made with a key kept in this browser can be upgraded.');
     var lk = localGet();
     if (!lk) throw new Error('The key for this account is not kept in this browser, so it cannot be upgraded from here.');
-    var oldSigner = localSigner(lk.sk);
+    var oldSigner = await localSignerReady(); // the passphrase is asked for if the key is still locked
+    if (!oldSigner) throw new Error('The passphrase for the key kept in this browser is needed to move this account to a signer. Please enter it and try again.');
     var newPk;
     try {
       newPk = await (typeof connect === 'function' ? connect() : connect);
@@ -375,6 +490,7 @@
       if (!r.res.ok) throw apiError(r.res, r.data);
       session = r.data;
       try { localStorage.removeItem(LOCAL_KEY); } catch (e) { /* ignore */ }
+      unlockedSk = null;
       emit('session', session);
       return session;
     } catch (e) {
@@ -390,6 +506,7 @@
     try { if (session) await rawFetch('POST', cfg.urls.logout, null, { 'X-PFG-CSRF': session.csrf }); } catch (e) { /* ignore */ }
     session = null;
     clearSigner();
+    unlockedSk = null; // signing out locks the key kept in this browser again
     emit('session', null);
   }
 
@@ -429,13 +546,20 @@
   /* ---------------- feed helpers ---------------- */
   function feedUrl(id) { return cfg.urls.feedTemplate.replace(/\/0$/, '/' + encodeURIComponent(id)); }
 
+  /** The app provides the passphrase prompt: it resolves with the unlocked key, or rejects. */
+  function setUnlockUi(fn) { unlockUi = typeof fn === 'function' ? fn : null; }
+
   window.PFGHosting = {
     init: init,
     on: on,
     connectBunker: connectBunker,
     createBrowserAccount: createBrowserAccount,
     connectBrowserKey: connectBrowserKey,
+    unlockBrowserKey: unlockBrowserKey,
+    setUnlockUi: setUnlockUi,
     hasBrowserKey: hasBrowserKey,
+    browserKeyProtected: browserKeyProtected,
+    browserKeyUnlocked: browserKeyUnlocked,
     browserKeyName: browserKeyName,
     forgetBrowserKey: forgetBrowserKey,
     upgradeAccount: upgradeAccount,
