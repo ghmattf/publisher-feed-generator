@@ -52,17 +52,21 @@ ok(prompts === 1 && s.kind === 'browser' && s.pubkey === oldPk && H.getSession()
 // the new signer (a pretend extension with a different key)
 const sk2 = T.generateSecretKey(), pk2 = T.getPublicKey(sk2);
 w.nostr = { getPublicKey: async () => pk2, signEvent: async function (t) { return T.finalizeEvent(JSON.parse(JSON.stringify(t)), sk2); } };
+// the app's real sequence (pfg-app.js finish()): the extension is connected and awaited first, then the
+// already-resolved connect promise is handed to upgradeAccount — the extension must stay the signer for the
+// second signature while the old browser key signs the first.
+const appUpgrade = () => { const p = H.connectExtension(); return p.then(pk => H.upgradeAccount(p).then(r => [pk, r])); };
 
 // 1. server refuses: the browser key stays and stays signed in
 upgradeStatus = 409; let err = null;
-try { await H.upgradeAccount(H.connectExtension()); } catch (e) { err = e; }
+try { await appUpgrade(); } catch (e) { err = e; }
 ok(err && /already has an account/.test(err.message), 'server refusal reaches the person');
 ok(prompts === 1, 'the key stayed unlocked: the upgrade needed no second passphrase prompt');
 ok(H.hasBrowserKey() && H.getSession().kind === 'browser' && H.hasSigner() && w.sessionStorage.getItem('pfg_signer') === '{"local":true}', 'after a failed upgrade the browser key is kept and is the active signer again');
 
 // 2. success
 upgradeStatus = 200; upgradeReq = null;
-const res = await H.upgradeAccount(H.connectExtension());
+const res = (await appUpgrade())[1];
 ok(res.kind === 'signer' && res.pubkey === pk2 && H.getSession() === res, 'upgrade returns the new session');
 const body = JSON.parse(upgradeReq.body);
 ok(body.newPubkey === pk2 && Object.keys(body).length === 1, 'body names only the new key');
