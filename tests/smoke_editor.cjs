@@ -89,27 +89,31 @@ ok($('#pfg-f-guid').value === w.PFGCore.guidForUrl('https://example.com/pub.xml'
 {
   w.document.querySelector('#c').innerHTML = '';
   w.PFGEditor.render($('#c'), { cfg, model: w.PFGCore.emptyModel({ defaults: cfg.defaults }), hosted: null, importNotes: [], saveDraft() {}, clearDraft() {}, back() {}, h, btn, note, clear });
-  const secs = () => $$('details.pfg-section'), openOnes = () => secs().filter(d => d.hasAttribute('open')).map(d => d.querySelector('summary').textContent);
-  ok(secs().map(d => d.querySelector('summary').textContent).join() === 'Basics,Releases,Receiving payment' && openOnes().join() === 'Basics', 'sections: Receiving payment moved below Releases; only Basics is expanded at first');
-  const nextIn = d => [...d.querySelectorAll(':scope > .pfg-next > button')];
-  ok(secs().slice(0, 2).every(d => nextIn(d).length === 1 && nextIn(d)[0].textContent === 'Next' && d.lastElementChild.classList.contains('pfg-next')) && nextIn(secs()[2]).length === 0, 'sections: Next is the last item of every section except the last');
-  nextIn(secs()[0])[0].click(); await tick();
+  const secs = () => $$('section.pfg-section'), openOnes = () => secs().filter(d => !d.hidden).map(d => d.getAttribute('data-title'));
+  const bars = () => $$('ol.pfg-steps'), stepsOf = bar => [...bar.querySelectorAll('li')], curStep = bar => stepsOf(bar).filter(li => li.classList.contains('is-current')).map(li => li.textContent).join();
+  ok(secs().map(d => d.getAttribute('data-title')).join() === 'Basics,Releases,Receiving payment' && openOnes().join() === 'Basics', 'screens: Basics, Releases, Receiving payment; only Basics is shown at first');
+  ok(bars().length === 2 && bars()[0].compareDocumentPosition(secs()[0]) & 4 && secs()[2].compareDocumentPosition(bars()[1]) & 4, 'progress bar: one above the screens and one below them');
+  ok(bars().every(b => stepsOf(b).map(li => li.textContent).join() === '1. Basics,2. Releases,3. Receiving payment' && curStep(b) === '1. Basics' && b.querySelectorAll('[aria-current="step"]').length === 1), 'progress bar: lists the three steps and marks Basics as the current one (top and bottom)');
+  const navIn = d => [...d.querySelectorAll(':scope > .pfg-next > button')].map(b => b.textContent);
+  ok(navIn(secs()[0]).join() === 'Next' && navIn(secs()[1]).join() === 'Back,Next' && navIn(secs()[2]).join() === 'Back' && secs().every(d => d.lastElementChild.classList.contains('pfg-next')), 'screens: Basics has Next only, Releases has Back and Next, the last has Back only');
+  const press = (d, label) => [...d.querySelectorAll(':scope > .pfg-next > button')].find(b => b.textContent === label).click();
+  const step = (bar, i) => stepsOf(bar)[i].firstChild;
+  press(secs()[0], 'Next'); await tick();
   ok(openOnes().join() === 'Basics' && /title is required/i.test($('#pfg-f-title-err').textContent) && /description is required/i.test($('#pfg-f-description-err').textContent), 'Basics gate: Next is refused while Title and Description are empty (errors shown on both)');
-  secs()[1].querySelector('summary').click(); await tick();
-  ok(openOnes().join() === 'Basics', 'Basics gate: opening another section by its title is refused too');
-  set('#pfg-f-title', 'Acme'); nextIn(secs()[0])[0].click(); await tick();
+  step(bars()[0], 1).click(); await tick();
+  ok(openOnes().join() === 'Basics' && curStep(bars()[0]) === '1. Basics', 'Basics gate: the progress bar cannot skip ahead either');
+  set('#pfg-f-title', 'Acme'); press(secs()[0], 'Next'); await tick();
   ok(openOnes().join() === 'Basics' && /description is required/i.test($('#pfg-f-description-err').textContent), 'Basics gate: Description is required as well');
   set('#pfg-f-description', 'We make records.'); await tick();
-  nextIn(secs()[0])[0].click(); ok(openOnes().join() === 'Releases', 'Next opens the next section and closes the one before once Title and Description are filled in');
-  secs()[2].querySelector('summary').click(); await tick(); ok(openOnes().join() === 'Receiving payment', 'opening a section by its title closes the others');
-  const scrolled = []; w.HTMLElement.prototype.scrollIntoView = function () { scrolled.push(this.querySelector('summary') ? this.querySelector('summary').textContent : '?'); };
-  secs()[1].querySelector('summary').click(); await tick(); ok(scrolled.pop() === 'Releases', 'clicking a section title scrolls that section to the top');
-  secs()[2].querySelector('summary').click(); await tick(); secs()[2].querySelector('summary').click(); await tick(); ok(scrolled.filter(x => x === 'Receiving payment').length === 1, 'closing a section does not scroll');
-  secs()[1].querySelector('summary').click(); await tick(); scrolled.length = 0; nextIn(secs()[1])[0].click(); ok(scrolled.pop() === 'Receiving payment', 'Next scrolls to the next section');
-  secs()[1].querySelector('summary').click(); await tick(); // back to the starting point for the checks below
-  nextIn(secs()[1])[0].click(); ok(openOnes().join() === 'Receiving payment', 'Next from Releases opens Receiving payment');
-  secs()[2].querySelector('summary').click(); ok(openOnes().length === 0, 'a section can be closed again');
-  set('#pfg-f-title', ''); click('Download XML'); await tick(); ok(openOnes().join() === 'Basics', 'a failed save/download opens the section holding the first error');
+  press(secs()[0], 'Next'); ok(openOnes().join() === 'Releases' && bars().every(b => curStep(b) === '2. Releases' && stepsOf(b)[0].classList.contains('is-done')), 'Next shows the next screen and hides the one before, once Title and Description are filled in; both bars follow');
+  press(secs()[1], 'Back'); ok(openOnes().join() === 'Basics' && bars().every(b => curStep(b) === '1. Basics'), 'Back returns to the screen before');
+  step(bars()[1], 2).click(); await tick(); ok(openOnes().join() === 'Receiving payment' && bars().every(b => curStep(b) === '3. Receiving payment'), 'a step in the progress bar (bottom) jumps to that screen');
+  step(bars()[0], 1).click(); await tick(); ok(openOnes().join() === 'Releases', 'a step in the progress bar (top) jumps back too');
+  const scrolled = []; w.HTMLElement.prototype.scrollIntoView = function () { scrolled.push(this.className); };
+  press(secs()[1], 'Next'); ok(scrolled.pop() === 'pfg-steps' && openOnes().join() === 'Receiving payment', 'Next from Releases shows Receiving payment and scrolls to the top of the screen');
+  press(secs()[2], 'Back'); ok(openOnes().join() === 'Releases' && scrolled.pop() === 'pfg-steps', 'Back scrolls to the top as well');
+  press(secs()[1], 'Back'); press(secs()[0], 'Next'); ok(openOnes().length === 1, 'exactly one screen is shown at a time');
+  set('#pfg-f-title', ''); click('Download XML'); await tick(); ok(openOnes().join() === 'Basics', 'a failed save/download shows the screen holding the first error');
   ok(!$$('label').some(l => l.textContent === 'Category') && !$('#pfg-f-category') && w.PFGCore.emptyModel({}).category === 'Music', 'Category is hidden and stays set to Music');
   ok($$('label').some(l => l.textContent === 'Include npub in the feed? (optional)') && !$$('label').some(l => l.textContent === 'Your npub (optional)'), 'npub label reads "Include npub in the feed? (optional)"');
   ok($$('label').some(l => l.textContent === 'Feed URL (where you will host it)'), 'no Nostr session: Feed URL label keeps "(where you will host it)"');
@@ -148,18 +152,18 @@ ok($('#pfg-f-guid').value === w.PFGCore.guidForUrl('https://example.com/pub.xml'
 {
   w.document.querySelector('#c').innerHTML = '';
   w.PFGEditor.render($('#c'), { cfg, model: w.PFGCore.emptyModel({ defaults: cfg.defaults }), hosted: { id: null }, host: { createFeed: async (slug) => ({ id: 3, slug, status: 'published', url: cfg.feedBaseUrl + slug + '.xml' }) }, hostingOn: true, importNotes: [], saveDraft() {}, clearDraft() {}, back() {}, needSignIn() {}, h, btn, note, clear });
-  const secs = () => $$('details.pfg-section');
+  const secs = () => $$('section.pfg-section'), stepBtn = i => $$('ol.pfg-steps')[1].querySelectorAll('li button')[i];
   const fixNotes = () => [...$$('#c .pfg-note-bad')].filter(n => /highlighted problems/.test(n.textContent));
   set('#pfg-f-title', 'Acme'); set('#pfg-f-description', 'Desc'); set('#pfg-f-ownerEmail', 'a@b.co'); set('#pfg-f-link', 'not-a-url'); await tick();
   click('Save and publish'); await tick();
   ok(fixNotes().length === 2, 'message clearing: the message is shown at the top and again just above the buttons');
-  secs()[2].querySelector('summary').click(); await tick();
-  ok(fixNotes().length === 0 && secs()[2].hasAttribute('open'), 'message clearing: opening another section clears it');
+  stepBtn(2).click(); await tick();
+  ok(fixNotes().length === 0 && !secs()[2].hidden, 'message clearing: moving to another screen clears it');
   set('#pfg-f-link', ''); await tick(); click('Save and publish'); await tick();
   const okNotes = () => [...$$('#c .pfg-note-ok')].filter(n => /Published at/.test(n.textContent));
   ok(okNotes().length === 2, 'message clearing: a saved feed says so, at the top and above the buttons');
-  secs()[1].querySelector('summary').click(); await tick();
-  ok(okNotes().length === 2, 'message clearing: other messages are left alone when a section is opened');
+  stepBtn(1).click(); await tick();
+  ok(okNotes().length === 2, 'message clearing: other messages are left alone when another screen is shown');
 }
 // --- release URL + Music Index search
 {
@@ -215,6 +219,14 @@ ok($('#pfg-f-guid').value === w.PFGCore.guidForUrl('https://example.com/pub.xml'
   ok(hiddenOf(c.querySelector('[id$="-feedGuid"]')) && hiddenOf(c.querySelector('[id$="-title"]')) && hiddenOf(c.querySelector('[id$="-feedImg"]')) && tog().textContent === 'Show feed details' && !hiddenOf(c.querySelector('.pfg-chip')) && !hiddenOf(c.querySelector('.pfg-snippet')), 'populated: feed details hidden by default; roles and owner text visible');
   ok(c.querySelector('[id$="-artist"]').value === 'MezzaForte' && c.querySelector('[id$="-artist"]').hasAttribute('readonly') && c.querySelector('[id$="-artist"]').parentElement.nextElementSibling.querySelector('[id$="-title"]'), 'Artist is a read-only field in the feed details, above Title');
   ok(['label', 'studio', 'host'].every(t => [...c.querySelectorAll('.pfg-chip')].some(b => b.textContent === t && b.getAttribute('aria-pressed') === 'true')) && [...c.querySelectorAll('.pfg-chip')].filter(b => b.getAttribute('aria-pressed') === 'true').length === 3, 'roles the release feed already gives this feed (label studio host) are selected by default');
+  { // item 79: "Send details to <artist>"
+    const sendBtn = () => [...card().querySelectorAll('button')].find(b => /^Send details to /.test(b.textContent));
+    ok(sendBtn() && sendBtn().textContent === 'Send details to MezzaForte' && sendBtn().parentElement.querySelector('button:not(.pfg-btn-primary)').textContent === 'Copy text', 'each populated release has a "Send details to <artist>" button next to "Copy text"');
+    let shared = null; Object.defineProperty(w.navigator, 'share', { configurable: true, value: (d) => { shared = d; return Promise.resolve(); } });
+    sendBtn().click(); await tick();
+    ok(shared && /MezzaForte/.test(shared.text) && /<podcast:remoteItem/.test(shared.text) && /feedGuid="/.test(shared.text) && /Please link back/.test(shared.title), 'the button shares a message to the artist containing the text to add to their feed');
+    delete w.navigator.share;
+  }
   tog().click(); ok(!hiddenOf(card().querySelector('[id$="-feedGuid"]')) && tog().textContent === 'Hide feed details' && tog().getAttribute('aria-expanded') === 'true', 'Show feed details reveals title, type, GUID, feed URL and cover image');
   c = card();
   const ro = ['title', 'medium', 'feedGuid', 'feedUrl', 'feedImg'].map(k => c.querySelector('[id$="-' + k + '"]'));
@@ -247,13 +259,13 @@ ok(![...$$('button')].some(b => b.textContent === 'Add person') && !$('#pfg-f-fu
 ok($('#pfg-f-slug').parentNode.style.display === 'none', 'the Feed name input is hidden while it is fine');
 set('#pfg-f-slug', '');
 const scrolled2 = []; w.HTMLElement.prototype.scrollIntoView = function () { const i = this.querySelector && this.querySelector('input,textarea,select'); scrolled2.push(i ? i.id : (this.className || this.tagName)); };
-$$('details.pfg-section').forEach(d => d.removeAttribute('open'));
+$$('section.pfg-section').forEach(d => { d.hidden = true; });
 click('Save and publish'); await tick();
-ok(scrolled2.pop() === 'pfg-f-slug' && $$('details.pfg-section').filter(d => d.hasAttribute('open')).map(d => d.querySelector('summary').textContent).join() === 'Basics', 'Save with a bad feed name opens its section and scrolls to it');
+ok(scrolled2.pop() === 'pfg-f-slug' && $$('section.pfg-section').filter(d => !d.hidden).map(d => d.getAttribute('data-title')).join() === 'Basics', 'Save with a bad feed name opens its section and scrolls to it');
 ok(!sent && /feed name/i.test($('#pfg-f-slug-err').textContent) && $('#pfg-f-slug').parentNode.style.display === '', 'saving without a feed name is blocked, and the input is shown so it can be fixed');
-set('#pfg-f-slug', 'acme-records'); set('#pfg-f-description', ''); await tick(); $$('details.pfg-section').forEach(d => d.removeAttribute('open'));
+set('#pfg-f-slug', 'acme-records'); set('#pfg-f-description', ''); await tick(); $$('section.pfg-section').forEach(d => { d.hidden = true; });
 click('Save and publish'); await tick();
-ok(!sent && scrolled2.pop() === 'pfg-f-description' && $$('details.pfg-section').filter(d => d.hasAttribute('open')).map(d => d.querySelector('summary').textContent).join() === 'Basics', 'Save with a missing Description opens Basics and scrolls to the first error');
+ok(!sent && scrolled2.pop() === 'pfg-f-description' && $$('section.pfg-section').filter(d => !d.hidden).map(d => d.getAttribute('data-title')).join() === 'Basics', 'Save with a missing Description opens Basics and scrolls to the first error');
 set('#pfg-f-description', 'Desc'); await tick(); click('Save and publish'); await tick();
 ok(sent && Array.isArray(sent.feed.support) && sent.feed.support.length === 3 && sent.feed.support.every(x => x.split === 1), 'support splits are sent with the feed');
 ok(sent && sent.slug === 'acme-records' && sent.feed.feedUrl === cfg.feedBaseUrl + 'acme-records.xml' && sent.feed.guid === w.PFGCore.guidForUrl(cfg.feedBaseUrl + 'acme-records.xml'), 'hosted create sends slug with the flat feed address and its derived guid');
@@ -270,7 +282,7 @@ ok($('#pfg-f-description').value === 'We make <b>music</b>.\nValue for value.', 
 ok($('#pfg-f-link').value === 'http://acme.example' && $('#pfg-f-image').value === 'http://acme.example/logo.png', 'profile website and picture fill Website and Image URL (http allowed)');
 ok($('#pfg-f-npub').value === NPUB, 'signed-in npub fills Your npub');
 ok($('#pfg-f-value-recipients-0-address').value === 'acme@getalby.com' && $('#pfg-f-value-recipients-0-split').value === '97' && $('#pfg-f-value-recipients-0-name').value === 'Acme Records', 'lud16 becomes a lnaddress payment recipient taking the non-support share (97)');
-ok(!$$('details').find(d => /Receiving payment/.test(d.textContent.slice(0, 20))).hasAttribute('open') && /Lightning address/.test($('.pfg-note-ok').textContent), 'a profile Lightning address does not pull the Payments section open (the banner says it was filled)');
+ok($$('section.pfg-section').find(d => d.getAttribute('data-title') === 'Receiving payment').hidden && /Lightning address/.test($('.pfg-note-ok').textContent), 'a profile Lightning address does not pull the Payments section open (the banner says it was filled)');
 ok(/Filled in from your Nostr profile/.test($('.pfg-note-ok').textContent), 'banner says what was filled');
 ok(!/lud06|LNURL/i.test($('#c').textContent), 'lud06/LNURL is ignored');
 // typed values are never overwritten, even if the profile arrives later
@@ -278,12 +290,12 @@ renderNew(mkHost(profile, 150)); set('#pfg-f-title', 'My Own Title'); set('#pfg-
 ok($('#pfg-f-title').value === 'My Own Title' && $('#pfg-f-link').value === 'https://mine.example' && $('#pfg-f-description').value.startsWith('We make'), 'fields the user already typed are kept; empty ones still filled');
 // the form is hidden behind a loading message until the profile has arrived
 renderNew(mkHost(profile, 200));
-ok(!!$('.pfg-loading') && /Loading your Nostr profile/.test($('.pfg-loading').textContent) && $$('details.pfg-section').every(d => d.style.display === 'none' && d.style.getPropertyPriority('display') === 'important' && d.hidden), 'while the profile loads: loading message shown, sections hidden (with !important, so a theme cannot show them)');
+ok(!!$('.pfg-loading') && /Loading your Nostr profile/.test($('.pfg-loading').textContent) && $$('section.pfg-section').every(d => d.style.display === 'none' && d.style.getPropertyPriority('display') === 'important' && d.hidden), 'while the profile loads: loading message shown, screens and progress bars hidden (with !important, so a theme cannot show them)');
 await new Promise(r => setTimeout(r, 400));
-ok(!$('.pfg-loading') && $$('details.pfg-section').every(d => d.style.display === ''), 'after it loads: loading message gone, sections shown');
+ok(!$('.pfg-loading') && $$('section.pfg-section').every(d => d.style.display === '') && $$('section.pfg-section').filter(d => !d.hidden).length === 1 && $$('ol.pfg-steps').every(o => !o.hidden), 'after it loads: loading message gone, the current screen and the progress bars shown');
 ok($('#pfg-f-title').value === 'Acme Records', 'and the form is filled in');
 let failHost = mkHost(profile); failHost.fetchProfile = () => Promise.reject(new Error('x')); renderNew(failHost); await tick();
-ok(!$('.pfg-loading') && $$('details.pfg-section').every(d => d.style.display === ''), 'if the lookup fails the form is shown anyway');
+ok(!$('.pfg-loading') && $$('section.pfg-section').filter(d => !d.hidden).length === 1, 'if the lookup fails the form is shown anyway');
 // warning before a save drops unsupported data
 { const hd = { id: 7, slug: 'old_pub', status: 'published', url: 'https://phafe.com/x.xml', dropped: [{ what: 'Tag not supported here: foo:thing', xml: '<foo:thing>x</foo:thing>' }] };
   let sent2 = 0; const hh = mkHost(null); hh.updateFeed = async () => { sent2++; return { id: 7, slug: 'old_pub', status: 'published', url: hd.url }; };
