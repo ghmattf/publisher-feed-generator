@@ -31,7 +31,10 @@ Added 2026-11-13. Wording is the owner's. Completed items are removed from this 
 
 Findings from the owner-requested security review. Do not implement until the owner says so. Full write-up: docs/SECURITY-REVIEW.md. (Owner, 2026-11-27.)
 
-67. Medium. Browser-key payment lock can be bypassed through /me/upgrade: whoever holds the browser key plus any signer key of their own can turn the account into a signer account and then change payments. Also the account kind comes from the client's browserKey flag at first login. Fix: cool-down after an upgrade before payment changes, plus a notice (email or admin-visible), or route the first payment change after an upgrade through the require_approval queue.
+67. Medium. Browser-key payment lock can be bypassed through /me/upgrade: whoever holds the browser key plus any signer key of their own can turn the account into a signer account and then change payments. Also the account kind comes from the client's browserKey flag at first login. Owner decision (2026-11-30): no cool-down and no on-hold queue. Instead:
+    - (a) Send an email to the feed owner (the feed's Contact/Owner email) every time the feed changes (saved, payments changed, moved, upgraded, deleted).
+    - (b) Show a notice in the WordPress admin area when a feed's payment details are changed. Payments take effect straight away; nothing waits for approval.
+    - Reason: the owner expects few or no payments to be sent to the publisher feed of someone who has a role in a music release.
 69. Low-Medium. REST CORS: WordPress reflects the request Origin with credentials on REST routes; a same-site sibling subdomain could read GET /me, which returns the CSRF token. Fix: restrict CORS for the pfg/v1 routes to the site's own origin.
 70. Low-Medium. /lookup/feed is a general content relay: it returns the raw body of any https URL (up to 2 MB) even when it is not XML, and wp_safe_remote_get leaves a small DNS-rebinding window. Fix: require an XML-looking body and an XML/text content type before returning anything.
 71. Low-Medium. /auth/login runs the CPU-heavy pure-PHP Schnorr verification before the nonce check. Fix: check that the nonce exists and has not expired first, and consume it only after the signature verifies.
