@@ -19,7 +19,6 @@ Added 2026-11-13. Wording is the owner's. Completed items are removed from this 
 57. Check for music feeds that reference one of the feeds referenced by the currently logged-in account. (Owner, 2026-11-17.) Approach (checked against the Stophammer API.md, 2026-11-17; not yet tried against the live API): for each publisher feed of the account, call `GET https://api.musicindex.org/v1/feeds/{guid}?include=publisher` (server side, through PFG_Lookup, cached for a few minutes) and read its `publisher` rows. Show three lists: (a) music feeds that name the publisher feed but are not listed by it (`music_names_publisher` true, `publisher_lists_music` false), which are candidates to add as releases; (b) feeds the publisher lists that do not name it back (`music_names_publisher` false), where the release owner still needs the snippet; (c) confirmed both ways (`two_way_validated` true). Only works for feeds Music Index has crawled. Fallback: `GET /v1/publishers/{publisher}` searches by publisher name text.
 62. Improve the editor's Basics section, which now also holds what used to be the "Identity and links" section (npub, feed URL and GUID, people, support link). (Owner, 2026-11-18.)
 64. Reword the "Move feed" screen. (Owner, 2026-11-18.)
-65. Simplify the process when using an invite link (?credit=<feed GUID>): a newly created account should go straight to a new feed (no extra button to click), and the invited release should be added automatically. (Owner, 2026-11-18.)
 
 
 ## New (2026-11-24)
