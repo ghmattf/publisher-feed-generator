@@ -29,6 +29,25 @@ $r = call('POST', '/auth/login', ['event' => $ev]); ok(code($r) === 200 && data(
 $csrf = data($r)['csrf'];
 ok(code(call('POST', '/auth/login', ['event' => $ev])) >= 400, 'replayed login event rejected (nonce single-use)');
 $n = nonce(); ok(code(call('POST', '/auth/login', ['event' => sign($skA, "$B/auth/login", 'POST', $n, '', time() - 600)])) >= 400, 'old (10 min) event rejected');
+// ---- item 71: cheap checks and the nonce come first; the slow signature check runs last
+$wpdb->query('DELETE FROM wp_pfg_limits');
+$sc = PFG_Nostr::$signature_checks;
+$n = nonce(); $evg = sign($skA, "$B/auth/login", 'POST', $n);
+ok(code(call('POST', '/auth/login', ['event' => $evg])) === 200 && PFG_Nostr::$signature_checks === $sc + 1, 'a good login runs the signature check exactly once');
+$sc = PFG_Nostr::$signature_checks;
+ok(code(call('POST', '/auth/login', ['event' => $evg])) === 401 && PFG_Nostr::$signature_checks === $sc, 'a replayed login event is turned away without running the signature check');
+$n = nonce(); $evb = sign($skA, "$B/auth/login", 'POST', $n); $evb['sig'] = ($evb['sig'][0] === '0' ? '1' : '0') . substr($evb['sig'], 1);
+$sc = PFG_Nostr::$signature_checks;
+ok(code(call('POST', '/auth/login', ['event' => $evb])) === 401 && PFG_Nostr::$signature_checks === $sc + 1, 'a bad signature on a live nonce is refused (the check ran once)');
+$evgood = sign($skA, "$B/auth/login", 'POST', $n); $sc = PFG_Nostr::$signature_checks;
+ok(code(call('POST', '/auth/login', ['event' => $evgood])) === 401 && PFG_Nostr::$signature_checks === $sc, 'the bad signature used its nonce up: the same nonce cannot be tried again, even with a good signature');
+$sc = PFG_Nostr::$signature_checks;
+ok(code(call('POST', '/auth/login', ['event' => sign($skA, "$B/auth/login", 'POST', str_repeat('a', 32))])) === 401 && PFG_Nostr::$signature_checks === $sc, 'a nonce the server never issued is refused before the signature check');
+$n = nonce(); $sc = PFG_Nostr::$signature_checks;
+ok(code(call('POST', '/auth/login', ['event' => sign($skA, "$B/auth/other", 'POST', $n)])) === 401 && code(call('POST', '/auth/login', ['event' => sign($skA, "$B/auth/login", 'GET', $n)])) === 401 && code(call('POST', '/auth/login', ['event' => sign($skA, "$B/auth/login", 'POST', $n, '', time() - 600)])) === 401 && PFG_Nostr::$signature_checks === $sc, 'wrong URL, wrong method and an old timestamp are refused before the signature check');
+ok(code(call('POST', '/auth/login', ['event' => sign($skA, "$B/auth/login", 'POST', $n)])) === 200, 'those refusals did not use the nonce up: it still works for a proper request');
+$wpdb->query('DELETE FROM wp_pfg_sessions WHERE id < (SELECT MAX(id) FROM wp_pfg_sessions)'); // keep one session for the cookie test below
+$wpdb->query('DELETE FROM wp_pfg_limits');
 $n = nonce(); ok(code(call('POST', '/auth/login', ['event' => sign($skA, "$B/auth/other", 'POST', $n)])) >= 400, 'event for another URL rejected');
 $n = nonce(); $bad = sign($skA, "$B/auth/login", 'POST', $n); $bad['sig'] = str_repeat('0', 128); ok(code(call('POST', '/auth/login', ['event' => $bad])) >= 400, 'bad signature rejected');
 $n = nonce(); ok(code(call('POST', '/auth/login', ['event' => sign($skA, "$B/auth/login", 'GET', $n)])) >= 400, 'event with wrong method rejected');
@@ -299,6 +318,28 @@ $GLOBALS['__http'] = fn($u, $a) => ['code' => 404, 'body' => '']; ok(code(call('
 $GLOBALS['__http'] = fn($u, $a) => new WP_Error('http_request_failed', 'blocked'); ok(code(call('POST', '/lookup/feed', ['url' => 'https://127.0.0.1/x.xml'])) === 502, 'blocked/unreachable address -> 502');
 $GLOBALS['__http'] = fn($u, $a) => ['code' => 200, 'body' => str_repeat('a', 2097153)]; ok(code(call('POST', '/lookup/feed', ['url' => 'https://phafe.com/big.xml'])) === 413, 'oversized feed refused');
 ok(code(call('POST', '/lookup/feed', 'url=https://x.com', ['Content-Type' => 'application/x-www-form-urlencoded'])) === 415, 'lookup refuses non-JSON bodies');
+// ---- item 70: only feeds come back
+$wpdb->query('DELETE FROM wp_pfg_limits');
+foreach (['an HTML page' => '<!doctype html><html><body>hi</body></html>', 'JSON' => '{"a":1}', 'plain text' => 'just some text, not a feed', 'XHTML' => '<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><body/></html>', 'a SOAP reply' => '<?xml version="1.0"?><Envelope><Body/></Envelope>', 'a script' => '<script>alert(1)</script><rss>', 'a feed that starts later' => "hello\n<rss><channel/></rss>"] as $what => $body) {
+  $GLOBALS['__http'] = fn($u, $a) => ['code' => 200, 'body' => $body];
+  $rr = call('POST', '/lookup/feed', ['url' => 'https://phafe.com/x']);
+  ok(code($rr) === 422 && (is_wp_error($rr) ? $rr->get_error_code() : '') === 'pfg_not_feed', "lookup refuses $what (not a feed)");
+}
+foreach (['RSS' => '<rss version="2.0"><channel><title>T</title></channel></rss>', 'RSS with declaration and BOM' => "\xEF\xBB\xBF<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<rss><channel/></rss>", 'Atom' => '<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><title>T</title></feed>', 'RDF' => '<?xml version="1.0"?><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"/>', 'RSS after a comment' => '<?xml version="1.0"?><!-- made by x --><rss><channel/></rss>', 'RSS after a stylesheet instruction' => '<?xml version="1.0"?><?xml-stylesheet type="text/xsl" href="s.xsl"?><rss><channel/></rss>'] as $what => $body) {
+  $GLOBALS['__http'] = fn($u, $a) => ['code' => 200, 'body' => $body];
+  $rr = call('POST', '/lookup/feed', ['url' => 'https://phafe.com/x']);
+  ok(code($rr) === 200 && data($rr)['xml'] === $body, "lookup returns $what");
+}
+$wpdb->query('DELETE FROM wp_pfg_limits');
+
+// ---- item 69: CORS headers only for this site
+ok(PFG_Rest::cors_headers_to_drop('') === [] && PFG_Rest::cors_headers_to_drop('https://phafe.com') === [] && PFG_Rest::cors_headers_to_drop('https://PHAFE.com') === [] && PFG_Rest::cors_headers_to_drop('http://phafe.com') === [], 'CORS: requests from this site (or with no Origin) keep their headers');
+foreach (['https://blog.phafe.com', 'https://evil.example', 'https://phafe.com.evil.example', 'https://phafe.com:8443', 'null', 'https://sub.sub.phafe.com'] as $o) {
+  $d = PFG_Rest::cors_headers_to_drop($o);
+  ok(in_array('Access-Control-Allow-Origin', $d, true) && in_array('Access-Control-Allow-Credentials', $d, true), "CORS: Allow-Origin and Allow-Credentials are taken away for $o");
+}
+$served = PFG_Rest::restrict_cors(false, null, new WP_REST_Request('GET', '/wp/v2/posts', null, []), null);
+ok($served === false, 'CORS: the filter hands back $served untouched (and leaves other plugins\' routes alone)');
 
 $G1 = '07adf84f-c1fa-47a7-a121-0fb544e859bd'; $G2 = '11111111-1111-4111-8111-111111111111';
 $GLOBALS['__http'] = function($u, $a) use ($G1, $G2) {

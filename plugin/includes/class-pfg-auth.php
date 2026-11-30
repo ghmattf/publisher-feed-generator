@@ -124,12 +124,17 @@ class PFG_Auth {
 	 * @return array|WP_Error array( account, csrf, expires, token )
 	 */
 	public static function login( $event, $login_url, $kind = 'signer' ) {
-		$v = PFG_Nostr::validate_http_auth( $event, $login_url, 'POST', null );
+		// Cheap checks first, then the nonce is spent, and only then the slow signature check (see prepare_http_auth).
+		$v = PFG_Nostr::prepare_http_auth( $event, $login_url, 'POST', null );
 		if ( is_wp_error( $v ) ) {
 			return $v;
 		}
 		if ( ! self::consume_nonce( $v['nonce'] ) ) {
 			return new WP_Error( 'pfg_bad_auth', 'That sign-in request has expired or was already used. Please try again.', array( 'status' => 401 ) );
+		}
+		$sig = PFG_Nostr::check_signature( $v['event'] );
+		if ( is_wp_error( $sig ) ) {
+			return $sig;
 		}
 		$acc = PFG_Storage::touch_account( $v['pubkey'], $kind ); // $kind only matters when the account is created.
 		if ( ! $acc || 'active' !== $acc['status'] ) {

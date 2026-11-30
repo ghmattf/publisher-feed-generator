@@ -22,6 +22,52 @@ class PFG_Rest {
 	public static function init() {
 		add_action( 'rest_api_init', array( __CLASS__, 'register_routes' ) );
 		add_filter( 'rest_post_dispatch', array( __CLASS__, 'no_store' ), 10, 3 );
+		// After WordPress's own CORS headers (priority 10): take them away again for our routes unless the request is from this site.
+		add_filter( 'rest_pre_serve_request', array( __CLASS__, 'restrict_cors' ), 20, 4 );
+	}
+
+	/** "host" or "host:port" of an origin or URL, lowercased; the scheme is ignored (a proxy can make http and https differ). */
+	private static function origin_host( $url ) {
+		$p = wp_parse_url( (string) $url );
+		if ( ! is_array( $p ) || empty( $p['host'] ) ) {
+			return '';
+		}
+		return strtolower( $p['host'] ) . ( isset( $p['port'] ) ? ':' . (int) $p['port'] : '' );
+	}
+
+	/** Is a request's Origin this site? (No Origin header at all means a same-origin or non-browser request.) */
+	public static function origin_is_this_site( $origin ) {
+		if ( '' === (string) $origin ) {
+			return true;
+		}
+		$o = self::origin_host( $origin );
+		return '' !== $o && ( $o === self::origin_host( home_url() ) || $o === self::origin_host( site_url() ) );
+	}
+
+	/**
+	 * WordPress answers REST requests from any website with Access-Control-Allow-Origin set to that website and
+	 * Allow-Credentials: true. For our routes that would let a script on a sibling subdomain (same site, so the
+	 * SameSite=Strict cookie goes along) read the signed-in person's data. Same-origin requests need no CORS headers.
+	 */
+	public static function restrict_cors( $served, $result, $request, $server ) {
+		if ( ! ( $request instanceof WP_REST_Request ) || 0 !== strpos( $request->get_route(), '/' . self::NS ) ) {
+			return $served;
+		}
+		$origin = function_exists( 'get_http_origin' ) ? get_http_origin() : '';
+		if ( ! headers_sent() ) {
+			foreach ( self::cors_headers_to_drop( $origin ) as $h ) {
+				header_remove( $h );
+			}
+		}
+		return $served;
+	}
+
+	/** The CORS headers to take away for a request from this Origin: none for this site, all of them for any other website. */
+	public static function cors_headers_to_drop( $origin ) {
+		if ( self::origin_is_this_site( $origin ) ) {
+			return array();
+		}
+		return array( 'Access-Control-Allow-Origin', 'Access-Control-Allow-Credentials', 'Access-Control-Allow-Methods', 'Access-Control-Allow-Headers', 'Access-Control-Expose-Headers' );
 	}
 
 	/** Never let a CDN or browser cache our API responses. */
@@ -483,7 +529,7 @@ class PFG_Rest {
 		foreach ( array( 'old' => $hdr_old, 'new' => $hdr_new ) as $which => $hdr ) {
 			$json  = base64_decode( $hdr, true );
 			$event = false === $json ? null : json_decode( $json, true );
-			$v     = PFG_Nostr::validate_http_auth( $event, $url, 'POST', $raw );
+			$v     = PFG_Nostr::prepare_http_auth( $event, $url, 'POST', $raw );
 			if ( is_wp_error( $v ) ) {
 				return $v;
 			}
@@ -505,6 +551,12 @@ class PFG_Rest {
 		foreach ( $vs as $v ) {
 			if ( ! PFG_Auth::consume_nonce( $v['nonce'] ) ) {
 				return new WP_Error( 'pfg_fresh_auth_required', 'That confirmation expired. Please confirm again.', array( 'status' => 428 ) );
+			}
+		}
+		foreach ( $vs as $v ) { // the slow signature checks come last, once both nonces are spent
+			$sig = PFG_Nostr::check_signature( $v['event'] );
+			if ( is_wp_error( $sig ) ) {
+				return $sig;
 			}
 		}
 		if ( $existing ) {
@@ -585,7 +637,7 @@ class PFG_Rest {
 		}
 		$json  = base64_decode( $hdr, true );
 		$event = false === $json ? null : json_decode( $json, true );
-		$v     = PFG_Nostr::validate_http_auth( $event, $url, $method, $r->get_body() );
+		$v     = PFG_Nostr::prepare_http_auth( $event, $url, $method, $r->get_body() );
 		if ( is_wp_error( $v ) ) {
 			return $v;
 		}
@@ -594,6 +646,10 @@ class PFG_Rest {
 		}
 		if ( ! PFG_Auth::consume_nonce( $v['nonce'] ) ) {
 			return new WP_Error( 'pfg_fresh_auth_required', 'That confirmation expired. Please confirm again.', array( 'status' => 428 ) );
+		}
+		$sig = PFG_Nostr::check_signature( $v['event'] ); // last: it is the slow part
+		if ( is_wp_error( $sig ) ) {
+			return $sig;
 		}
 		return true;
 	}

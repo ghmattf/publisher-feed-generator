@@ -59,7 +59,7 @@ class FakeWpdb {
 }
 $wpdb = new FakeWpdb();
 $GLOBALS['__http'] = null; $GLOBALS['__httplog'] = [];
-function home_url(){ return 'https://phafe.com'; }
+function home_url(){ return 'https://phafe.com'; } function site_url(){ return 'https://phafe.com'; }
 $GLOBALS['__mail'] = [];
 function wp_mail($to, $subject, $body){ $GLOBALS['__mail'][] = ['to' => $to, 'subject' => $subject, 'body' => $body]; return true; }
 function is_email($e){ return is_string($e) && filter_var($e, FILTER_VALIDATE_EMAIL) ? $e : false; }

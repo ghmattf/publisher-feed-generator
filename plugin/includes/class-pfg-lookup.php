@@ -58,7 +58,18 @@ class PFG_Lookup {
 		if ( '' === trim( $body ) ) {
 			return new WP_Error( 'pfg_fetch_failed', 'That address returned nothing.', array( 'status' => 502 ) );
 		}
+		// This route is open to anyone, so it only hands back what is a feed: never an arbitrary page or file.
+		if ( ! self::looks_like_feed( $body ) ) {
+			return new WP_Error( 'pfg_not_feed', 'That address did not return a feed (RSS or Atom XML). Check the link, or paste the XML instead.', array( 'status' => 422 ) );
+		}
 		return $body;
+	}
+
+	/** Does this start like an RSS, Atom or RDF feed? (An XML declaration, comments and a BOM may come first.) */
+	public static function looks_like_feed( $body ) {
+		$head = substr( (string) $body, 0, 4096 );
+		$head = preg_replace( '/^\xEF\xBB\xBF/', '', $head );
+		return (bool) preg_match( '#^\s*(?:<\?[^>]*\?>\s*|<!--.*?-->\s*)*<(?:rss|feed|rdf:RDF)[\s>/]#is', $head );
 	}
 
 	/**
