@@ -29,6 +29,7 @@ require_once PFG_DIR . 'includes/class-pfg-xml.php';
 require_once PFG_DIR . 'includes/class-pfg-storage.php';
 require_once PFG_DIR . 'includes/class-pfg-auth.php';
 require_once PFG_DIR . 'includes/class-pfg-lookup.php';
+require_once PFG_DIR . 'includes/class-pfg-notify.php';
 require_once PFG_DIR . 'includes/class-pfg-rest.php';
 require_once PFG_DIR . 'includes/class-pfg-shortcode.php';
 require_once PFG_DIR . 'includes/class-pfg-admin.php';

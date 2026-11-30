@@ -17,4 +17,5 @@ require_once PFG_DIR . 'includes/class-pfg-installer.php';
 
 if ( PFG_Settings::get( 'delete_data_on_uninstall' ) ) {
 	PFG_Installer::drop_tables();
+	delete_option( 'pfg_payment_notices' );
 }

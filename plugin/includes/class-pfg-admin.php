@@ -17,6 +17,8 @@ class PFG_Admin {
 		add_action( 'admin_post_pfg_feed_action', array( __CLASS__, 'handle_action' ) );
 		add_action( 'admin_post_pfg_adopt', array( __CLASS__, 'handle_adopt' ) );
 		add_action( 'admin_post_pfg_move', array( __CLASS__, 'handle_move' ) );
+		add_action( 'admin_post_pfg_dismiss_payments', array( 'PFG_Notify', 'handle_dismiss' ) );
+		add_action( 'admin_notices', array( 'PFG_Notify', 'admin_notice' ) );
 	}
 
 	public static function menu() {

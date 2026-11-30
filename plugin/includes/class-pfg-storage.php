@@ -180,7 +180,7 @@ class PFG_Storage {
 	/**
 	 * Write the feed XML atomically. Returns true or a WP_Error.
 	 */
-	public static function write_file( $slug, $xml ) {
+	public static function write_file( $slug, $xml, $event = 'updated' ) {
 		$p = self::feed_path( $slug );
 		if ( ! $p ) {
 			return new WP_Error( 'pfg_path', 'Invalid feed path.', array( 'status' => 400 ) );
@@ -210,6 +210,7 @@ class PFG_Storage {
 			@unlink( $tmp ); // phpcs:ignore
 			return new WP_Error( 'pfg_write', 'The server could not write the feed file.', array( 'status' => 500 ) );
 		}
+		PFG_Notify::feed_written( $slug, $xml, $event ); // the owner is told every time the file is written.
 		return true;
 	}
 
@@ -267,7 +268,7 @@ class PFG_Storage {
 		if ( $p && file_exists( $q['file'] ) ) {
 			$xml = file_get_contents( $q['file'] ); // phpcs:ignore
 			if ( false !== $xml && '' !== $xml ) {
-				$res = self::write_file( $feed['slug'], $xml );
+				$res = self::write_file( $feed['slug'], $xml, 'restored' );
 				if ( is_wp_error( $res ) ) {
 					return $res;
 				}
@@ -668,7 +669,7 @@ class PFG_Storage {
 		}
 		$platform = PFG_Feed::active_platform( PFG_Settings::platform_recipients(), isset( $model['support'] ) ? $model['support'] : null );
 		$xml      = PFG_Xml::build( $model, $platform, time() );
-		$res      = self::write_file( $feed['slug'], $xml );
+		$res      = self::write_file( $feed['slug'], $xml, empty( $feed['id'] ) ? 'created' : 'updated' );
 		if ( is_wp_error( $res ) ) {
 			return $res;
 		}
