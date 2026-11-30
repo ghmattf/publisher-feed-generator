@@ -46,3 +46,7 @@ Findings from the owner-requested security review. Do not implement until the ow
 ## New (2026-11-28)
 
 79. button to share the data with the artist. (Owner, 2026-11-28.)
+    - (a) Each release gets a "Send details to <artist>" button. (Owner, 2026-11-30.)
+    - (b) Basic, Releases and Payment become separate screens instead of sections on one page. (Owner, 2026-11-30.)
+    - (c) A workflow/progress visual aid at the top and bottom of the screen shows where the user is in the process. (Owner, 2026-11-30.)
+    - (d) There is already a "Next" button; add a "Back" button on every screen except the first ("Basic"). (Owner, 2026-11-30.)
