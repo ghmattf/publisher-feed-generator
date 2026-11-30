@@ -114,40 +114,64 @@
       cb.addEventListener('change', function () { setPath(m, path, cb.checked); changed(); });
       return h('label', { class: 'pfg-check pfg-wide', for: 'pfg-c-' + path }, [cb, label]);
     }
-    // The form sections work as an accordion: opening one closes the others, and every section but the last ends with a Next button.
-    var sectionList = [], lastOpen = null;
-    function openSection(d) {
-      sectionList.forEach(function (x) { if (x !== d) x.removeAttribute('open'); });
-      d.setAttribute('open', ''); lastOpen = d;
+    // The form is a short process of screens (Basics, Releases, Receiving payment): one is shown at a time, with a
+    // progress bar at the top and bottom and Back / Next buttons. Moving forward from a screen with a gate is blocked
+    // until it passes; moving back is always allowed.
+    var sectionList = [], current = null, stepBars = [];
+    function updateSteps() {
+      var at = sectionList.indexOf(current);
+      stepBars.forEach(function (bar) {
+        [].forEach.call(bar.querySelectorAll('li'), function (li, i) {
+          li.className = 'pfg-step' + (i === at ? ' is-current' : (i < at ? ' is-done' : ''));
+          var b = li.firstChild;
+          if (i === at) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
+        });
+      });
     }
-    // A section can have a gate: you cannot move on from it (Next, or opening another section) until it passes.
+    function showScreen(d) {
+      sectionList.forEach(function (x) { x.hidden = x !== d; });
+      current = d; updateSteps();
+    }
+    function screenTitle(d) { return d.getAttribute('data-title') || ''; }
+    // A screen can have a gate: you cannot move forward from it until it passes.
     function mayLeave(d) { return !d || !d._gate || d._gate(); }
+    /** Go to a screen. Returns false (and stays put) when leaving the current screen forwards is not allowed yet. */
+    function goTo(d, scroll) {
+      if (!d || d === current) return true;
+      if (sectionList.indexOf(d) > sectionList.indexOf(current) && !mayLeave(current)) return false;
+      clearFixBanner(); // the problems belong to the screen being left
+      showScreen(d);
+      if (scroll !== false && stepBars[0]) { try { stepBars[0].scrollIntoView({ block: 'start' }); } catch (e) { /* not essential */ } }
+      return true;
+    }
+    function stepsBar() {
+      var ol = h('ol', { class: 'pfg-steps', 'aria-label': 'Progress' });
+      stepBars.push(ol);
+      return ol;
+    }
     function section(title, open, kids, hasNext, gate) {
       var idx = sectionList.length;
-      var sum = h('summary', { text: title });
-      var all = [sum].concat(kids);
-      if (hasNext) all.push(h('div', { class: 'pfg-next' }, [btn('Next', 'pfg-btn-small pfg-btn-primary', function () {
-        var n = sectionList[idx + 1];
-        if (n && mayLeave(sectionList[idx])) { clearFixBanner(); openSection(n); try { n.scrollIntoView({ block: 'start' }); } catch (e) { /* not essential */ } }
-      })]));
-      var d = h('details', { class: 'pfg-section' }, all);
+      var nav = h('div', { class: 'pfg-next' }, [
+        idx > 0 ? btn('Back', 'pfg-btn-small', function () { goTo(sectionList[idx - 1]); }) : null,
+        hasNext ? btn('Next', 'pfg-btn-small pfg-btn-primary', function () { goTo(sectionList[idx + 1]); }) : null,
+      ]);
+      var d = h('section', { class: 'pfg-section', 'data-title': title }, [h('h3', { class: 'pfg-screen-title', text: title })].concat(kids, [nav]));
       d._gate = gate || null;
-      // After the browser has toggled this section: if it is now open, close the others and bring it to the top so the
-      // reader keeps their place (the sections above may have collapsed).
-      sum.addEventListener('click', function () {
-        setTimeout(function () {
-          if (!d.hasAttribute('open')) { if (lastOpen === d) lastOpen = null; return; } // it was closed
-          if (lastOpen && lastOpen !== d && !mayLeave(lastOpen)) { d.removeAttribute('open'); lastOpen.setAttribute('open', ''); return; } // the section being left is not complete
-          sectionList.forEach(function (x) { if (x !== d) x.removeAttribute('open'); });
-          lastOpen = d;
-          clearFixBanner(); // this section opened, so the problems belong to the one before it
-          try { d.scrollIntoView({ block: 'start' }); } catch (e) { /* not essential */ }
-        }, 0);
-      });
-      if (open) { d.setAttribute('open', ''); lastOpen = d; }
+      d.hidden = !open;
+      if (open) current = d;
       sectionList.push(d);
       return d;
     }
+    function buildSteps() {
+      stepBars.forEach(function (bar) {
+        clear(bar);
+        sectionList.forEach(function (d, i) {
+          bar.appendChild(h('li', {}, [btn((i + 1) + '. ' + screenTitle(d), 'pfg-step-btn', function () { goTo(d); })]));
+        });
+      });
+      updateSteps();
+    }
+    var stepsTop = stepsBar(), stepsBottom = stepsBar();
 
     /* ---------- sections ---------- */
     var banner = h('div', { 'aria-live': 'polite' });
@@ -323,11 +347,33 @@
       if (st.status === 'missing') return note('warn', 'This feed does not link back to yours yet. Send its owner the text below so the link is confirmed both ways.');
       return null;
     }
+    /** The message sent to the release owner: who is asking, and the text their feed needs. */
+    function detailsMessage(r, txt, artist) {
+      var rel = (r.rel || []).join(', ');
+      return {
+        subject: 'Please link back to ' + (m.title || 'my publisher feed') + (r.title ? ' from "' + r.title + '"' : ''),
+        body: 'Hello' + (artist ? ' ' + artist : '') + ',\n\n'
+          + (m.title || 'I') + ' would like to be credited on ' + (r.title ? '"' + r.title + '"' : 'your release') + (rel ? ' (' + rel + ')' : '')
+          + '. Please add this to your release feed, so the link is confirmed both ways:\n\n' + txt + '\n\nThanks!',
+      };
+    }
+    /** Share the details with the release owner: the device's share sheet when there is one, otherwise a new email. */
+    function sendDetails(r, txt, artist, say) {
+      var msg = detailsMessage(r, txt, artist);
+      if (typeof navigator !== 'undefined' && navigator.share) {
+        navigator.share({ title: msg.subject, text: msg.body }).catch(function (e) { if (e && e.name !== 'AbortError') say('Could not open the share sheet. Use "Copy text" instead.'); });
+        return;
+      }
+      try { window.location.href = 'mailto:?subject=' + encodeURIComponent(msg.subject) + '&body=' + encodeURIComponent(msg.body); } catch (e) { say('Could not open your email app. Use "Copy text" instead.'); }
+    }
     function snippetBox(r) {
       if (!m.guid) return h('p', { class: 'pfg-hint', text: 'Set your feed URL and GUID to get the text for the release owner.' });
       var txt = Core.snippetFor({ guid: m.guid, feedUrl: m.feedUrl, title: m.title }, r.rel);
+      var artist = ((ui.get(r) || {}).artist || '').trim();
+      var oops = h('span', { class: 'pfg-hint', role: 'status' });
       var b = btn('Copy text', 'pfg-btn-small', function () { copyText(txt, function () { b.textContent = 'Copied'; setTimeout(function () { b.textContent = 'Copy text'; }, 1500); }); });
-      return h('div', {}, [h('div', { class: 'pfg-label', text: 'Text for the release owner to add to their feed' }), h('pre', { class: 'pfg-snippet', text: txt }), b]);
+      var send = btn('Send details to ' + (artist || 'the release owner'), 'pfg-btn-small pfg-btn-primary', function () { sendDetails(r, txt, artist, function (t) { oops.textContent = t; }); });
+      return h('div', {}, [h('div', { class: 'pfg-label', text: 'Text for the release owner to add to their feed' }), h('pre', { class: 'pfg-snippet', text: txt }), h('div', { class: 'pfg-row' }, [send, b, oops])]);
     }
     function refreshReleaseHelp(r) {
       var el = r._helpEl; if (!el) return;
@@ -586,16 +632,16 @@
       var first = errs && errs.length ? fields[errs[0].path] : null;
       var rit = first && first.wrap && first.wrap.closest ? first.wrap.closest('.pfg-item') : null;
       if (rit && rit._expand) rit._expand();
-      var sec = first && first.wrap && first.wrap.closest ? first.wrap.closest('details.pfg-section') : null;
-      if (sec) openSection(sec);
+      var sec = first && first.wrap && first.wrap.closest ? first.wrap.closest('.pfg-section') : null;
+      if (sec) showScreen(sec);
       if (first && first.input && first.input.focus) { try { first.input.focus({ preventScroll: true }); } catch (e) { first.input.focus(); } }
       var target = first && first.wrap ? first.wrap : (summaryErr.firstChild ? summaryErr : banner);
       setTimeout(function () { try { target.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { /* not essential */ } }, 0);
     }
     function revealSlug() {
       if (slugInputs) slugInputs.style.display = '';
-      var sec = fields.slug.wrap.closest ? fields.slug.wrap.closest('details.pfg-section') : null;
-      if (sec) openSection(sec);
+      var sec = fields.slug.wrap.closest ? fields.slug.wrap.closest('.pfg-section') : null;
+      if (sec) showScreen(sec);
       fields.slug.input.focus(); setTimeout(function () { try { fields.slug.wrap.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { /* not essential */ } }, 0);
     }
     function build() {
@@ -696,7 +742,8 @@
     container.appendChild(h('h2', { text: hosted ? (hosted.id ? 'Edit feed' : 'New feed') : 'Feed editor' }));
     if (hosted && hosted.status && hosted.status !== 'published') container.appendChild(note('warn', 'Status: ' + hosted.status + '. This feed is not public.'));
     kept.forEach(function (n) { container.appendChild(n); });
-    [banner, summaryErr, basics, releases, payments, lintEl, summaryErrBottom, bannerBottom, actions].forEach(function (n) { container.appendChild(n); });
+    buildSteps();
+    [banner, summaryErr, stepsTop, basics, releases, payments, stepsBottom, lintEl, summaryErrBottom, bannerBottom, actions].forEach(function (n) { container.appendChild(n); });
     renderRecipients(); renderSupport(); renderReleases(); autoSlug(); refresh();
     dirty = false; // nothing to lose yet
 
@@ -718,15 +765,16 @@
       if (gotNpub) changed(true);
       if (!ctx.host.fetchProfile) return;
       // Hide the form until the profile has loaded, so nothing is typed into a form that is about to be filled in.
-      var hideEls = [basics, payments, releases, lintEl, summaryErrBottom, bannerBottom, actions];
+      var hideEls = [stepsTop, stepsBottom, basics, payments, releases, lintEl, summaryErrBottom, bannerBottom, actions];
       var loadingEl = h('p', { class: 'pfg-loading', role: 'status', 'aria-live': 'polite', text: 'Loading your Nostr profile to fill in the form…' });
       var loaded = false;
       function reveal() {
         if (loaded) return; loaded = true;
         if (loadingEl.parentNode) loadingEl.parentNode.removeChild(loadingEl);
         hideEls.forEach(function (n) { n.hidden = false; n.style.removeProperty('display'); });
+        showScreen(current); // only the current screen is shown
       }
-      // "important" so that a theme rule such as details { display: block !important } cannot bring the sections back.
+      // "important" so that a theme rule such as section { display: block !important } cannot bring the screens back.
       hideEls.forEach(function (n) { n.hidden = true; n.style.setProperty('display', 'none', 'important'); });
       container.insertBefore(loadingEl, basics);
       var giveUp = setTimeout(reveal, 20000); // never leave the person stuck on a slow relay
