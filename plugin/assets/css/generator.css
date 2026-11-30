@@ -56,15 +56,15 @@
 .pfg-section { background: var(--pfg-surface); border: 1px solid var(--pfg-border); border-radius: var(--pfg-radius); padding: 16px; margin-bottom: 0; }
 .pfg-section[hidden] { display: none !important; }
 .pfg-next { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 8px; }
-/* Tabs above the screens and, mirrored, below them. The selected tab joins the screen (the screen's border runs under it).
+/* Tabs above the screens: they stay at the top of the screen while the page scrolls (--pfg-sticky-top moves them down
+   for a fixed theme header; the WordPress admin bar is allowed for). The selected tab joins the screen below.
    ".pfg-ftabs .pfg-ftab" is more specific than .pfg-btn, which these buttons also carry and which is defined later. */
-.pfg-ftabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0 8px; }
+.pfg-ftabs { position: sticky; top: var(--pfg-sticky-top, 0); z-index: 50; display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 8px 8px 0; background: var(--pfg-bg); }
+body.admin-bar .pfg-ftabs { top: var(--pfg-sticky-top, 32px); }
+@media (max-width: 782px) { body.admin-bar .pfg-ftabs { top: var(--pfg-sticky-top, 46px); } }
 .pfg-ftabs .pfg-ftab { position: relative; min-height: 0; padding: 8px 16px; margin-bottom: -1px; border: 1px solid var(--pfg-border); border-top: 3px solid var(--pfg-border); border-bottom: 1px solid var(--pfg-border); border-radius: 8px 8px 0 0; background: var(--pfg-bg); color: var(--pfg-text); font-weight: 400; }
 .pfg-ftabs .pfg-ftab:hover { background: var(--pfg-surface); }
 .pfg-ftabs .pfg-ftab[aria-selected=true] { z-index: 1; background: var(--pfg-surface); border-top-color: var(--pfg-accent); border-bottom-color: var(--pfg-surface); font-weight: 600; }
-.pfg-ftabs-bottom { margin: 0 0 16px; }
-.pfg-ftabs.pfg-ftabs-bottom .pfg-ftab { margin-bottom: 0; margin-top: -1px; border-top: 1px solid var(--pfg-border); border-bottom: 3px solid var(--pfg-border); border-radius: 0 0 8px 8px; }
-.pfg-ftabs.pfg-ftabs-bottom .pfg-ftab[aria-selected=true] { border-top-color: var(--pfg-surface); border-bottom-color: var(--pfg-accent); }
 .pfg-grid { display: grid; gap: 12px 16px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
 .pfg-grid .pfg-wide { grid-column: 1 / -1; }
 .pfg-cards { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }

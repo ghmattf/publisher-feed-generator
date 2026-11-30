@@ -107,8 +107,11 @@ ok($('#pfg-f-guid').value === w.PFGCore.guidForUrl('https://example.com/pub.xml'
   const secs = () => $$('section.pfg-section'), openOnes = () => secs().filter(d => !d.hidden).map(d => d.getAttribute('data-title'));
   const bars = () => $$('.pfg-ftabs'), stepsOf = bar => [...bar.querySelectorAll('[role="tab"]')], curStep = bar => stepsOf(bar).filter(t => t.getAttribute('aria-selected') === 'true').map(t => t.textContent).join();
   ok(secs().map(d => d.getAttribute('data-title')).join() === 'Basics,Releases,Receiving payment' && openOnes().join() === 'Basics', 'screens: Basics, Releases, Receiving payment; only Basics is shown at first');
-  ok(bars().length === 2 && bars()[0].compareDocumentPosition(secs()[0]) & 4 && secs()[2].compareDocumentPosition(bars()[1]) & 4, 'tabs: one above the screens and one below them');
-  ok(bars().every(b => stepsOf(b).map(li => li.textContent).join() === 'Basics,Releases,Receiving payment' && curStep(b) === 'Basics' && b.getAttribute('role') === 'tablist' && b.querySelectorAll('[aria-selected="true"]').length === 1 && stepsOf(b).every(t => t.getAttribute('role') === 'tab')), 'tabs: lists the three steps and marks Basics as the current one (top and bottom)');
+  ok(bars().length === 1 && bars()[0].compareDocumentPosition(secs()[0]) & 4 && !$('.pfg-ftabs-bottom'), 'tabs: one row, above the screens; none at the bottom');
+  { const css = require('fs').readFileSync(require('path').join(__dirname, '../plugin/assets/css/generator.css'), 'utf8');
+    ok(/\.pfg-ftabs \{[^}]*position: sticky;[^}]*top: var\(--pfg-sticky-top, 0\)/.test(css) && !/ftabs-bottom/.test(css), 'tabs: the stylesheet keeps the tabs at the top of the screen while scrolling (sticky), with no bottom row');
+    ok(bars()[0].parentNode === $('#c'), 'tabs: the row sits directly in the form, so it stays in view for the whole form'); }
+  ok(bars().every(b => stepsOf(b).map(li => li.textContent).join() === 'Basics,Releases,Receiving payment' && curStep(b) === 'Basics' && b.getAttribute('role') === 'tablist' && b.querySelectorAll('[aria-selected="true"]').length === 1 && stepsOf(b).every(t => t.getAttribute('role') === 'tab')), 'tabs: lists the three steps and marks Basics as the current one ');
   const navIn = d => [...d.querySelectorAll(':scope > .pfg-next > button')].map(b => b.textContent);
   ok(navIn(secs()[0]).join() === 'Next' && navIn(secs()[1]).join() === 'Back,Next' && navIn(secs()[2]).join() === 'Back' && secs().every(d => d.lastElementChild.classList.contains('pfg-next')), 'screens: Basics has Next only, Releases has Back and Next, the last has Back only');
   const press = (d, label) => [...d.querySelectorAll(':scope > .pfg-next > button')].find(b => b.textContent === label).click();
@@ -122,8 +125,8 @@ ok($('#pfg-f-guid').value === w.PFGCore.guidForUrl('https://example.com/pub.xml'
   set('#pfg-f-description', 'We make records.'); await tick();
   press(secs()[0], 'Next'); ok(openOnes().join() === 'Releases' && bars().every(b => curStep(b) === 'Releases'), 'Next shows the next screen and hides the one before, once Title and Description are filled in; both bars follow');
   press(secs()[1], 'Back'); ok(openOnes().join() === 'Basics' && bars().every(b => curStep(b) === 'Basics'), 'Back returns to the screen before');
-  step(bars()[1], 2).click(); await tick(); ok(openOnes().join() === 'Receiving payment' && bars().every(b => curStep(b) === 'Receiving payment'), 'a step in the tabs (bottom) jumps to that screen');
-  step(bars()[0], 1).click(); await tick(); ok(openOnes().join() === 'Releases', 'a step in the tabs (top) jumps back too');
+  step(bars()[0], 2).click(); await tick(); ok(openOnes().join() === 'Receiving payment' && bars().every(b => curStep(b) === 'Receiving payment'), 'a tab jumps to that screen');
+  step(bars()[0], 1).click(); await tick(); ok(openOnes().join() === 'Releases', 'a tab jumps back too');
   const scrolled = []; w.HTMLElement.prototype.scrollIntoView = function () { scrolled.push(this.className); };
   press(secs()[1], 'Next'); ok(scrolled.pop() === 'pfg-ftabs' && openOnes().join() === 'Receiving payment', 'Next from Releases shows Receiving payment and scrolls to the top of the screen');
   press(secs()[2], 'Back'); ok(openOnes().join() === 'Releases' && scrolled.pop() === 'pfg-ftabs', 'Back scrolls to the top as well');
@@ -132,7 +135,7 @@ ok($('#pfg-f-guid').value === w.PFGCore.guidForUrl('https://example.com/pub.xml'
     const key = (el, k) => el.dispatchEvent(new w.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
     press(secs()[1], 'Back'); // Basics
     key(stepsOf(bars()[0])[0], 'ArrowRight'); ok(openOnes().join() === 'Releases' && curStep(bars()[0]) === 'Releases', 'tabs: Right arrow shows the next screen');
-    key(stepsOf(bars()[1])[1], 'ArrowRight'); ok(openOnes().join() === 'Receiving payment', 'tabs: Right arrow works on the bottom tabs too');
+    key(stepsOf(bars()[0])[1], 'ArrowRight'); ok(openOnes().join() === 'Receiving payment', 'tabs: Right arrow works from the middle tab too');
     key(stepsOf(bars()[0])[2], 'ArrowRight'); ok(openOnes().join() === 'Receiving payment', 'tabs: Right arrow on the last tab stays put');
     key(stepsOf(bars()[0])[2], 'ArrowLeft'); ok(openOnes().join() === 'Releases', 'tabs: Left arrow shows the screen before');
     ok(bars().every(b => stepsOf(b).map(t => t.tabIndex).join() === '-1,0,-1') && secs().every(d => d.getAttribute('role') === 'tabpanel' && d.getAttribute('aria-label') === d.getAttribute('data-title')), 'tabs: only the selected tab is in the tab order; each screen is a labelled tab panel');
@@ -176,7 +179,7 @@ ok($('#pfg-f-guid').value === w.PFGCore.guidForUrl('https://example.com/pub.xml'
 {
   w.document.querySelector('#c').innerHTML = '';
   w.PFGEditor.render($('#c'), { cfg, model: w.PFGCore.emptyModel({ defaults: cfg.defaults }), hosted: { id: null }, host: { createFeed: async (slug) => ({ id: 3, slug, status: 'published', url: cfg.feedBaseUrl + slug + '.xml' }) }, hostingOn: true, importNotes: [], saveDraft() {}, clearDraft() {}, back() {}, needSignIn() {}, h, btn, note, clear });
-  const secs = () => $$('section.pfg-section'), stepBtn = i => $$('.pfg-ftabs')[1].querySelectorAll('[role="tab"]')[i];
+  const secs = () => $$('section.pfg-section'), stepBtn = i => $$('.pfg-ftabs')[0].querySelectorAll('[role="tab"]')[i];
   const fixNotes = () => [...$$('#c .pfg-note-bad')].filter(n => /highlighted problems/.test(n.textContent));
   set('#pfg-f-title', 'Acme'); set('#pfg-f-description', 'Desc'); set('#pfg-f-ownerEmail', 'a@b.co'); set('#pfg-f-link', 'not-a-url'); await tick();
   click('Save and publish'); await tick();

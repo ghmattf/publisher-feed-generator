@@ -115,7 +115,7 @@
       return h('label', { class: 'pfg-check pfg-wide', for: 'pfg-c-' + path }, [cb, label]);
     }
     // The form is a short process of screens (Basics, Releases, Receiving payment): one is shown at a time, with a
-    // a row of tabs at the top and at the bottom and Back / Next buttons. Moving forward from a screen with a gate is blocked
+    // a row of tabs that stays at the top of the screen while scrolling, and Back / Next buttons. Moving forward from a screen with a gate is blocked
     // until it passes; moving back is always allowed.
     var sectionList = [], current = null, stepBars = [];
     function updateSteps() {
@@ -143,8 +143,8 @@
       if (scroll !== false && stepBars[0]) { try { stepBars[0].scrollIntoView({ block: 'start' }); } catch (e) { /* not essential */ } }
       return true;
     }
-    function stepsBar(bottom) {
-      var bar = h('div', { class: 'pfg-ftabs' + (bottom ? ' pfg-ftabs-bottom' : ''), role: 'tablist', 'aria-label': 'Sections of the feed' });
+    function stepsBar() {
+      var bar = h('div', { class: 'pfg-ftabs', role: 'tablist', 'aria-label': 'Sections of the feed' });
       // Left / Right move between the tabs, as in any tab list.
       bar.addEventListener('keydown', function (ev) {
         if (ev.key !== 'ArrowRight' && ev.key !== 'ArrowLeft') return;
@@ -177,7 +177,7 @@
       });
       updateSteps();
     }
-    var stepsTop = stepsBar(false), stepsBottom = stepsBar(true);
+    var stepsTop = stepsBar();
 
     /* ---------- sections ---------- */
     var banner = h('div', { 'aria-live': 'polite' });
@@ -758,7 +758,7 @@
     if (hosted && hosted.status && hosted.status !== 'published') container.appendChild(note('warn', 'Status: ' + hosted.status + '. This feed is not public.'));
     kept.forEach(function (n) { container.appendChild(n); });
     buildSteps();
-    [banner, summaryErr, stepsTop, basics, releases, payments, stepsBottom, lintEl, summaryErrBottom, bannerBottom, actions].forEach(function (n) { container.appendChild(n); });
+    [banner, summaryErr, stepsTop, basics, releases, payments, lintEl, summaryErrBottom, bannerBottom, actions].forEach(function (n) { container.appendChild(n); });
     renderRecipients(); renderSupport(); renderReleases(); autoSlug(); refresh();
     dirty = false; // nothing to lose yet
 
@@ -780,7 +780,7 @@
       if (gotNpub) changed(true);
       if (!ctx.host.fetchProfile) return;
       // Hide the form until the profile has loaded, so nothing is typed into a form that is about to be filled in.
-      var hideEls = [stepsTop, stepsBottom, basics, payments, releases, lintEl, summaryErrBottom, bannerBottom, actions];
+      var hideEls = [stepsTop, basics, payments, releases, lintEl, summaryErrBottom, bannerBottom, actions];
       var loadingEl = h('p', { class: 'pfg-loading', role: 'status', 'aria-live': 'polite', text: 'Loading your Nostr profile to fill in the form…' });
       var loaded = false;
       function reveal() {
