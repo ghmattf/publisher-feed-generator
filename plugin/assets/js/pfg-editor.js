@@ -258,7 +258,16 @@
       npubStatus.textContent = 'This page cannot connect to a signer. Copy your npub (it starts with npub1) from your Nostr app and paste it above.';
     }
     // Not offered with a key kept in this browser: that key is not a lasting identity, so its npub does not belong in a feed.
-    if (!ctx.paymentsLocked) fields.npub.wrap.insertBefore(h('div', { class: 'pfg-row', style: 'margin-top:6px' }, [btn('Get your npub', 'pfg-btn-small', getNpub), npubStatus]), fields.npub.input.nextSibling);
+    // Checked again whenever the sign-in changes, as the form can be open before anyone signs in.
+    var npubRow = h('div', { class: 'pfg-row', style: 'margin-top:6px' }, [btn('Get your npub', 'pfg-btn-small', getNpub), npubStatus]);
+    function browserKeySignedIn() {
+      var s = ctx.host && ctx.host.getSession ? ctx.host.getSession() : null;
+      return !!ctx.paymentsLocked || !!(s && s.kind === 'browser');
+    }
+    function syncNpubRow() { npubRow.style.display = browserKeySignedIn() ? 'none' : ''; }
+    syncNpubRow();
+    if (ctx.host && ctx.host.on) ctx.host.on('session', syncNpubRow);
+    fields.npub.wrap.insertBefore(npubRow, fields.npub.input.nextSibling);
     // The old "Identity and links" section is gone: the npub follows the contact email, the rest follows it in Basics.
     basicsGrid.appendChild(npubField);
     identityKids.forEach(function (k) { basicsGrid.appendChild(k); });

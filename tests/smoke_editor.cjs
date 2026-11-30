@@ -63,6 +63,20 @@ ok($('#pfg-f-guid').value === w.PFGCore.guidForUrl('https://example.com/pub.xml'
   click('Add recipient'); await tick(); click('Save changes'); await tick();
   ok(/total/i.test($('#c').textContent) && /97%/.test($('#c').textContent), 'once a recipient is added, totals are enforced again (97% with the default support)');
 }
+  { const npubShown = () => [...$$('#c button')].some(b => b.textContent === 'Get your npub' && b.parentNode.style.display !== 'none');
+    // signed in with a browser key even though the form was built without the lock (or before anyone signed in)
+    let cur = null, fire = null; const hostB = { getSession: () => cur, on: (n, f) => { if (n === 'session') fire = f; } };
+    w.document.querySelector('#c').innerHTML = '';
+    w.PFGEditor.render($('#c'), { cfg, model: w.PFGCore.emptyModel({ defaults: cfg.defaults }), hosted: { id: null }, host: hostB, hostingOn: true, importNotes: [], saveDraft() {}, clearDraft() {}, back() {}, needSignIn() {}, h, btn, note, clear });
+    ok(npubShown(), 'not signed in: "Get your npub" is offered');
+    cur = { kind: 'browser', pubkey: 'ab' }; fire(cur);
+    ok(!npubShown(), 'signing in with a browser key hides "Get your npub" at once');
+    cur = { kind: 'signer', pubkey: 'ab', npub: 'npub1x' }; fire(cur);
+    ok(npubShown(), 'and a signer account gets it back');
+    w.document.querySelector('#c').innerHTML = '';
+    w.PFGEditor.render($('#c'), { cfg, model: w.PFGCore.emptyModel({ defaults: cfg.defaults }), hosted: { id: null }, host: { getSession: () => ({ kind: 'browser', pubkey: 'ab' }) }, hostingOn: true, importNotes: [], saveDraft() {}, clearDraft() {}, back() {}, needSignIn() {}, h, btn, note, clear });
+    ok(!npubShown(), 'a form opened while a browser key is signed in has no "Get your npub" (even without the payments lock)');
+  }
 // --- browser-key account: the title is pre-filled and the feed name follows it (and stays hidden)
 {
   let s3 = null;
@@ -74,13 +88,14 @@ ok($('#pfg-f-guid').value === w.PFGCore.guidForUrl('https://example.com/pub.xml'
   ok($('#pfg-f-slug').parentNode.style.display === 'none', 'browser-key account: the feed name input is hidden');
   set('#pfg-f-description', 'D'); set('#pfg-f-ownerEmail', 'a@b.co'); click('Save and publish'); await tick();
   ok(s3 && s3.slug === 'mia-records' && $('#pfg-f-slug').parentNode.style.display === 'none', 'browser-key account: saves without ever showing the feed name');
-  ok(![...$$('#c button')].some(b => b.textContent === 'Get your npub'), 'browser-key account: no "Get your npub" button');
+  const npubShown = () => [...$$('#c button')].some(b => b.textContent === 'Get your npub' && b.parentNode.style.display !== 'none');
+  ok(!npubShown(), 'browser-key account: no "Get your npub" button (hidden)');
   const pubs = [...$$('#c .pfg-note-ok')].filter(n => /Published at/.test(n.textContent));
   const saveB = [...$$('#c button')].find(b => /Save changes/.test(b.textContent));
   ok(pubs.length === 2 && pubs.every(n => n.querySelector('a')) && (pubs[1].compareDocumentPosition(saveB) & 4), 'success message "Published at <url>" shown at the top and again just above the buttons');
   w.document.querySelector('#c').innerHTML = '';
   w.PFGEditor.render($('#c'), { cfg, model: w.PFGCore.emptyModel({ defaults: cfg.defaults }), hosted: { id: null }, host: { getSession: () => ({ kind: 'signer', pubkey: 'ab', npub: 'npub1x' }) }, hostingOn: true, importNotes: [], saveDraft() {}, clearDraft() {}, back() {}, needSignIn() {}, h, btn, note, clear });
-  ok([...$$('#c button')].some(b => b.textContent === 'Get your npub'), 'signer account: "Get your npub" button still offered');
+  ok(npubShown(), 'signer account: "Get your npub" button still offered');
   set('#pfg-f-title', 'Zed Records'); await tick(); click('Save and publish'); await tick();
   const bad = [...$$('#c .pfg-note-bad')].filter(n => /highlighted problems/.test(n.textContent));
   ok(bad.length === 2, 'error message shown at the top and again just above the buttons');
