@@ -93,12 +93,24 @@ $r = call('POST', '/me/feeds', ['slug' => 'bad-split', 'feed' => feed(['value' =
 ok(!file_exists($GLOBALS['__up'] . '/wp-content/pubfeeds/bad-split.xml') && !file_exists($GLOBALS['__up'] . '/wp-content/pubfeeds/bad-split'), 'nothing written for an invalid feed');
 $r = call('POST', '/me/feeds', ['slug' => 'inj', 'feed' => feed(['title' => "<script>x</script> & \"q\"", 'releases' => [['feedGuid' => '07adf84f-c1fa-47a7-a121-0fb544e859bd', 'feedUrl' => 'https://x.example/a.xml', 'rel' => ['label'], 'attrs' => ['onload' => 'evil']]]])], $H);
 $ix = @file_get_contents($GLOBALS['__up'] . '/wp-content/pubfeeds/inj.xml'); $dd = new DOMDocument(); ok($ix && $dd->loadXML($ix) && strpos($ix, '<script>') === false && strpos($ix, 'onload') === false, 'markup in title escaped and unknown attributes dropped in hosted output');
+$GLOBALS['__tr'] = []; $wpdb->query('DELETE FROM wp_pfg_limits'); $GLOBALS['__mail'] = []; delete_option('pfg_payment_notices');
 ok(code(call('POST', '/me/feeds', ['slug' => 'third-one', 'feed' => feed()], $H)) === 201, 'third feed allowed');
+$mc = $GLOBALS['__mail'];
+ok(count($mc) === 1 && $mc[0]['to'] === 'acme@example.com' && strpos($mc[0]['subject'], '"third-one" was created') !== false && strpos($mc[0]['body'], 'https://phafe.com/wp-content/pubfeeds/third-one.xml') !== false, 'email: the owner is told when a feed is created (to the contact email in the feed, with the feed address)');
+$pc = PFG_Notify::pending_notices(); ok(count($pc) === 1 && $pc[0]['how'] === 'set' && $pc[0]['slug'] === 'third-one', 'admin notice: a new feed that comes with payment recipients is recorded as "payments set"'); delete_option('pfg_payment_notices');
 ok(code(call('POST', '/me/feeds', ['slug' => 'fourth-one', 'feed' => feed()], $H)) === 403, 'fourth feed refused (limit 3)');
 
 // ---- update
 $id = $f['id']; $url = "$B/me/feeds/$id";
+$GLOBALS['__tr'] = []; $wpdb->query('DELETE FROM wp_pfg_limits'); $GLOBALS['__mail'] = [];
 $r = call('PUT', "/me/feeds/$id", ['feed' => feed(['title' => 'Acme Renamed'])], $H); ok(code($r) === 200, 'edit title without a fresh signature works');
+$mu = $GLOBALS['__mail'];
+ok(count($mu) === 1 && $mu[0]['to'] === 'acme@example.com' && strpos($mu[0]['subject'], 'was updated') !== false && strpos($mu[0]['body'], 'contact the site owner') !== false, 'email: the owner is told every time the feed is written (here a title edit)');
+ok(!PFG_Notify::pending_notices(), 'admin notice: none when payment details did not change');
+$GLOBALS['__tr'] = []; $wpdb->query('DELETE FROM wp_pfg_limits'); $GLOBALS['__mail'] = [];
+for ($i = 0; $i < 12; $i++) call('PUT', "/me/feeds/$id", ['feed' => feed(['title' => 'Acme Renamed'])], $H);
+ok(count($GLOBALS['__mail']) === PFG_Notify::MAIL_MAX, 'email: at most ' . PFG_Notify::MAIL_MAX . ' an hour to one address (12 saves -> ' . count($GLOBALS['__mail']) . ' emails), so nobody can use it to flood a stranger');
+$GLOBALS['__tr'] = []; $wpdb->query('DELETE FROM wp_pfg_limits'); $GLOBALS['__mail'] = []; delete_option('pfg_payment_notices');
 $noRole = feed(['title' => 'Acme Renamed']); $noRole['releases'] = [['feedGuid' => '07adf84f-c1fa-47a7-a121-0fb544e859bd', 'feedUrl' => 'https://x.example/a.xml', 'medium' => 'music', 'title' => 'A', 'rel' => []]];
 $r = call('PUT', "/me/feeds/$id", ['feed' => $noRole], $H); ok(code($r) === 422, 'server: a release without a role is refused');
 $r = call('PUT', "/me/feeds/$id", ['feed' => feed(['ownerEmail' => ''])], $H); ok(code($r) === 422, 'hosted feed without a contact email is refused');
@@ -106,9 +118,16 @@ ok(strpos(file_get_contents($path), 'Acme Renamed') !== false, 'published file u
 $body = json_encode(['feed' => feed(['value' => ['recipients' => [['name' => 'Evil', 'address' => 'evil@x.com', 'split' => 97, 'type' => 'lnaddress']]]])]);
 $r = call('PUT', "/me/feeds/$id", $body, $H); ok(code($r) === 428, 'changing a payment recipient -> 428 fresh signature required');
 ok(strpos(file_get_contents($path), 'evil@x.com') === false, 'file NOT changed after 428');
+ok(count($GLOBALS['__mail']) === 0 && !PFG_Notify::pending_notices(), 'a refused payment change sends no email and records no notice');
 $ev = sign($skA, $url, 'PUT', nonce(), $body); $auth = base64_encode(json_encode($ev));
 $r = call('PUT', "/me/feeds/$id", $body, $H + ['X-PFG-Auth' => $auth]); ok(code($r) === 200, 'payment change with fresh signature accepted');
 ok(strpos(file_get_contents($path), 'evil@x.com') !== false, 'file updated with new recipient');
+$pn = PFG_Notify::pending_notices();
+ok(count($pn) === 1 && $pn[0]['how'] === 'changed' && $pn[0]['slug'] === $f['slug'] && strpos($pn[0]['npub'], 'npub1') === 0 && count($GLOBALS['__mail']) === 1, 'payment change goes live at once, is recorded for the admin notice, and the owner is emailed');
+ob_start(); PFG_Notify::admin_notice(); $nout = ob_get_clean();
+ok(strpos($nout, 'payment details were changed') !== false && strpos($nout, $f['slug']) !== false && strpos($nout, 'payments changed') !== false && strpos($nout, 'pfg_dismiss_payments') !== false && strpos($nout, 'Dismiss') !== false, 'admin notice: names the feed, says what happened, and has a Dismiss button');
+PFG_Notify::dismiss_all(); ob_start(); PFG_Notify::admin_notice(); $nout2 = ob_get_clean();
+ok(!PFG_Notify::pending_notices() && $nout2 === '', 'admin notice: gone once dismissed');
 $body2 = json_encode(['feed' => feed(['value' => ['recipients' => [['name' => 'Other', 'address' => 'o@x.com', 'split' => 97, 'type' => 'lnaddress']]]])]);
 $r = call('PUT', "/me/feeds/$id", $body2, $H + ['X-PFG-Auth' => $auth]); ok(code($r) >= 400, 'old signature cannot be replayed on a different body');
 $ev = sign($skA, $url, 'PUT', nonce(), $body2); $r = call('PUT', "/me/feeds/$id", $body2, $H + ['X-PFG-Auth' => base64_encode(json_encode($ev))]); $okA = code($r) === 200;
@@ -355,8 +374,11 @@ ok(code(upgrade_call($skC, $skA, $pubA, $HC)) === 409, 'new key that already has
 $nE = nonce(); call('POST', '/auth/login', ['event' => sign($skN, "$B/auth/login", 'POST', $nE)]); $_COOKIE['pfg_session'] = $tokC;
 ok((int) $wpdb->get_var("SELECT COUNT(*) FROM wp_pfg_accounts WHERE pubkey = '$pubN'") === 1, 'precondition: the new key already has an empty account');
 $HC = ['X-PFG-CSRF' => data(call('GET', '/me'))['csrf']];
+$GLOBALS['__tr'] = []; $wpdb->query('DELETE FROM wp_pfg_limits'); $GLOBALS['__mail'] = [];
 $oldN = nonce(); $newN = nonce(); $ru = upgrade_call($skC, $skN, $pubN, $HC, $oldN, $newN);
 ok(code($ru) === 200 && data($ru)['kind'] === 'signer' && data($ru)['pubkey'] === $pubN, 'two-key move accepted: account is now a signer account on the new key');
+$mg = $GLOBALS['__mail'];
+ok(count($mg) === 1 && $mg[0]['to'] === 'acme@example.com' && strpos($mg[0]['subject'], 'key for your feed account was upgraded') !== false, 'email: the contact address of the account\'s feeds is told when its key is upgraded');
 ok(count(data($ru)['feeds']) === 1 && data($ru)['feeds'][0]['slug'] === 'no-money', 'feeds stay with the account (same slug, GUID and URL)');
 ok((int) $wpdb->get_var("SELECT COUNT(*) FROM wp_pfg_accounts WHERE pubkey = '$pubN'") === 1 && (int) $wpdb->get_var("SELECT COUNT(*) FROM wp_pfg_accounts WHERE pubkey = '$pubC'") === 0, 'one account per key after the move (the old key has none)');
 $HC = ['X-PFG-CSRF' => data(call('GET', '/me'))['csrf']];

@@ -387,6 +387,9 @@ class PFG_Rest {
 			}
 		}
 		$row = PFG_Storage::get_feed( $id );
+		if ( ! empty( $res['model']['value']['recipients'] ) ) {
+			PFG_Notify::payments_changed( $row, 'set' );
+		}
 		$out = rest_ensure_response( array_merge( self::feed_summary( $row ), array( 'feed' => $res['model'], 'xml' => $xml ) ) );
 		$out->set_status( 201 );
 		return $out;
@@ -436,6 +439,9 @@ class PFG_Rest {
 		}
 		PFG_Storage::update_feed_data( (int) $feed['id'], $res['model'] );
 		$row = PFG_Storage::get_feed( (int) $feed['id'] );
+		if ( PFG_Feed::payment_fingerprint( $old ) !== PFG_Feed::payment_fingerprint( $res['model'] ) ) {
+			PFG_Notify::payments_changed( $row, 'changed' );
+		}
 		return rest_ensure_response( array_merge( self::feed_summary( $row ), array( 'feed' => $res['model'], 'xml' => $xml ) ) );
 	}
 
@@ -509,6 +515,7 @@ class PFG_Rest {
 			return new WP_Error( 'pfg_upgrade', 'The account could not be moved.', array( 'status' => 500 ) );
 		}
 		$acc  = PFG_Storage::get_account( (int) $acc['id'] );
+		PFG_Notify::account_upgraded( (int) $acc['id'] );
 		$csrf = PFG_Auth::rotate_csrf( (int) $s['session_id'] );
 		return rest_ensure_response( self::session_payload( $acc, $csrf, (int) $s['expires'] ) );
 	}
