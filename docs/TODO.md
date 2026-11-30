@@ -30,9 +30,6 @@ Added 2026-11-13. Wording is the owner's. Completed items are removed from this 
 
 Findings from the owner-requested security review. Do not implement until the owner says so. Full write-up: docs/SECURITY-REVIEW.md. (Owner, 2026-11-27.)
 
-69. Low-Medium. REST CORS: WordPress reflects the request Origin with credentials on REST routes; a same-site sibling subdomain could read GET /me, which returns the CSRF token. Fix: restrict CORS for the pfg/v1 routes to the site's own origin.
-70. Low-Medium. /lookup/feed is a general content relay: it returns the raw body of any https URL (up to 2 MB) even when it is not XML, and wp_safe_remote_get leaves a small DNS-rebinding window. Fix: require an XML-looking body and an XML/text content type before returning anything.
-71. Low-Medium. /auth/login runs the CPU-heavy pure-PHP Schnorr verification before the nonce check. Fix: check that the nonce exists and has not expired first, and consume it only after the signature verifies.
 72. Low. Session cookie Secure flag depends on is_ssl(), which is false behind some proxies; no __Host- prefix. Fix: also honour X-Forwarded-Proto when trusted, and use the __Host- prefix when Secure.
 73. Low. trust_cf_ip can allow forged client IPs unless the origin only accepts Cloudflare traffic; behind any other proxy all users share one IP and one rate-limit bucket. Fix: document it next to the setting, and warn in the settings screen.
 75. Low. Check-then-insert race on the max-feeds-per-account check (the slug and GUID already have unique database keys, so a duplicate slug is rejected). Fix: count and insert inside one transaction, or lock per account.

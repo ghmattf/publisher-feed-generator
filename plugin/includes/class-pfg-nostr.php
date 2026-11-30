@@ -292,7 +292,14 @@ class PFG_Nostr {
 	 * @param mixed $event Decoded event.
 	 * @return array|WP_Error The event (typed) on success.
 	 */
-	public static function verify_event( $event ) {
+	/** How many Schnorr signature checks have run in this request (they are the costly part of a sign-in). */
+	public static $signature_checks = 0;
+
+	/**
+	 * Everything about an event that can be checked without the slow signature maths: its shape, and that its id is
+	 * the hash of its content. Returns the event (tags normalised) or a WP_Error.
+	 */
+	public static function check_event_shape( $event ) {
 		$bad = new WP_Error( 'pfg_bad_event', 'Invalid Nostr event.', array( 'status' => 401 ) );
 		if ( ! is_array( $event ) ) {
 			return $bad;
@@ -326,11 +333,26 @@ class PFG_Nostr {
 		if ( false === $id || ! hash_equals( $id, $event['id'] ) ) {
 			return $bad;
 		}
-		if ( ! self::schnorr_verify( $event['pubkey'], $event['id'], $event['sig'] ) ) {
-			return $bad;
-		}
 		$event['tags'] = $tags;
 		return $event;
+	}
+
+	/** The signature of an event that passed check_event_shape(). */
+	public static function check_signature( $event ) {
+		++self::$signature_checks;
+		if ( ! self::schnorr_verify( $event['pubkey'], $event['id'], $event['sig'] ) ) {
+			return new WP_Error( 'pfg_bad_event', 'Invalid Nostr event.', array( 'status' => 401 ) );
+		}
+		return true;
+	}
+
+	public static function verify_event( $event ) {
+		$event = self::check_event_shape( $event );
+		if ( is_wp_error( $event ) ) {
+			return $event;
+		}
+		$sig = self::check_signature( $event );
+		return is_wp_error( $sig ) ? $sig : $event;
 	}
 
 	/**
@@ -368,7 +390,30 @@ class PFG_Nostr {
 	 * @return array|WP_Error array( 'pubkey' => hex, 'nonce' => string )
 	 */
 	public static function validate_http_auth( $event, $expected_url, $method, $body = null ) {
-		$event = self::verify_event( $event );
+		$p = self::prepare_http_auth( $event, $expected_url, $method, $body );
+		if ( is_wp_error( $p ) ) {
+			return $p;
+		}
+		$sig = self::check_signature( $p['event'] );
+		if ( is_wp_error( $sig ) ) {
+			return $sig;
+		}
+		return array(
+			'pubkey' => $p['pubkey'],
+			'nonce'  => $p['nonce'],
+		);
+	}
+
+	/**
+	 * The cheap half of validate_http_auth(): everything except the signature. A caller that spends the
+	 * single-use nonce (one fast database delete) before it calls check_signature() on $result['event'] turns away
+	 * replayed and made-up requests without running the slow signature maths. Spending the nonce first also means a
+	 * bad signature uses its nonce up, so one nonce cannot be tried with endless bad signatures.
+	 *
+	 * @return array|WP_Error array( 'pubkey' => hex, 'nonce' => string, 'event' => array )
+	 */
+	public static function prepare_http_auth( $event, $expected_url, $method, $body = null ) {
+		$event = self::check_event_shape( $event );
 		if ( is_wp_error( $event ) ) {
 			return $event;
 		}
@@ -416,6 +461,7 @@ class PFG_Nostr {
 		return array(
 			'pubkey' => $event['pubkey'],
 			'nonce'  => $nonce,
+			'event'  => $event,
 		);
 	}
 }
