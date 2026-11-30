@@ -105,29 +105,38 @@ ok($('#pfg-f-guid').value === w.PFGCore.guidForUrl('https://example.com/pub.xml'
   w.document.querySelector('#c').innerHTML = '';
   w.PFGEditor.render($('#c'), { cfg, model: w.PFGCore.emptyModel({ defaults: cfg.defaults }), hosted: null, importNotes: [], saveDraft() {}, clearDraft() {}, back() {}, h, btn, note, clear });
   const secs = () => $$('section.pfg-section'), openOnes = () => secs().filter(d => !d.hidden).map(d => d.getAttribute('data-title'));
-  const bars = () => $$('ol.pfg-steps'), stepsOf = bar => [...bar.querySelectorAll('li')], curStep = bar => stepsOf(bar).filter(li => li.classList.contains('is-current')).map(li => li.textContent).join();
+  const bars = () => $$('.pfg-ftabs'), stepsOf = bar => [...bar.querySelectorAll('[role="tab"]')], curStep = bar => stepsOf(bar).filter(t => t.getAttribute('aria-selected') === 'true').map(t => t.textContent).join();
   ok(secs().map(d => d.getAttribute('data-title')).join() === 'Basics,Releases,Receiving payment' && openOnes().join() === 'Basics', 'screens: Basics, Releases, Receiving payment; only Basics is shown at first');
-  ok(bars().length === 2 && bars()[0].compareDocumentPosition(secs()[0]) & 4 && secs()[2].compareDocumentPosition(bars()[1]) & 4, 'progress bar: one above the screens and one below them');
-  ok(bars().every(b => stepsOf(b).map(li => li.textContent).join() === '1. Basics,2. Releases,3. Receiving payment' && curStep(b) === '1. Basics' && b.querySelectorAll('[aria-current="step"]').length === 1), 'progress bar: lists the three steps and marks Basics as the current one (top and bottom)');
+  ok(bars().length === 2 && bars()[0].compareDocumentPosition(secs()[0]) & 4 && secs()[2].compareDocumentPosition(bars()[1]) & 4, 'tabs: one above the screens and one below them');
+  ok(bars().every(b => stepsOf(b).map(li => li.textContent).join() === 'Basics,Releases,Receiving payment' && curStep(b) === 'Basics' && b.getAttribute('role') === 'tablist' && b.querySelectorAll('[aria-selected="true"]').length === 1 && stepsOf(b).every(t => t.getAttribute('role') === 'tab')), 'tabs: lists the three steps and marks Basics as the current one (top and bottom)');
   const navIn = d => [...d.querySelectorAll(':scope > .pfg-next > button')].map(b => b.textContent);
   ok(navIn(secs()[0]).join() === 'Next' && navIn(secs()[1]).join() === 'Back,Next' && navIn(secs()[2]).join() === 'Back' && secs().every(d => d.lastElementChild.classList.contains('pfg-next')), 'screens: Basics has Next only, Releases has Back and Next, the last has Back only');
   const press = (d, label) => [...d.querySelectorAll(':scope > .pfg-next > button')].find(b => b.textContent === label).click();
-  const step = (bar, i) => stepsOf(bar)[i].firstChild;
+  const step = (bar, i) => stepsOf(bar)[i];
   press(secs()[0], 'Next'); await tick();
   ok(openOnes().join() === 'Basics' && /title is required/i.test($('#pfg-f-title-err').textContent) && /description is required/i.test($('#pfg-f-description-err').textContent), 'Basics gate: Next is refused while Title and Description are empty (errors shown on both)');
   step(bars()[0], 1).click(); await tick();
-  ok(openOnes().join() === 'Basics' && curStep(bars()[0]) === '1. Basics', 'Basics gate: the progress bar cannot skip ahead either');
+  ok(openOnes().join() === 'Basics' && curStep(bars()[0]) === 'Basics', 'Basics gate: the tabs cannot skip ahead either');
   set('#pfg-f-title', 'Acme'); press(secs()[0], 'Next'); await tick();
   ok(openOnes().join() === 'Basics' && /description is required/i.test($('#pfg-f-description-err').textContent), 'Basics gate: Description is required as well');
   set('#pfg-f-description', 'We make records.'); await tick();
-  press(secs()[0], 'Next'); ok(openOnes().join() === 'Releases' && bars().every(b => curStep(b) === '2. Releases' && stepsOf(b)[0].classList.contains('is-done')), 'Next shows the next screen and hides the one before, once Title and Description are filled in; both bars follow');
-  press(secs()[1], 'Back'); ok(openOnes().join() === 'Basics' && bars().every(b => curStep(b) === '1. Basics'), 'Back returns to the screen before');
-  step(bars()[1], 2).click(); await tick(); ok(openOnes().join() === 'Receiving payment' && bars().every(b => curStep(b) === '3. Receiving payment'), 'a step in the progress bar (bottom) jumps to that screen');
-  step(bars()[0], 1).click(); await tick(); ok(openOnes().join() === 'Releases', 'a step in the progress bar (top) jumps back too');
+  press(secs()[0], 'Next'); ok(openOnes().join() === 'Releases' && bars().every(b => curStep(b) === 'Releases'), 'Next shows the next screen and hides the one before, once Title and Description are filled in; both bars follow');
+  press(secs()[1], 'Back'); ok(openOnes().join() === 'Basics' && bars().every(b => curStep(b) === 'Basics'), 'Back returns to the screen before');
+  step(bars()[1], 2).click(); await tick(); ok(openOnes().join() === 'Receiving payment' && bars().every(b => curStep(b) === 'Receiving payment'), 'a step in the tabs (bottom) jumps to that screen');
+  step(bars()[0], 1).click(); await tick(); ok(openOnes().join() === 'Releases', 'a step in the tabs (top) jumps back too');
   const scrolled = []; w.HTMLElement.prototype.scrollIntoView = function () { scrolled.push(this.className); };
-  press(secs()[1], 'Next'); ok(scrolled.pop() === 'pfg-steps' && openOnes().join() === 'Receiving payment', 'Next from Releases shows Receiving payment and scrolls to the top of the screen');
-  press(secs()[2], 'Back'); ok(openOnes().join() === 'Releases' && scrolled.pop() === 'pfg-steps', 'Back scrolls to the top as well');
+  press(secs()[1], 'Next'); ok(scrolled.pop() === 'pfg-ftabs' && openOnes().join() === 'Receiving payment', 'Next from Releases shows Receiving payment and scrolls to the top of the screen');
+  press(secs()[2], 'Back'); ok(openOnes().join() === 'Releases' && scrolled.pop() === 'pfg-ftabs', 'Back scrolls to the top as well');
   press(secs()[1], 'Back'); press(secs()[0], 'Next'); ok(openOnes().length === 1, 'exactly one screen is shown at a time');
+  { // keyboard: Left / Right move between the tabs; the selected tab is the one in the tab order
+    const key = (el, k) => el.dispatchEvent(new w.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+    press(secs()[1], 'Back'); // Basics
+    key(stepsOf(bars()[0])[0], 'ArrowRight'); ok(openOnes().join() === 'Releases' && curStep(bars()[0]) === 'Releases', 'tabs: Right arrow shows the next screen');
+    key(stepsOf(bars()[1])[1], 'ArrowRight'); ok(openOnes().join() === 'Receiving payment', 'tabs: Right arrow works on the bottom tabs too');
+    key(stepsOf(bars()[0])[2], 'ArrowRight'); ok(openOnes().join() === 'Receiving payment', 'tabs: Right arrow on the last tab stays put');
+    key(stepsOf(bars()[0])[2], 'ArrowLeft'); ok(openOnes().join() === 'Releases', 'tabs: Left arrow shows the screen before');
+    ok(bars().every(b => stepsOf(b).map(t => t.tabIndex).join() === '-1,0,-1') && secs().every(d => d.getAttribute('role') === 'tabpanel' && d.getAttribute('aria-label') === d.getAttribute('data-title')), 'tabs: only the selected tab is in the tab order; each screen is a labelled tab panel');
+  }
   set('#pfg-f-title', ''); click('Download XML'); await tick(); ok(openOnes().join() === 'Basics', 'a failed save/download shows the screen holding the first error');
   ok(!$$('label').some(l => l.textContent === 'Category') && !$('#pfg-f-category') && w.PFGCore.emptyModel({}).category === 'Music', 'Category is hidden and stays set to Music');
   ok($$('label').some(l => l.textContent === 'Include npub in the feed? (optional)') && !$$('label').some(l => l.textContent === 'Your npub (optional)'), 'npub label reads "Include npub in the feed? (optional)"');
@@ -167,7 +176,7 @@ ok($('#pfg-f-guid').value === w.PFGCore.guidForUrl('https://example.com/pub.xml'
 {
   w.document.querySelector('#c').innerHTML = '';
   w.PFGEditor.render($('#c'), { cfg, model: w.PFGCore.emptyModel({ defaults: cfg.defaults }), hosted: { id: null }, host: { createFeed: async (slug) => ({ id: 3, slug, status: 'published', url: cfg.feedBaseUrl + slug + '.xml' }) }, hostingOn: true, importNotes: [], saveDraft() {}, clearDraft() {}, back() {}, needSignIn() {}, h, btn, note, clear });
-  const secs = () => $$('section.pfg-section'), stepBtn = i => $$('ol.pfg-steps')[1].querySelectorAll('li button')[i];
+  const secs = () => $$('section.pfg-section'), stepBtn = i => $$('.pfg-ftabs')[1].querySelectorAll('[role="tab"]')[i];
   const fixNotes = () => [...$$('#c .pfg-note-bad')].filter(n => /highlighted problems/.test(n.textContent));
   set('#pfg-f-title', 'Acme'); set('#pfg-f-description', 'Desc'); set('#pfg-f-ownerEmail', 'a@b.co'); set('#pfg-f-link', 'not-a-url'); await tick();
   click('Save and publish'); await tick();
@@ -305,9 +314,9 @@ renderNew(mkHost(profile, 150)); set('#pfg-f-title', 'My Own Title'); set('#pfg-
 ok($('#pfg-f-title').value === 'My Own Title' && $('#pfg-f-link').value === 'https://mine.example' && $('#pfg-f-description').value.startsWith('We make'), 'fields the user already typed are kept; empty ones still filled');
 // the form is hidden behind a loading message until the profile has arrived
 renderNew(mkHost(profile, 200));
-ok(!!$('.pfg-loading') && /Loading your Nostr profile/.test($('.pfg-loading').textContent) && $$('section.pfg-section').every(d => d.style.display === 'none' && d.style.getPropertyPriority('display') === 'important' && d.hidden), 'while the profile loads: loading message shown, screens and progress bars hidden (with !important, so a theme cannot show them)');
+ok(!!$('.pfg-loading') && /Loading your Nostr profile/.test($('.pfg-loading').textContent) && $$('section.pfg-section').every(d => d.style.display === 'none' && d.style.getPropertyPriority('display') === 'important' && d.hidden), 'while the profile loads: loading message shown, screens and tabss hidden (with !important, so a theme cannot show them)');
 await new Promise(r => setTimeout(r, 400));
-ok(!$('.pfg-loading') && $$('section.pfg-section').every(d => d.style.display === '') && $$('section.pfg-section').filter(d => !d.hidden).length === 1 && $$('ol.pfg-steps').every(o => !o.hidden), 'after it loads: loading message gone, the current screen and the progress bars shown');
+ok(!$('.pfg-loading') && $$('section.pfg-section').every(d => d.style.display === '') && $$('section.pfg-section').filter(d => !d.hidden).length === 1 && $$('.pfg-ftabs').every(o => !o.hidden), 'after it loads: loading message gone, the current screen and the tabss shown');
 ok($('#pfg-f-title').value === 'Acme Records', 'and the form is filled in');
 let failHost = mkHost(profile); failHost.fetchProfile = () => Promise.reject(new Error('x')); renderNew(failHost); await tick();
 ok(!$('.pfg-loading') && $$('section.pfg-section').filter(d => !d.hidden).length === 1, 'if the lookup fails the form is shown anyway');

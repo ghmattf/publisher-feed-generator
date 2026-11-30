@@ -115,16 +115,15 @@
       return h('label', { class: 'pfg-check pfg-wide', for: 'pfg-c-' + path }, [cb, label]);
     }
     // The form is a short process of screens (Basics, Releases, Receiving payment): one is shown at a time, with a
-    // progress bar at the top and bottom and Back / Next buttons. Moving forward from a screen with a gate is blocked
+    // a row of tabs at the top and at the bottom and Back / Next buttons. Moving forward from a screen with a gate is blocked
     // until it passes; moving back is always allowed.
     var sectionList = [], current = null, stepBars = [];
     function updateSteps() {
       var at = sectionList.indexOf(current);
       stepBars.forEach(function (bar) {
-        [].forEach.call(bar.querySelectorAll('li'), function (li, i) {
-          li.className = 'pfg-step' + (i === at ? ' is-current' : (i < at ? ' is-done' : ''));
-          var b = li.firstChild;
-          if (i === at) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
+        [].forEach.call(bar.querySelectorAll('[role="tab"]'), function (t, i) {
+          t.setAttribute('aria-selected', i === at ? 'true' : 'false');
+          t.tabIndex = i === at ? 0 : -1;
         });
       });
     }
@@ -144,10 +143,17 @@
       if (scroll !== false && stepBars[0]) { try { stepBars[0].scrollIntoView({ block: 'start' }); } catch (e) { /* not essential */ } }
       return true;
     }
-    function stepsBar() {
-      var ol = h('ol', { class: 'pfg-steps', 'aria-label': 'Progress' });
-      stepBars.push(ol);
-      return ol;
+    function stepsBar(bottom) {
+      var bar = h('div', { class: 'pfg-ftabs' + (bottom ? ' pfg-ftabs-bottom' : ''), role: 'tablist', 'aria-label': 'Sections of the feed' });
+      // Left / Right move between the tabs, as in any tab list.
+      bar.addEventListener('keydown', function (ev) {
+        if (ev.key !== 'ArrowRight' && ev.key !== 'ArrowLeft') return;
+        var at = sectionList.indexOf(current), to = sectionList[at + (ev.key === 'ArrowRight' ? 1 : -1)];
+        if (to && goTo(to, false)) { var t = bar.querySelectorAll('[role="tab"]')[sectionList.indexOf(to)]; if (t) t.focus(); }
+        ev.preventDefault();
+      });
+      stepBars.push(bar);
+      return bar;
     }
     function section(title, open, kids, hasNext, gate) {
       var idx = sectionList.length;
@@ -155,7 +161,7 @@
         idx > 0 ? btn('Back', 'pfg-btn-small', function () { goTo(sectionList[idx - 1]); }) : null,
         hasNext ? btn('Next', 'pfg-btn-small pfg-btn-primary', function () { goTo(sectionList[idx + 1]); }) : null,
       ]);
-      var d = h('section', { class: 'pfg-section', 'data-title': title }, [h('h3', { class: 'pfg-screen-title', text: title })].concat(kids, [nav]));
+      var d = h('section', { class: 'pfg-section', 'data-title': title, role: 'tabpanel', 'aria-label': title }, [].concat(kids, [nav]));
       d._gate = gate || null;
       d.hidden = !open;
       if (open) current = d;
@@ -165,13 +171,13 @@
     function buildSteps() {
       stepBars.forEach(function (bar) {
         clear(bar);
-        sectionList.forEach(function (d, i) {
-          bar.appendChild(h('li', {}, [btn((i + 1) + '. ' + screenTitle(d), 'pfg-step-btn', function () { goTo(d); })]));
+        sectionList.forEach(function (d) {
+          bar.appendChild(btn(screenTitle(d), 'pfg-ftab', function () { goTo(d); }, { role: 'tab' }));
         });
       });
       updateSteps();
     }
-    var stepsTop = stepsBar(), stepsBottom = stepsBar();
+    var stepsTop = stepsBar(false), stepsBottom = stepsBar(true);
 
     /* ---------- sections ---------- */
     var banner = h('div', { 'aria-live': 'polite' });

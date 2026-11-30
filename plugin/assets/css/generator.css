@@ -53,15 +53,18 @@
 .pfg-app h1.pfg-bar-title { margin: 0; font-size: 1.4em; line-height: 1.25; font-weight: 600; color: inherit; }
 .pfg-bar-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .pfg-who { color: var(--pfg-muted); font-size: .9em; word-break: break-all; }
-.pfg-section { background: var(--pfg-surface); border: 1px solid var(--pfg-border); border-radius: var(--pfg-radius); padding: 16px; margin-bottom: 16px; }
+.pfg-section { background: var(--pfg-surface); border: 1px solid var(--pfg-border); border-radius: var(--pfg-radius); padding: 16px; margin-bottom: 0; }
 .pfg-section[hidden] { display: none !important; }
-.pfg-screen-title { margin: 0 0 12px; font-size: 1.1em; font-weight: 600; }
 .pfg-next { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 8px; }
-.pfg-steps { list-style: none; margin: 0 0 16px; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; counter-reset: none; }
-.pfg-step { flex: 1 1 8em; }
-.pfg-step-btn { width: 100%; text-align: left; padding: 8px 12px; border: 1px solid var(--pfg-border); border-radius: var(--pfg-radius); background: var(--pfg-surface); color: inherit; font: inherit; cursor: pointer; border-top-width: 4px; }
-.pfg-step.is-done .pfg-step-btn { border-top-color: var(--pfg-accent); }
-.pfg-step.is-current .pfg-step-btn { font-weight: 600; border-color: var(--pfg-accent); border-top-color: var(--pfg-accent); }
+/* Tabs above the screens and, mirrored, below them. The selected tab joins the screen (the screen's border runs under it).
+   ".pfg-ftabs .pfg-ftab" is more specific than .pfg-btn, which these buttons also carry and which is defined later. */
+.pfg-ftabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0 8px; }
+.pfg-ftabs .pfg-ftab { position: relative; min-height: 0; padding: 8px 16px; margin-bottom: -1px; border: 1px solid var(--pfg-border); border-top: 3px solid var(--pfg-border); border-bottom: 1px solid var(--pfg-border); border-radius: 8px 8px 0 0; background: var(--pfg-bg); color: var(--pfg-text); font-weight: 400; }
+.pfg-ftabs .pfg-ftab:hover { background: var(--pfg-surface); }
+.pfg-ftabs .pfg-ftab[aria-selected=true] { z-index: 1; background: var(--pfg-surface); border-top-color: var(--pfg-accent); border-bottom-color: var(--pfg-surface); font-weight: 600; }
+.pfg-ftabs-bottom { margin: 0 0 16px; }
+.pfg-ftabs.pfg-ftabs-bottom .pfg-ftab { margin-bottom: 0; margin-top: -1px; border-top: 1px solid var(--pfg-border); border-bottom: 3px solid var(--pfg-border); border-radius: 0 0 8px 8px; }
+.pfg-ftabs.pfg-ftabs-bottom .pfg-ftab[aria-selected=true] { border-top-color: var(--pfg-surface); border-bottom-color: var(--pfg-accent); }
 .pfg-grid { display: grid; gap: 12px 16px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
 .pfg-grid .pfg-wide { grid-column: 1 / -1; }
 .pfg-cards { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
