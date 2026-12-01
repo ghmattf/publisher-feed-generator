@@ -20,6 +20,8 @@ class PFG_Lookup {
 	const MAX_FEED_SIZE = 2097152; // 2 MB.
 	const MAX_RESULTS   = 8;
 	const TTL_DETAILS   = DAY_IN_SECONDS;
+	const TTL_MISS      = 600; // a GUID Music Index does not know is not asked for again for 10 minutes.
+	const TTL_SEARCH    = 120; // the same search is answered from the cache for 2 minutes.
 
 	/**
 	 * Fetch the XML of a feed. https only; WordPress's "safe" HTTP functions
@@ -184,8 +186,12 @@ class PFG_Lookup {
 		if ( is_array( $cached ) ) {
 			return $cached;
 		}
+		if ( 'miss' === $cached ) {
+			return null;
+		}
 		$body = self::mi_get( '/feeds/' . rawurlencode( $guid ) );
 		if ( ! $body || empty( $body['data']['title'] ) || ! is_array( $body['data'] ) ) {
+			set_transient( $key, 'miss', self::TTL_MISS );
 			return null;
 		}
 		$d   = $body['data'];
@@ -213,6 +219,11 @@ class PFG_Lookup {
 		if ( function_exists( 'mb_strlen' ) ? mb_strlen( $q ) < 2 : strlen( $q ) < 2 ) {
 			return new WP_Error( 'pfg_bad_query', 'Type at least 2 characters.', array( 'status' => 422 ) );
 		}
+		$skey   = 'pfg_ms_' . md5( function_exists( 'mb_strtolower' ) ? mb_strtolower( $q ) : strtolower( $q ) );
+		$cached = get_transient( $skey );
+		if ( is_array( $cached ) ) {
+			return $cached;
+		}
 		$body = self::mi_get( '/search?q=' . rawurlencode( $q ) . '&limit=20' );
 		if ( null === $body ) {
 			return new WP_Error( 'pfg_mi_down', 'Music Index could not be reached. Try again, or paste the release feed address in the search box.', array( 'status' => 502 ) );
@@ -237,6 +248,7 @@ class PFG_Lookup {
 				break;
 			}
 		}
+		set_transient( $skey, $out, self::TTL_SEARCH );
 		return $out;
 	}
 }

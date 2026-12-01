@@ -24,10 +24,57 @@ class PFG_Auth {
 
 	public static function client_ip() {
 		$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? (string) $_SERVER['REMOTE_ADDR'] : '';
-		if ( PFG_Settings::get( 'trust_cf_ip' ) && ! empty( $_SERVER['HTTP_CF_CONNECTING_IP'] ) ) {
-			$ip = (string) $_SERVER['HTTP_CF_CONNECTING_IP'];
+		// The header is believed only when the connection itself comes from Cloudflare: anyone who reaches the
+		// server directly could send a made-up header and get a fresh rate-limit bucket every time.
+		if ( PFG_Settings::get( 'trust_cf_ip' ) && ! empty( $_SERVER['HTTP_CF_CONNECTING_IP'] ) && self::is_cloudflare_ip( $ip ) ) {
+			$cf = (string) $_SERVER['HTTP_CF_CONNECTING_IP'];
+			if ( filter_var( $cf, FILTER_VALIDATE_IP ) ) {
+				$ip = $cf;
+			}
 		}
 		return filter_var( $ip, FILTER_VALIDATE_IP ) ? $ip : '0.0.0.0';
+	}
+
+	/** Cloudflare's published address ranges (https://www.cloudflare.com/ips/, checked 2026-12-01). They change rarely. */
+	const CLOUDFLARE_RANGES = array(
+		'103.21.244.0/22', '103.22.200.0/22', '103.31.4.0/22', '104.16.0.0/13', '104.24.0.0/14', '108.162.192.0/18',
+		'131.0.72.0/22', '141.101.64.0/18', '162.158.0.0/15', '172.64.0.0/13', '173.245.48.0/20', '188.114.96.0/20',
+		'190.93.240.0/20', '197.234.240.0/22', '198.41.128.0/17',
+		'2400:cb00::/32', '2606:4700::/32', '2803:f800::/32', '2405:b500::/32', '2405:8100::/32', '2a06:98c0::/29', '2c0f:f248::/32',
+	);
+
+	/** Is this address inside one of Cloudflare's ranges? */
+	public static function is_cloudflare_ip( $ip ) {
+		foreach ( self::CLOUDFLARE_RANGES as $range ) {
+			if ( self::ip_in_cidr( $ip, $range ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** Is this IPv4 or IPv6 address inside the CIDR range? (An IPv4 address is never in an IPv6 range, and the reverse.) */
+	public static function ip_in_cidr( $ip, $cidr ) {
+		$parts = explode( '/', (string) $cidr );
+		if ( 2 !== count( $parts ) ) {
+			return false;
+		}
+		$a = @inet_pton( (string) $ip );
+		$b = @inet_pton( $parts[0] );
+		if ( false === $a || false === $b || strlen( $a ) !== strlen( $b ) ) {
+			return false;
+		}
+		$bits  = (int) $parts[1];
+		$bytes = intdiv( $bits, 8 );
+		if ( $bits < 0 || $bits > strlen( $b ) * 8 || substr( $a, 0, $bytes ) !== substr( $b, 0, $bytes ) ) {
+			return false;
+		}
+		$rest = $bits % 8;
+		if ( 0 === $rest ) {
+			return true;
+		}
+		$mask = ( 0xFF << ( 8 - $rest ) ) & 0xFF;
+		return ( ord( $a[ $bytes ] ) & $mask ) === ( ord( $b[ $bytes ] ) & $mask );
 	}
 
 	/**

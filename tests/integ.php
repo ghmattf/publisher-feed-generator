@@ -354,7 +354,15 @@ ok(code($r) === 200 && count($res) === 2, 'search returns de-duplicated albums (
 ok($res[0]['guid'] === $G1 && $res[0]['feedUrl'] === 'https://phafe.com/x/some_songs.xml' && $res[0]['artist'] === 'MezzaForte' && $res[0]['image'] === '', 'details parsed; non-https image dropped');
 ok($res[1]['feedUrl'] === '' && $res[1]['image'] === 'https://i.example/o.png', 'missing feed address left empty for the user to fill');
 ok(array_reduce($GLOBALS['__httplog'], fn($c, $l) => $c && $l[0] === 'plain' && strpos($l[1], 'https://api.musicindex.org/v1/') === 0, true), 'only api.musicindex.org is contacted for search');
-$n = count($GLOBALS['__httplog']); call('POST', '/lookup/search', ['q' => 'some songs']); ok(count($GLOBALS['__httplog']) === $n + 1, 'album details cached (second search makes only the search call)');
+$n = count($GLOBALS['__httplog']); call('POST', '/lookup/search', ['q' => 'Some Songs']); ok(count($GLOBALS['__httplog']) === $n, 'item 78: the same search (any capitals) is answered from the cache with no Music Index call');
+$n = count($GLOBALS['__httplog']); call('POST', '/lookup/search', ['q' => 'songs']); ok(count($GLOBALS['__httplog']) === $n + 1, 'album details cached (a different search makes only the search call)');
+// item 78: a GUID Music Index does not know is asked for once, then remembered as a miss
+$Gx = '22222222-2222-4222-8222-222222222222'; $prevHttp = $GLOBALS['__http']; $prevLog = $GLOBALS['__httplog']; $GLOBALS['__httplog'] = [];
+$GLOBALS['__http'] = fn($u, $a) => ['code' => 404, 'body' => ''];
+ok(code(call('POST', '/lookup/guid', ['guid' => $Gx])) === 404, 'unknown GUID: 404');
+$n = count($GLOBALS['__httplog']); ok(code(call('POST', '/lookup/guid', ['guid' => $Gx])) === 404 && count($GLOBALS['__httplog']) === $n, 'item 78: the miss is cached, so the second lookup makes no Music Index call');
+unset($GLOBALS['__tr']['pfg_mi_' . md5($Gx)]); $n = count($GLOBALS['__httplog']); call('POST', '/lookup/guid', ['guid' => $Gx]); ok(count($GLOBALS['__httplog']) === $n + 1, 'item 78: once the cache expires the GUID is asked for again');
+$GLOBALS['__http'] = $prevHttp; $GLOBALS['__httplog'] = $prevLog;
 ok(code(call('POST', '/lookup/search', ['q' => 'a'])) === 422, 'too-short query refused');
 ok(code(call('POST', '/lookup/search', ['q' => 'x&limit=999#'])) === 200 && strpos(end($GLOBALS['__httplog'])[1], 'q=x%26limit%3D999%23') !== false, 'query is URL-encoded (no parameter injection)');
 $GLOBALS['__http'] = fn($u, $a) => new WP_Error('x', 'down'); ok(code(call('POST', '/lookup/search', ['q' => 'anything'])) === 502, 'Music Index down -> 502 with friendly message');
@@ -484,3 +492,31 @@ $_COOKIE['pfg_session'] = $savedCookie;
 ok(code(call('POST', '/auth/logout', null, $H)) === 200 && code(call('GET', '/me')) === 401, 'logout ends the session');
 $cfg = PFG_Rest::client_config(); ok(json_encode($cfg) && $cfg['hostingAvailable'] === true && $cfg['urls']['feedTemplate'] === "$B/me/feeds/0" && count($cfg['platform']) === 3 && !array_key_exists('applyPlatformToExports', $cfg) && $cfg['platform'][0]['address'] === 'phafe@phafe.com' && $cfg['platform'][1]['address'] === 'heycitizen@getalby.com' && $cfg['platform'][2]['address'] === 'podcastindex@getalby.com', 'client config sane (three support recipients in order: Phafe, Music Index, Podcastindex)');
 echo $fails ? "\n$fails FAILURES\n" : "\nintegration tests passed\n"; exit($fails ? 1 : 0);
+
+// ---- item 73: the Cloudflare header is believed only when the connection comes from Cloudflare
+$setCf = function($on) { $o = get_option('pfg_settings', []); $o['trust_cf_ip'] = $on ? 1 : 0; update_option('pfg_settings', $o); };
+$_SERVER['HTTP_CF_CONNECTING_IP'] = '203.0.113.9';
+$_SERVER['REMOTE_ADDR'] = '172.70.1.5'; $setCf(1);
+ok(PFG_Auth::client_ip() === '203.0.113.9', 'item 73: from a Cloudflare address the visitor address in the header is used');
+$_SERVER['REMOTE_ADDR'] = '198.51.100.7';
+ok(PFG_Auth::client_ip() === '198.51.100.7', 'item 73: from any other address the header is ignored (cannot be forged by connecting directly)');
+$_SERVER['REMOTE_ADDR'] = '2606:4700:10::1';
+ok(PFG_Auth::client_ip() === '203.0.113.9', 'item 73: Cloudflare IPv6 addresses count');
+$_SERVER['HTTP_CF_CONNECTING_IP'] = 'not-an-ip';
+ok(PFG_Auth::client_ip() === '2606:4700:10::1', 'item 73: a junk header from Cloudflare falls back to the connecting address');
+$_SERVER['HTTP_CF_CONNECTING_IP'] = '203.0.113.9'; $_SERVER['REMOTE_ADDR'] = '172.70.1.5'; $setCf(0);
+ok(PFG_Auth::client_ip() === '172.70.1.5', 'item 73: with the setting off the header is never used');
+ok(PFG_Auth::ip_in_cidr('104.16.0.1', '104.16.0.0/13') && PFG_Auth::ip_in_cidr('104.23.255.255', '104.16.0.0/13') && !PFG_Auth::ip_in_cidr('104.24.0.1', '104.16.0.0/13') && !PFG_Auth::ip_in_cidr('104.15.255.255', '104.16.0.0/13'), 'item 73: CIDR edges (/13) are exact');
+ok(PFG_Auth::ip_in_cidr('2a06:98c7:ffff::1', '2a06:98c0::/29') && !PFG_Auth::ip_in_cidr('2a06:98c8::1', '2a06:98c0::/29') && !PFG_Auth::ip_in_cidr('1.2.3.4', '2606:4700::/32') && !PFG_Auth::ip_in_cidr('::1', '104.16.0.0/13') && !PFG_Auth::ip_in_cidr('junk', '104.16.0.0/13'), 'item 73: IPv6 /29 edge, mixed families and junk are refused');
+unset($_SERVER['HTTP_CF_CONNECTING_IP']); unset($_SERVER['REMOTE_ADDR']);
+
+// ---- item 76: a write sweeps old temp files from that feed's folder
+{
+  $d = $GLOBALS['__up'] . '/sweep_test'; @mkdir($d, 0755, true);
+  file_put_contents("$d/.pfgOLD1", 'x'); touch("$d/.pfgOLD1", time() - 7200);
+  file_put_contents("$d/.pfgNEW1", 'x'); file_put_contents("$d/keep.xml", 'x'); touch("$d/keep.xml", time() - 7200);
+  $n = PFG_Storage::sweep_temp_files($d);
+  ok($n === 1 && !file_exists("$d/.pfgOLD1") && file_exists("$d/.pfgNEW1") && file_exists("$d/keep.xml"), 'item 76: only temp files older than an hour are removed (fresh ones and real files stay)');
+  exec('rm -rf ' . escapeshellarg($d));
+  ok(PFG_Storage::sweep_temp_files($GLOBALS['__up'] . '/no_such_dir') === 0, 'item 76: a missing folder is fine');
+}

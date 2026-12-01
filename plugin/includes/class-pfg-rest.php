@@ -423,6 +423,13 @@ class PFG_Rest {
 		if ( ! $id ) {
 			return new WP_Error( 'pfg_taken', 'That feed name is already taken. Please choose another.', array( 'status' => 409 ) );
 		}
+		// Two requests at the same moment can both pass the count above. Count again now that this feed is in: if the
+		// account is over its limit, this one gives way.
+		if ( PFG_Storage::count_feeds_for_account( (int) $s['account_id'] ) > (int) PFG_Settings::get( 'max_feeds_per_account' ) ) {
+			global $wpdb;
+			$wpdb->delete( PFG_Installer::table( 'feeds' ), array( 'id' => $id ), array( '%d' ) );
+			return new WP_Error( 'pfg_limit', 'You have reached the maximum number of hosted feeds.', array( 'status' => 403 ) );
+		}
 		$xml = null;
 		if ( 'published' === $status ) {
 			$xml = PFG_Storage::publish( array( 'slug' => $slug ), $res['model'] );
