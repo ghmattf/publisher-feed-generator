@@ -31,6 +31,7 @@
     var slug = hosted && hosted.slug ? hosted.slug : '';
     var fields = {};      // path -> {wrap, err}
     var showDet = new Set(); // releases whose feed details are expanded
+    var showCode = new Set(); // releases whose owner text (code) is shown
     var openRel = null; // the one release shown in full; all the others are folded up to their heading
     var relFolds = []; // {r, set(on)} for the releases drawn now
     var ui = new Map();   // release object -> {status, info, open}
@@ -200,7 +201,7 @@
       field('Your name / Business name', 'title', { hint: 'Name of performer, engineer, studio, etc...', placeholder: 'Name/business being credited...', onchange: function () { autoSlug(); } }),
       field('Description', 'description', { textarea: true, wide: true, placeholder: 'Short bio' }),
       field('Website', 'link', { type: 'url', placeholder: 'https://' }),
-      field('Image URL (square)', 'image', { type: 'url', placeholder: 'https://' }),
+      field('Profile pic URL (square)', 'image', { type: 'url', placeholder: 'https://' }),
       field('Language', 'language', { select: Core.LANGUAGES, keepUnknown: true, hint: 'The main language of your feed.', changeLabel: true }),
       field('Contact/Owner name', 'ownerName'),
       field('Contact/Owner email', 'ownerEmail', { type: 'email', hint: hosted ? 'Required for hosted feeds, so you can be reached about this feed.' : undefined }),
@@ -376,10 +377,10 @@
     function sendDetails(r, txt, artist, say) {
       var msg = detailsMessage(r, txt, artist);
       if (typeof navigator !== 'undefined' && navigator.share) {
-        navigator.share({ title: msg.subject, text: msg.body }).catch(function (e) { if (e && e.name !== 'AbortError') say('Could not open the share sheet. Use "Copy text" instead.'); });
+        navigator.share({ title: msg.subject, text: msg.body }).catch(function (e) { if (e && e.name !== 'AbortError') say('Could not open the share sheet. Use "Show code", then "Copy text" instead.'); });
         return;
       }
-      try { window.location.href = 'mailto:?subject=' + encodeURIComponent(msg.subject) + '&body=' + encodeURIComponent(msg.body); } catch (e) { say('Could not open your email app. Use "Copy text" instead.'); }
+      try { window.location.href = 'mailto:?subject=' + encodeURIComponent(msg.subject) + '&body=' + encodeURIComponent(msg.body); } catch (e) { say('Could not open your email app. Use "Show code", then "Copy text" instead.'); }
     }
     function snippetBox(r) {
       if (!m.guid) return h('p', { class: 'pfg-hint', text: 'Set your feed URL and GUID to get the text for the release owner.' });
@@ -388,7 +389,14 @@
       var oops = h('span', { class: 'pfg-hint', role: 'status' });
       var b = btn('Copy text', 'pfg-btn-small', function () { copyText(txt, function () { b.textContent = 'Copied'; setTimeout(function () { b.textContent = 'Copy text'; }, 1500); }); });
       var send = btn('Send details to ' + (artist || 'the release owner'), 'pfg-btn-small pfg-btn-primary', function () { sendDetails(r, txt, artist, function (t) { oops.textContent = t; }); });
-      return h('div', {}, [h('div', { class: 'pfg-label', text: 'Text for the release owner to add to their feed' }), h('pre', { class: 'pfg-snippet', text: txt }), h('div', { class: 'pfg-row' }, [send, b, oops])]);
+      // The text, the code and the Copy button stay hidden until "Show code" is pressed.
+      var codeId = 'pfg-code-' + m.releases.indexOf(r);
+      var codeWrap = h('div', { id: codeId, hidden: !showCode.has(r) }, [h('div', { class: 'pfg-label', text: 'Text for the release owner to add to their feed' }), h('pre', { class: 'pfg-snippet', text: txt }), h('div', { class: 'pfg-row' }, [b])]);
+      var codeBtn = btn('', 'pfg-btn-small', function () { setCode(!showCode.has(r)); });
+      codeBtn.setAttribute('aria-controls', codeId);
+      function setCode(on) { if (on) showCode.add(r); else showCode.delete(r); codeWrap.hidden = !on; codeBtn.textContent = on ? 'Hide code' : 'Show code'; codeBtn.setAttribute('aria-expanded', on ? 'true' : 'false'); }
+      setCode(showCode.has(r));
+      return h('div', {}, [h('div', { class: 'pfg-row' }, [send, codeBtn, oops]), codeWrap]);
     }
     function refreshReleaseHelp(r) {
       var el = r._helpEl; if (!el) return;
@@ -548,6 +556,7 @@
         var item = h('div', { class: 'pfg-item' }, [
           h('div', { class: 'pfg-item-head' }, [
             foldBtn,
+            /^https:\/\//i.test(r.feedImg || '') ? h('img', { class: 'pfg-thumb', src: r.feedImg, alt: 'Cover art for ' + (r.title || 'this release'), width: 40, height: 40, loading: 'lazy', referrerpolicy: 'no-referrer', onerror: function () { this.hidden = true; } }) : null,
             h('strong', { class: 'pfg-fold-title', text: (r.title || 'Release ' + (i + 1)) + (((ui.get(r) || {}).artist) ? ' by ' + ui.get(r).artist : ''), onclick: function () { foldBtn.click(); } }),
             i > 0 ? btn('Up', 'pfg-btn-small', function () { m.releases.splice(i - 1, 0, m.releases.splice(i, 1)[0]); renderReleases(); changed(); }) : null,
             i < m.releases.length - 1 ? btn('Down', 'pfg-btn-small', function () { m.releases.splice(i + 1, 0, m.releases.splice(i, 1)[0]); renderReleases(); changed(); }) : null,
@@ -754,7 +763,7 @@
     /* ---------- assemble ---------- */
     syncHostedIdentity();
     clear(container);
-    container.appendChild(h('h2', { text: hosted ? (hosted.id ? 'Edit feed' : 'New feed') : 'Feed editor' }));
+    if (!hosted || hosted.id) container.appendChild(h('h2', { text: hosted ? 'Edit feed' : 'Feed editor' })); // a new hosted feed has no heading
     if (hosted && hosted.status && hosted.status !== 'published') container.appendChild(note('warn', 'Status: ' + hosted.status + '. This feed is not public.'));
     kept.forEach(function (n) { container.appendChild(n); });
     buildSteps();
