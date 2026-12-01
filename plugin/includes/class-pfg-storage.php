@@ -210,8 +210,27 @@ class PFG_Storage {
 			@unlink( $tmp ); // phpcs:ignore
 			return new WP_Error( 'pfg_write', 'The server could not write the feed file.', array( 'status' => 500 ) );
 		}
+		self::sweep_temp_files( $real_dir );
 		PFG_Notify::feed_written( $slug, $xml, $event ); // the owner is told every time the file is written.
 		return true;
+	}
+
+	/**
+	 * Remove temp files (.pfg...) that an interrupted write left in a feed's folder. Done on every write, so no scheduled
+	 * task is needed. Only files older than an hour go: a write in progress is never touched.
+	 */
+	public static function sweep_temp_files( $dir, $max_age = 3600 ) {
+		$files = glob( rtrim( $dir, '/' ) . '/.pfg*' );
+		if ( ! is_array( $files ) ) {
+			return 0;
+		}
+		$n = 0;
+		foreach ( $files as $f ) {
+			if ( is_file( $f ) && ! is_link( $f ) && filemtime( $f ) < time() - $max_age && @unlink( $f ) ) { // phpcs:ignore
+				++$n;
+			}
+		}
+		return $n;
 	}
 
 	public static function delete_file( $slug ) {

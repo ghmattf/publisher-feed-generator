@@ -251,7 +251,7 @@ class PFG_Admin {
 					<tr>
 						<th scope="row">Behind Cloudflare</th>
 						<td><label><input type="checkbox" name="<?php echo esc_attr( self::field_name( 'trust_cf_ip' ) ); ?>" value="1" <?php checked( $s['trust_cf_ip'] ); ?> /> Use the <code>CF-Connecting-IP</code> header for rate limiting</label>
-						<p class="description">Only tick this if all traffic really passes through Cloudflare, otherwise the header can be forged.</p></td>
+						<p class="description">Tick this if your site is behind Cloudflare. The header is only believed when the connection really comes from one of Cloudflare's published addresses, so it cannot be forged by connecting to the server directly. Without it, every visitor behind a proxy looks like the same address and shares one rate limit.</p></td>
 					</tr>
 				</table>
 
