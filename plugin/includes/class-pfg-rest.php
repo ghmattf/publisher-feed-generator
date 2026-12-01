@@ -127,7 +127,10 @@ class PFG_Rest {
 	}
 
 	public static function route_lookup_feed( WP_REST_Request $r ) {
-		$rl = PFG_Auth::rate_limit( 'lookup', 20, 300 );
+		// A signed-in person's page reads every release feed of their feed (to show which links are confirmed), so
+		// they get a higher limit, counted per account. Anyone else is limited per address as before.
+		$sess = PFG_Auth::load_session();
+		$rl   = $sess ? PFG_Auth::rate_limit( 'lookup_acct', 200, 300, 'acct' . (int) $sess['account_id'] ) : PFG_Auth::rate_limit( 'lookup', 20, 300 );
 		if ( is_wp_error( $rl ) ) {
 			return $rl;
 		}
@@ -301,11 +304,26 @@ class PFG_Rest {
 
 	private static function feed_summary( $row ) {
 		$moved_to = '';
+		$releases = array();
 		if ( ! empty( $row['data'] ) ) {
 			$dm       = json_decode( $row['data'], true );
 			$moved_to = is_array( $dm ) && ! empty( $dm['newFeedUrl'] ) && ! empty( $row['moved_at'] ) ? (string) $dm['newFeedUrl'] : '';
+			// The releases, in short, for the My feeds list (the page checks each one's link back).
+			foreach ( is_array( $dm ) && ! empty( $dm['releases'] ) && is_array( $dm['releases'] ) ? $dm['releases'] : array() as $rel ) {
+				if ( ! is_array( $rel ) ) {
+					continue;
+				}
+				$releases[] = array(
+					'feedGuid' => isset( $rel['feedGuid'] ) ? (string) $rel['feedGuid'] : '',
+					'feedUrl'  => isset( $rel['feedUrl'] ) ? (string) $rel['feedUrl'] : '',
+					'title'    => isset( $rel['title'] ) ? (string) $rel['title'] : '',
+					'feedImg'  => isset( $rel['feedImg'] ) ? (string) $rel['feedImg'] : '',
+					'rel'      => isset( $rel['rel'] ) && is_array( $rel['rel'] ) ? array_values( array_map( 'strval', $rel['rel'] ) ) : array(),
+				);
+			}
 		}
 		return array(
+			'releases'  => $releases,
 			'movedAt'   => (int) ( isset( $row['moved_at'] ) ? $row['moved_at'] : 0 ),
 			'movedTo'   => $moved_to,
 			'id'        => (int) $row['id'],
