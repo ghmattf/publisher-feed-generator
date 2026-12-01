@@ -20,7 +20,7 @@ Added 2026-11-13. Wording is the owner's. Completed items are removed from this 
 
 ## New (2026-11-24)
 
-66. 'For Artists' on front page. (Owner, 2026-11-24.)
+66. "For Artists" section on the start page: directly below the Get started section, a section for artists to create an invite link for their collaborators (producers, engineers, etc.). Its button opens a screen where the artist searches for their release, chooses the roles for that collaborator, and then either generates an email or is given the message to send the collaborator by DM etc. The link is the existing credit link (?credit=<release GUID>&roles=...). (Owner, 2026-11-24 and 2026-12-02.)
 
 
 ## Security review (2026-11-27)
