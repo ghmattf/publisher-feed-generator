@@ -172,6 +172,14 @@
     } else if (cfg.hostingNeedsGmp) {
       wrap.appendChild(h('p', { class: 'pfg-hint', text: 'Hosting is unavailable on this server right now. You can still create and download feeds.' }));
     }
+    // For Artists: invite the people who worked on a release (no account needed). Sits directly below the Get started section.
+    if (cfg.urls && cfg.urls.lookupSearch) {
+      cards.appendChild(h('div', { class: 'pfg-card' }, [
+        h('h3', { text: 'For Artists' }),
+        h('p', { text: 'Invite your producers, engineers and other collaborators to be credited on your release. No account needed.' }),
+        btn('Invite collaborators', 'pfg-btn-primary', function () { showInvite(); }),
+      ]));
+    }
     // The self-host card is for people who are not signed in.
     if (!(hostingOn && Host.getSession())) {
       cards.appendChild(h('div', { class: 'pfg-card' }, [
@@ -181,6 +189,118 @@
       ]));
     }
     wrap.appendChild(cards);
+    mount(wrap);
+  }
+
+  /* ---------------- invite a collaborator (For Artists) ---------------- */
+  function showInvite() {
+    view = 'invite';
+    setBanner();
+    var rel = null, roles = [], msgShown = false;
+    var wrap = h('div', { class: 'pfg-invite' });
+    wrap.appendChild(h('div', { class: 'pfg-row' }, [btn('Back', 'pfg-btn-small', function () { showStart(); })]));
+    wrap.appendChild(h('h2', { text: 'Invite a collaborator' }));
+    wrap.appendChild(h('p', { class: 'pfg-hint', text: 'Choose your release and the roles for this collaborator. You get a link for them to get their credit linked, and a message to send it with.' }));
+
+    // 1. the release
+    wrap.appendChild(h('h3', { text: '1. Your release' }));
+    var searchIn = h('input', { type: 'text', id: 'pfg-inv-q', placeholder: 'Release title or artist…', autocomplete: 'off', 'aria-label': 'Search for your release' });
+    var searchOut = h('div', { 'aria-live': 'polite' });
+    var chosenEl = h('div');
+    var searchBox = h('div', {}, [h('div', { class: 'pfg-row' }, [searchIn, btn('Search', 'pfg-btn-primary', runSearch)]), searchOut]);
+    function thumb(x) { return /^https:\/\//i.test(x.image || '') ? h('img', { class: 'pfg-thumb', src: x.image, alt: '', width: 40, height: 40, loading: 'lazy', referrerpolicy: 'no-referrer', onerror: function () { this.hidden = true; } }) : null; }
+    function runSearch() {
+      var q = searchIn.value.trim(); clear(searchOut);
+      if (q.length < 2) { searchOut.appendChild(note('warn', 'Type at least 2 characters.')); return; }
+      searchOut.appendChild(note('', 'Searching…'));
+      fetch(cfg.urls.lookupSearch, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ q: q }) })
+        .then(function (res) { return res.json().catch(function () { return null; }).then(function (d) { if (!res.ok) throw new Error((d && d.message) || 'Search failed (' + res.status + ').'); return d; }); })
+        .then(function (d) {
+          clear(searchOut);
+          var list = (d && d.results) || [];
+          if (!list.length) { searchOut.appendChild(note('warn', 'No releases found. Try other words.')); return; }
+          var ul = h('div', { class: 'pfg-results', role: 'list' });
+          list.forEach(function (x) {
+            ul.appendChild(h('button', { type: 'button', class: 'pfg-result', role: 'listitem', onclick: function () { choose(x); } }, [thumb(x), h('strong', { text: x.title }), h('span', { class: 'pfg-hint', text: x.artist ? ' · ' + x.artist : '' })]));
+          });
+          searchOut.appendChild(ul);
+        })
+        .catch(function (e) { clear(searchOut); searchOut.appendChild(note('bad', e.message)); });
+    }
+    searchIn.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); runSearch(); } });
+    function choose(x) {
+      rel = x; clear(searchOut);
+      searchBox.hidden = true;
+      clear(chosenEl);
+      chosenEl.appendChild(h('div', { class: 'pfg-rel-row' }, [thumb(x), h('div', { class: 'pfg-rel-main' }, [h('strong', { text: x.title }), h('span', { class: 'pfg-hint', text: x.artist ? ' · ' + x.artist : '' })]), btn('Change', 'pfg-btn-small', function () { rel = null; clear(chosenEl); searchBox.hidden = false; update(); searchIn.focus(); })]));
+      update();
+    }
+    wrap.appendChild(searchBox);
+    wrap.appendChild(chosenEl);
+
+    // 2. the roles
+    wrap.appendChild(h('h3', { text: '2. Their roles' }));
+    var groups = Core.splitRoles((cfg.relTokens || []).slice());
+    function chipBox(tokens, label) {
+      var box = h('div', { class: 'pfg-chips', role: 'group', 'aria-label': label });
+      tokens.forEach(function (t) {
+        var c = h('button', { type: 'button', class: 'pfg-chip', 'aria-pressed': 'false', text: t });
+        c.addEventListener('click', function () {
+          var ix = roles.indexOf(t);
+          if (ix >= 0) roles.splice(ix, 1); else roles.push(t);
+          c.setAttribute('aria-pressed', ix >= 0 ? 'false' : 'true');
+          update();
+        });
+        box.appendChild(c);
+      });
+      return box;
+    }
+    wrap.appendChild(chipBox(groups.main, 'Roles'));
+    if (groups.other.length) { wrap.appendChild(h('div', { class: 'pfg-subhead', text: 'Other roles' })); wrap.appendChild(chipBox(groups.other, 'Other roles')); }
+
+    // 3. who it is for (optional) and how to send it
+    wrap.appendChild(h('h3', { text: '3. Send it' }));
+    var nameIn = h('input', { type: 'text', id: 'pfg-inv-name', autocomplete: 'off', 'aria-label': 'Their name (optional)' });
+    var mailIn = h('input', { type: 'email', id: 'pfg-inv-mail', autocomplete: 'off', 'aria-label': 'Their email address (optional)' });
+    wrap.appendChild(h('div', { class: 'pfg-field' }, [h('label', { for: 'pfg-inv-name', text: 'Their name (optional)' }), nameIn]));
+    wrap.appendChild(h('div', { class: 'pfg-field' }, [h('label', { for: 'pfg-inv-mail', text: 'Their email address (optional, for the email)' }), mailIn]));
+    nameIn.addEventListener('input', update); mailIn.addEventListener('input', update);
+    var outEl = h('div', { 'aria-live': 'polite' });
+    wrap.appendChild(outEl);
+
+    function inviteLink() {
+      var base = window.location.origin + window.location.pathname;
+      return base + '?credit=' + encodeURIComponent(rel.guid) + '&roles=' + roles.map(encodeURIComponent).join(',');
+    }
+    function message() {
+      var nm = nameIn.value.trim();
+      return {
+        subject: 'Your credit on "' + rel.title + '"',
+        body: 'Hello' + (nm ? ' ' + nm : '') + ',\n\nI would like to credit you for your work on "' + rel.title + '" (' + roles.join(', ') + '). '
+          + 'Use this link to get your credit linked to the release. It only takes a few minutes:\n\n' + inviteLink() + '\n\nThanks!',
+      };
+    }
+    function copy(text, done) {
+      function fallback() { var ta = h('textarea', { style: 'position:fixed;opacity:0' }); ta.value = text; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch (e) { /* ignore */ } document.body.removeChild(ta); done(); }
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fallback); else fallback();
+    }
+    function update() {
+      clear(outEl);
+      if (!rel || !roles.length) { outEl.appendChild(h('p', { class: 'pfg-hint', text: !rel ? 'Choose your release first.' : 'Choose at least one role.' })); return; }
+      var msg = message(), mail = mailIn.value.trim();
+      var href = 'mailto:' + (/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(mail) ? mail : '') + '?subject=' + encodeURIComponent(msg.subject) + '&body=' + encodeURIComponent(msg.body);
+      var shown = h('div', { hidden: !msgShown });
+      var ta = h('textarea', { rows: 9, readonly: true, 'aria-label': 'Message to send', style: 'width:100%' }); ta.value = msg.body;
+      var cp = btn('Copy message', 'pfg-btn-small', function () { copy(msg.body, function () { cp.textContent = 'Copied'; setTimeout(function () { cp.textContent = 'Copy message'; }, 1500); }); });
+      var cl = btn('Copy link', 'pfg-btn-small', function () { copy(inviteLink(), function () { cl.textContent = 'Copied'; setTimeout(function () { cl.textContent = 'Copy link'; }, 1500); }); });
+      shown.appendChild(ta); shown.appendChild(h('div', { class: 'pfg-row', style: 'margin-top:8px' }, [cp, cl]));
+      var toggle = btn(msgShown ? 'Hide message' : 'Show message', 'pfg-btn-small', function () { msgShown = !msgShown; shown.hidden = !msgShown; toggle.textContent = msgShown ? 'Hide message' : 'Show message'; });
+      var row = [h('a', { class: 'pfg-btn pfg-btn-primary pfg-btn-small', href: href, text: 'Create email' }), toggle];
+      if (typeof navigator !== 'undefined' && navigator.share) row.push(btn('Share…', 'pfg-btn-small', function () { navigator.share({ title: msg.subject, text: msg.body }).catch(function () {}); }));
+      outEl.appendChild(h('div', { class: 'pfg-row' }, row));
+      outEl.appendChild(shown);
+    }
+    update();
     mount(wrap);
   }
 

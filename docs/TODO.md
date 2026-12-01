@@ -20,7 +20,6 @@ Added 2026-11-13. Wording is the owner's. Completed items are removed from this 
 
 ## New (2026-11-24)
 
-66. 'For Artists' on front page. (Owner, 2026-11-24.)
 
 
 ## Security review (2026-11-27)
