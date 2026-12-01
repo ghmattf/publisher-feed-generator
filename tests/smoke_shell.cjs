@@ -2,7 +2,7 @@
 const { JSDOM } = require('../build/node_modules/jsdom');
 const fs = require('fs');
 const P = __dirname + '/../plugin/assets/js/';
-const cfg = { keepMovedDays: 28, siteName: 'Phafe', moreInfoUrl: 'https://phafe.com/nostr-sign-in', hostingAvailable: true, hostingNeedsGmp: false, requireApproval: false, urls: { nonce: 'n', login: 'l', logout: 'o', me: 'm', feeds: 'f', feedTemplate: 'f/0' }, relays: ['wss://x'], platform: [{ name: 'PI', address: 'a@b.co', split: 1, type: 'lnaddress' }], applyPlatformToExports: false, defaults: { method: 'lnaddress', suggested: '0.000033333' }, limits: { maxFeeds: 3, maxReleases: 200 } };
+const cfg = { keepMovedDays: 28, siteName: 'Phafe', moreInfoUrl: 'https://phafe.com/nostr-sign-in', hostingAvailable: true, hostingNeedsGmp: false, requireApproval: false, relTokens: ['producer', 'engineer', 'mixer'], urls: { lookupSearch: 'L/search', nonce: 'n', login: 'l', logout: 'o', me: 'm', feeds: 'f', feedTemplate: 'f/0' }, relays: ['wss://x'], platform: [{ name: 'PI', address: 'a@b.co', split: 1, type: 'lnaddress' }], applyPlatformToExports: false, defaults: { method: 'lnaddress', suggested: '0.000033333' }, limits: { maxFeeds: 3, maxReleases: 200 } };
 const dom = new JSDOM(`<div id="pfg-app"></div><script type="application/json" id="pfg-config">${JSON.stringify(cfg)}</script>`, { runScripts: 'outside-only', url: 'https://phafe.com/page/' });
 const w = dom.window;
 w.Element.prototype.scrollIntoView = () => {}; w.scrollTo = () => {};
@@ -21,8 +21,31 @@ const $ = s => w.document.querySelector(s), $$ = s => [...w.document.querySelect
 const click = t => $$('button').find(b => b.textContent === t).click();
 const tick = () => new Promise(r => setTimeout(r, 20));
 
-ok($$('.pfg-card').length === 2, 'start screen shows two cards (hosted, self-host)');
-ok(!$$('.pfg-card')[0].querySelector('h3') && !/Hosted feeds/.test($$('.pfg-card')[0].textContent) && $$('.pfg-card')[0].querySelector('button').textContent === 'Get started' && $$('.pfg-card')[0].querySelector('button').classList.contains('pfg-btn-primary') && !$$('.pfg-card')[1].querySelector('button').classList.contains('pfg-btn-primary') && $$('.pfg-card')[1].querySelector('h3').textContent === 'Want to self-host?' && $$('.pfg-card').length === 2, 'Get started (purple) is the first option; the self-host card is second with a plain Start button');
+ok($$('.pfg-card').length === 3, 'start screen shows three cards (hosted, For Artists, self-host)');
+ok(!$$('.pfg-card')[0].querySelector('h3') && !/Hosted feeds/.test($$('.pfg-card')[0].textContent) && $$('.pfg-card')[0].querySelector('button').textContent === 'Get started' && $$('.pfg-card')[0].querySelector('button').classList.contains('pfg-btn-primary') && $$('.pfg-card')[1].querySelector('h3').textContent === 'For Artists' && $$('.pfg-card')[1].querySelector('button').textContent === 'Invite collaborators' && !$$('.pfg-card')[2].querySelector('button').classList.contains('pfg-btn-primary') && $$('.pfg-card')[2].querySelector('h3').textContent === 'Want to self-host?', 'Get started (purple) is first, "For Artists" is directly below it, and the self-host card is last with a plain Start button');
+// ---- item 66: For Artists -> invite a collaborator
+{
+  w.fetch = async (url, opts) => ({ ok: true, status: 200, json: async () => ({ results: [{ guid: '07adf84f-c1fa-47a7-a121-0fb544e859bd', title: 'Night Songs', artist: 'Mia', image: 'https://i.example/n.png', feedUrl: 'https://phafe.com/x/n.xml', medium: 'music' }] }) });
+  click('Invite collaborators'); await tick();
+  ok($('.pfg-invite h2').textContent === 'Invite a collaborator' && $('.pfg-invite') && /Choose your release first/.test($('.pfg-invite').textContent) && !$('.pfg-invite a.pfg-btn'), 'invite: the screen asks for a release first and offers nothing to send yet');
+  $('#pfg-inv-q').value = 'night'; click('Search'); await tick(); await tick();
+  ok($$('.pfg-result').length === 1 && /Night Songs/.test($('.pfg-result').textContent) && /Mia/.test($('.pfg-result').textContent), 'invite: the search lists matching releases');
+  $('.pfg-result').click(); await tick();
+  ok(/Night Songs/.test($('.pfg-invite .pfg-rel-row').textContent) && $('.pfg-invite img.pfg-thumb') && /Choose at least one role/.test($('.pfg-invite').textContent), 'invite: the chosen release is shown with its art; a role is still needed');
+  $$('.pfg-invite .pfg-chip').find(c => c.textContent === 'producer').click(); $$('.pfg-invite .pfg-chip').find(c => c.textContent === 'mixer').click();
+  $('#pfg-inv-name').value = 'Sam'; $('#pfg-inv-name').dispatchEvent(new w.Event('input')); $('#pfg-inv-mail').value = 'sam@example.com'; $('#pfg-inv-mail').dispatchEvent(new w.Event('input'));
+  const mail = $('.pfg-invite a.pfg-btn');
+  const href = decodeURIComponent(mail.getAttribute('href'));
+  ok(mail.textContent === 'Create email' && /^mailto:sam@example\.com\?subject=Your credit on "Night Songs"&body=Hello Sam,/.test(href) && /\?credit=07adf84f-c1fa-47a7-a121-0fb544e859bd&roles=producer,mixer/.test(href) && /\(producer, mixer\)/.test(href), 'invite: "Create email" is a mailto link with the name, release, roles and the credit link');
+  const ta = $('.pfg-invite textarea');
+  ok(ta && ta.closest('[hidden]') && ta.value === href.split('&body=')[1], 'invite: the message is hidden until "Show message" is pressed, and matches the email text');
+  click('Show message'); ok(!ta.closest('[hidden]') && $$('button').some(b => b.textContent === 'Hide message' || b.textContent === 'Copy message'), 'invite: Show message reveals the text and Copy buttons');
+  click('Hide message'); ok(!!ta.closest('[hidden]'), 'invite: Hide message hides it again');
+  $$('.pfg-invite .pfg-chip').find(c => c.textContent === 'producer').click(); $$('.pfg-invite .pfg-chip').find(c => c.textContent === 'mixer').click();
+  ok(/Choose at least one role/.test($('.pfg-invite').textContent) && !$('.pfg-invite a.pfg-btn'), 'invite: with no roles chosen nothing is offered');
+  click('Change'); ok(!$('#pfg-inv-q').closest('[hidden]'), 'invite: Change brings the search back');
+  click('Back'); ok($$('.pfg-card').length === 3, 'invite: Back returns to the start screen');
+}
 ok(!$('.pfg-intro') && $('.pfg-card-lead') && $('h1').textContent === 'Get your music credits linked!' && $('.pfg-card-lead').textContent === 'For Labels, Studios, Engineers, Songwriters, Session Musicians, etc.' && !/Create Podcasting 2\.0 feeds for labels, studios, engineers, artists/.test(w.document.body.textContent) && !/keep it updated as you add releases/.test(w.document.body.textContent) && !/Download it and host it yourself/.test(w.document.body.textContent) && !/Start from scratch/.test(w.document.body.textContent), 'h1 reads Get your music credits linked!; the intro line is gone and the card line reads "For Labels, Studios, Engineers, Songwriters, Session Musicians, etc."');
 click('Start'); ok(opened && opened.model.value.recipients.length === 0 && !opened.hosted, 'new feed opens editor (no payment rows by default, anonymous)');
 // "Get your npub": signer is asked for the public key only (no hosted session), then forgotten
