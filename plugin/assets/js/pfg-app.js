@@ -523,45 +523,39 @@
     }
 
     var tabs = h('div', { class: 'pfg-tabs', role: 'tablist' });
-    function tabNew() {
-      clear(panel);
-      if (Host.hasBrowserKey()) {
-        var old = Host.browserKeyNeedsOldPassphrase && Host.browserKeyNeedsOldPassphrase();
-        panel.appendChild(h('p', { text: 'A key from an account you made here is kept in this browser.' }));
-        var keyPass = old ? h('input', { type: 'password', id: 'pfg-key-pass', autocomplete: 'current-password', 'aria-label': 'Old passphrase' }) : null;
-        if (keyPass) panel.appendChild(h('div', { class: 'pfg-field' }, [h('label', { for: 'pfg-key-pass', text: 'Old passphrase (asked for once; this key is then kept without one)' }), keyPass]));
-        panel.appendChild(h('div', { class: 'pfg-row', style: 'margin-top:10px' }, [
-          btn('Sign in with this browser\'s key', 'pfg-btn-primary', function () {
-            if (keyPass && !keyPass.value) { status.replaceChildren(note('bad', 'Enter the passphrase you gave this key.')); keyPass.focus(); return; }
-            finish(Host.connectBrowserKey(keyPass ? keyPass.value : ''), 'Signing in…');
-          }),
-        ]));
-        panel.appendChild(h('p', { class: 'pfg-hint', style: 'margin-top:12px' }, ['For a safer, lasting account that can set up payments, use a signer app or a browser extension. ', moreInfoLink()]));
-        panel.appendChild(h('div', { class: 'pfg-row' }, [btn('Forget this key', 'pfg-btn-small pfg-btn-danger', function () {
-          if (window.confirm('Forget the key kept in this browser? You will not be able to sign in to that account again, and its feeds will be out of reach.')) { Host.forgetBrowserKey(); close(); openLogin(after, opts); }
-        })]));
-        return;
-      }
-      panel.appendChild(h('p', { text: 'No key is kept in this browser.' }));
-    }
     var createBlock = h('div');
-    if (!Host.hasBrowserKey()) {
+    if (Host.hasBrowserKey()) {
+      // A key from an account made here is kept in this browser: it is offered above "Already using Nostr?" (not as a tab).
+      var old = Host.browserKeyNeedsOldPassphrase && Host.browserKeyNeedsOldPassphrase();
+      createBlock.appendChild(h('p', { text: 'A key from an account you made here is kept in this browser.' }));
+      var keyPass = old ? h('input', { type: 'password', id: 'pfg-key-pass', autocomplete: 'current-password', 'aria-label': 'Old passphrase' }) : null;
+      if (keyPass) createBlock.appendChild(h('div', { class: 'pfg-field' }, [h('label', { for: 'pfg-key-pass', text: 'Old passphrase (asked for once; this key is then kept without one)' }), keyPass]));
+      createBlock.appendChild(h('div', { class: 'pfg-row', style: 'margin-top:10px' }, [
+        btn('Sign in with this browser\'s key', 'pfg-btn-primary', function () {
+          if (keyPass && !keyPass.value) { status.replaceChildren(note('bad', 'Enter the passphrase you gave this key.')); keyPass.focus(); return; }
+          finish(Host.connectBrowserKey(keyPass ? keyPass.value : ''), 'Signing in\u2026');
+        }),
+      ]));
+      createBlock.appendChild(h('p', { class: 'pfg-hint', style: 'margin-top:12px' }, ['For a safer, lasting account that can set up payments, use a signer app or a browser extension. ', moreInfoLink()]));
+      createBlock.appendChild(h('div', { class: 'pfg-row' }, [btn('Forget this key', 'pfg-btn-small pfg-btn-danger', function () {
+        if (window.confirm('Forget the key kept in this browser? You will not be able to sign in to that account again, and its feeds will be out of reach.')) { Host.forgetBrowserKey(); close(); openLogin(after, opts); }
+      })]));
+    } else {
         createBlock.appendChild(h('p', { text: 'You can get started with this and move to a permanent solution later.' }));
         createBlock.appendChild(h('div', { class: 'pfg-row', style: 'margin-top:10px; justify-content:center' }, [
           btn('Create a new account', 'pfg-btn-primary', function () { finish(Host.createBrowserAccount(''), 'Creating your account…'); }),
         ]));
         createBlock.appendChild(h('p', { class: 'pfg-hint', style: 'margin-top:12px' }, ['IMPORTANT! This account only works in this browser, and is lost if you clear your browser data. ', moreInfoLink()]));
     }
-    var tNew = btn('This browser', 'pfg-tab', function () { sel(tNew); status.replaceChildren(); if (attempt) { attempt.cancel(); attempt = null; } tabNew(); }, { role: 'tab' });
     var tExt = btn('Browser extension', 'pfg-tab', function () { sel(tExt); status.replaceChildren(); if (attempt) { attempt.cancel(); attempt = null; } tabExtension(); }, { role: 'tab' });
     var tPaste = btn('Paste bunker link', 'pfg-tab', function () { sel(tPaste); status.replaceChildren(); if (attempt) { attempt.cancel(); attempt = null; } tabPaste(); }, { role: 'tab' });
     var tQr = btn('Scan QR code', 'pfg-tab', function () { sel(tQr); status.replaceChildren(); tabQr(); }, { role: 'tab' });
-    function sel(t) { [tNew, tExt, tPaste, tQr].forEach(function (x) { x.setAttribute('aria-selected', x === t ? 'true' : 'false'); }); }
+    function sel(t) { [tExt, tPaste, tQr].forEach(function (x) { x.setAttribute('aria-selected', x === t ? 'true' : 'false'); }); }
     // An installed extension is the quickest way in, so it comes first and is preselected; otherwise it is the last option.
     var extFirst = Host.hasExtension();
     // Create account is first and the default (when it is offered), then Scan QR code, then the rest.
     var newFirst = !npubOnly && !upgrade;
-    var order = newFirst ? (Host.hasBrowserKey() ? [tNew, tExt, tQr, tPaste] : [tExt, tQr, tPaste]) : (extFirst ? [tExt, tPaste, tQr] : [tPaste, tQr, tExt]);
+    var order = newFirst ? [tExt, tQr, tPaste] : (extFirst ? [tExt, tPaste, tQr] : [tPaste, tQr, tExt]);
     order.forEach(function (t) { tabs.appendChild(t); });
 
     modal.appendChild(h('h2', { text: upgrade ? 'Upgrade your sign-in' : (npubOnly ? 'Get your npub' : 'Get started') }));
@@ -581,7 +575,7 @@
     modal.appendChild(status);
     modal.appendChild(h('div', { class: 'pfg-row', style: 'margin-top:12px' }, [btn('Cancel', '', close)]));
     document.body.appendChild(overlay);
-    if (newFirst) { if (Host.hasBrowserKey()) { sel(tNew); tabNew(); } else if (extFirst) { sel(tExt); tabExtension(); } } else if (extFirst) { sel(tExt); tabExtension(); } else { sel(tPaste); tabPaste(); }
+    if (newFirst) { if (extFirst) { sel(tExt); tabExtension(); } } else if (extFirst) { sel(tExt); tabExtension(); } else { sel(tPaste); tabPaste(); }
   }
 
   /* ---------------- start ---------------- */
