@@ -31,5 +31,3 @@ Added 2026-11-13. Wording is the owner's. Completed items are removed from this 
 Findings from the owner-requested security review. Do not implement until the owner says so. Full write-up: docs/SECURITY-REVIEW.md. (Owner, 2026-11-27.)
 
 77. Low. The suspended-feeds folder relies on .htaccess (ignored by nginx); the HMAC-derived names are the real protection. Fix: say so in the docs and the admin screen, and offer an nginx snippet. Owner (2026-12-01): not a priority, the owner does not use nginx.
-
-85. Get started screen wording. (Owner, 2026-12-01.) (a) Remove the sentence "You can simply "Create a new account" to get up and running but you should consider moving to a Nostr authentication method for continued use." (b) Change "IMPORTANT! This account only works in this browser, and is lost if you clear your browser data. Payments are not available until you use a signer app or a browser extension." to "IMPORTANT! This account only works in this browser, and is lost if you clear your browser data."
