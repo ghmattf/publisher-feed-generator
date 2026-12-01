@@ -31,3 +31,7 @@ Added 2026-11-13. Wording is the owner's. Completed items are removed from this 
 Findings from the owner-requested security review. Do not implement until the owner says so. Full write-up: docs/SECURITY-REVIEW.md. (Owner, 2026-11-27.)
 
 77. Low. The suspended-feeds folder relies on .htaccess (ignored by nginx); the HMAC-derived names are the real protection. Fix: say so in the docs and the admin screen, and offer an nginx snippet. Owner (2026-12-01): not a priority, the owner does not use nginx.
+86. Basics: change the label "Image URL (square)" to "Profile pic URL (square)". (Owner, 2026-12-01.)
+87. New feed screen: remove the "New feed" heading. (Owner, 2026-12-01.)
+88. Releases: "Text for the release owner to add to their feed", the code snippet and the "Copy text" button are hidden by default. After the "Send details to..." button, a new "Show code" button un-hides them and changes its text to "Hide code"; clicking "Hide code" restores the text and hides them again. (Owner, 2026-12-01.)
+89. Releases: show a thumbnail of the album cover artwork for each release. (Owner, 2026-12-01.)
