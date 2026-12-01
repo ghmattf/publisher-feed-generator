@@ -528,7 +528,7 @@
         createBlock.appendChild(h('div', { class: 'pfg-row', style: 'margin-top:10px; justify-content:center' }, [
           btn('Create a new account', 'pfg-btn-primary', function () { finish(Host.createBrowserAccount(''), 'Creating your account…'); }),
         ]));
-        createBlock.appendChild(h('p', { class: 'pfg-hint', style: 'margin-top:12px' }, ['IMPORTANT! This account only works in this browser, and is lost if you clear your browser data. Payments are not available until you use a signer app or a browser extension. ', moreInfoLink()]));
+        createBlock.appendChild(h('p', { class: 'pfg-hint', style: 'margin-top:12px' }, ['IMPORTANT! This account only works in this browser, and is lost if you clear your browser data. ', moreInfoLink()]));
     }
     var tNew = btn('This browser', 'pfg-tab', function () { sel(tNew); status.replaceChildren(); if (attempt) { attempt.cancel(); attempt = null; } tabNew(); }, { role: 'tab' });
     var tExt = btn('Browser extension', 'pfg-tab', function () { sel(tExt); status.replaceChildren(); if (attempt) { attempt.cancel(); attempt = null; } tabExtension(); }, { role: 'tab' });
@@ -543,11 +543,12 @@
     order.forEach(function (t) { tabs.appendChild(t); });
 
     modal.appendChild(h('h2', { text: upgrade ? 'Upgrade your sign-in' : (npubOnly ? 'Get your npub' : 'Get started') }));
-    modal.appendChild(h('p', { class: 'pfg-hint', text: upgrade
+    var intro = upgrade
       ? 'Connect a signer app or browser extension. Your account, feeds and feed addresses move to that key. You will be asked to approve the move, and the key kept in this browser is removed afterwards.'
       : npubOnly
       ? 'Connect your signer app or browser extension so we can read your public key (npub). You are not signed in and nothing is saved on this site. Your private key stays in your signer.'
-      : 'You can simply "Create a new account" to get up and running but you should consider moving to a Nostr authentication method for continued use.' }));
+      : '';
+    if (intro) { modal.appendChild(h('p', { class: 'pfg-hint', text: intro })); }
     if (newFirst) {
       modal.appendChild(createBlock);
       modal.appendChild(h('h3', { text: 'Already using Nostr?' }));
