@@ -31,5 +31,3 @@ Added 2026-11-13. Wording is the owner's. Completed items are removed from this 
 Findings from the owner-requested security review. Do not implement until the owner says so. Full write-up: docs/SECURITY-REVIEW.md. (Owner, 2026-11-27.)
 
 77. Low. The suspended-feeds folder relies on .htaccess (ignored by nginx); the HMAC-derived names are the real protection. Fix: say so in the docs and the admin screen, and offer an nginx snippet. Owner (2026-12-01): not a priority, the owner does not use nginx.
-90. My feeds: below the buttons of each feed, list its releases with the album art, release title and artist, roles, and a badge: green text for 2-way confirmed, red text for not confirmed. (Owner, 2026-12-01.)
-91. Releases area of the editor: show the same badges in each release header in place of the Remove button; move Remove in front of the "Show feed details" button. (Owner, 2026-12-01.)

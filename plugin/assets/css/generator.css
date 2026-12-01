@@ -116,6 +116,12 @@ body.admin-bar .pfg-ftabs { top: var(--pfg-sticky-top, 32px); }
 .pfg-support-row .pfg-item-head { margin-bottom: 0; }
 .pfg-item-head { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
 .pfg-item-head strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pfg-rel-badge { flex: none; }
+.pfg-rel-list { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.pfg-rel-row { display: flex; gap: 10px; align-items: center; }
+.pfg-rel-row .pfg-thumb { width: 40px; height: 40px; object-fit: cover; border-radius: 4px; flex: none; background: rgba(128,128,128,.15); }
+.pfg-rel-main { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pfg-rel-roles { font-size: .85em; opacity: .8; }
 .pfg-item-head .pfg-thumb { width: 40px; height: 40px; object-fit: cover; border-radius: 4px; flex: none; background: rgba(128,128,128,.15); }
 .pfg-item.pfg-locked { background: var(--pfg-surface); border-style: dashed; }
 .pfg-chips { display: flex; flex-wrap: wrap; gap: 6px; }

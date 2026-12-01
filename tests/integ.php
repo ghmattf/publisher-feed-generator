@@ -92,6 +92,11 @@ $ru = call('PUT', '/me/feeds/' . $f['id'], ['feed' => feed()], $H);
 ok(code($ru) === 200 && strpos(@file_get_contents($path), '<itunes:new-feed-url>https://new.example.com/acme.xml') !== false, 'move: later ordinary saves keep the tag');
 $lst = data(call('GET', '/me/feeds')); $mine = array_values(array_filter($lst, fn($x) => $x['id'] == $f['id']))[0] ?? null;
 ok($mine && $mine['movedTo'] === 'https://new.example.com/acme.xml' && $mine['movedAt'] >= $t0, 'move: the feed list shows where it moved and when');
+ok(array_key_exists('releases', $mine) && is_array($mine['releases']), 'item 90: the feed list carries each feed\'s releases');
+$ru = call('PUT', '/me/feeds/' . $f['id'], ['feed' => feed(['releases' => [['feedGuid' => '07adf84f-c1fa-47a7-a121-0fb544e859bd', 'feedUrl' => 'https://x.example/a.xml', 'title' => 'Night Songs', 'feedImg' => 'https://x.example/a.png', 'medium' => 'music', 'rel' => ['label', 'studio']]]])], $H);
+$lst = data(call('GET', '/me/feeds')); $mine = array_values(array_filter($lst, fn($x) => $x['id'] == $f['id']))[0] ?? null;
+ok(code($ru) === 200 && count($mine['releases']) === 1 && $mine['releases'][0] === ['feedGuid' => '07adf84f-c1fa-47a7-a121-0fb544e859bd', 'feedUrl' => 'https://x.example/a.xml', 'title' => 'Night Songs', 'feedImg' => 'https://x.example/a.png', 'rel' => ['label', 'studio']], 'item 90: a release in the list has its GUID, feed address, title, cover image and roles');
+$ru = call('PUT', '/me/feeds/' . $f['id'], ['feed' => feed()], $H);
 // ready to delete: only after KeepMoved days
 ok(PFG_Settings::get('keep_moved_days') === 28 && count(PFG_Storage::moved_ready_to_delete()) === 0, 'KeepMoved defaults to 28 days; a feed moved just now is not ready to delete');
 $wpdb->query("UPDATE wp_pfg_feeds SET moved_at = " . (time() - 27 * 86400) . " WHERE id = " . (int) $f['id']);
@@ -318,6 +323,18 @@ $GLOBALS['__http'] = fn($u, $a) => ['code' => 404, 'body' => '']; ok(code(call('
 $GLOBALS['__http'] = fn($u, $a) => new WP_Error('http_request_failed', 'blocked'); ok(code(call('POST', '/lookup/feed', ['url' => 'https://127.0.0.1/x.xml'])) === 502, 'blocked/unreachable address -> 502');
 $GLOBALS['__http'] = fn($u, $a) => ['code' => 200, 'body' => str_repeat('a', 2097153)]; ok(code(call('POST', '/lookup/feed', ['url' => 'https://phafe.com/big.xml'])) === 413, 'oversized feed refused');
 ok(code(call('POST', '/lookup/feed', 'url=https://x.com', ['Content-Type' => 'application/x-www-form-urlencoded'])) === 415, 'lookup refuses non-JSON bodies');
+// item 90: a signed-in person's page reads one feed per release, so they have a higher limit than an anonymous visitor
+{
+  $wpdb->query('DELETE FROM wp_pfg_limits'); $GLOBALS['__http'] = fn($u, $a) => ['code' => 200, 'body' => '<rss><channel/></rss>'];
+  $tokL = bin2hex(random_bytes(32)); $wpdb->insert('wp_pfg_sessions', ['token_hash' => hash('sha256', $tokL), 'csrf_hash' => 'x', 'account_id' => 1, 'created_at' => time(), 'expires' => time() + 3600]); $_COOKIE['pfg_session'] = $tokL;
+  $okAll = true; for ($i = 0; $i < 40; $i++) { if (code(call('POST', '/lookup/feed', ['url' => 'https://phafe.com/x/r' . $i . '.xml'])) !== 200) { $okAll = false; break; } }
+  ok($okAll, 'item 90: a signed-in account can read 40 release feeds in a row (limit is 200 per 5 minutes)');
+  $keepCookie = $tokL; unset($_COOKIE['pfg_session']); $wpdb->query('DELETE FROM wp_pfg_limits');
+  $hit = false; for ($i = 0; $i < 25; $i++) { if (code(call('POST', '/lookup/feed', ['url' => 'https://phafe.com/x/r' . $i . '.xml'])) === 429) { $hit = true; break; } }
+  ok($hit, 'item 90: an anonymous visitor is still limited to 20 per 5 minutes');
+  if ($keepCookie === $tokL) unset($_COOKIE['pfg_session']); else $_COOKIE['pfg_session'] = $keepCookie;
+  $wpdb->query("DELETE FROM wp_pfg_sessions WHERE token_hash = '" . hash('sha256', $tokL) . "'"); $wpdb->query('DELETE FROM wp_pfg_limits');
+}
 // ---- item 70: only feeds come back
 $wpdb->query('DELETE FROM wp_pfg_limits');
 foreach (['an HTML page' => '<!doctype html><html><body>hi</body></html>', 'JSON' => '{"a":1}', 'plain text' => 'just some text, not a feed', 'XHTML' => '<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><body/></html>', 'a SOAP reply' => '<?xml version="1.0"?><Envelope><Body/></Envelope>', 'a script' => '<script>alert(1)</script><rss>', 'a feed that starts later' => "hello\n<rss><channel/></rss>"] as $what => $body) {

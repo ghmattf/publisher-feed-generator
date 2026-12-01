@@ -16,6 +16,53 @@
     t[last] = val;
   }
 
+  /* ---------- link-back check shared by the editor and the My feeds list ---------- */
+  var FEED_TTL = 300000;          // a release feed read is remembered for 5 minutes
+  var feedCache = new Map();      // https address -> { at, p }
+  var feedQueue = [], feedActive = 0;
+  function feedPump() {
+    while (feedActive < 3 && feedQueue.length) { feedActive++; feedQueue.shift()(function () { feedActive--; feedPump(); }); }
+  }
+  /** Read a feed through the server (it fetches it), at most three at a time. Resolves with the XML. */
+  function fetchFeedXml(cfg, url) {
+    var c = feedCache.get(url);
+    if (c && Date.now() - c.at < FEED_TTL) return c.p;
+    var p = new Promise(function (resolve, reject) {
+      feedQueue.push(function (done) {
+        fetch(cfg.urls.lookupFeed, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ url: url }) })
+          .then(function (res) { return res.json().catch(function () { return null; }).then(function (d) { if (!res.ok) throw new Error((d && d.message) || 'Request failed (' + res.status + ').'); return d.xml; }); })
+          .then(resolve, reject).then(done, done);
+      });
+      feedPump();
+    });
+    feedCache.set(url, { at: Date.now(), p: p });
+    p.catch(function () { feedCache.delete(url); }); // a failure is not remembered
+    return p;
+  }
+  /**
+   * Does this release's own feed link back to ours? Resolves with { status, info, xml, artist }; status is
+   * 'confirmed', 'missing', 'rel-mismatch' or 'unknown' (the feed could not be read).
+   */
+  function checkRelease(cfg, r, ownGuid, ownTitle) {
+    if (!Core.isUuid(r.feedGuid || '') || !Core.isHttpsUrl(r.feedUrl || '')) return Promise.resolve({ status: 'unknown', info: null, xml: '', artist: '' });
+    var dom = { DOMParser: window.DOMParser, XMLSerializer: window.XMLSerializer };
+    return fetchFeedXml(cfg, r.feedUrl).then(function (xml) {
+      var info = Core.inspectReleaseFeed(xml, dom, ownGuid, r.rel, ownTitle);
+      if (info.error) return { status: 'unknown', info: null, xml: '', artist: '' };
+      var out = { status: info.status, info: info, xml: xml, artist: info.artist || '' };
+      if (out.artist || !info.artistUrl) { out.artist = out.artist || info.person || ''; return out; }
+      return fetchFeedXml(cfg, info.artistUrl).then(function (ax) { return Core.channelTitle(ax, dom); }).catch(function () { return ''; }).then(function (t) { out.artist = t || info.person || ''; return out; });
+    }, function () { return { status: 'unknown', info: null, xml: '', artist: '' }; });
+  }
+  /** The green / red badge for a release: "2-way confirmed" or "Not confirmed" ('checking' and unknown are neutral). */
+  function releaseBadge(h, status) {
+    if (status === 'confirmed') return h('span', { class: 'pfg-badge pfg-badge-ok', text: '2-way confirmed', title: 'The release feed links back to this feed with the same roles.' });
+    if (status === 'missing') return h('span', { class: 'pfg-badge pfg-badge-bad', text: 'Not confirmed', title: 'The release feed does not link back to this feed yet.' });
+    if (status === 'rel-mismatch') return h('span', { class: 'pfg-badge pfg-badge-bad', text: 'Not confirmed', title: 'The release feed links back, but with different roles.' });
+    if (status === 'checking') return h('span', { class: 'pfg-badge', text: 'Checking\u2026' });
+    return h('span', { class: 'pfg-badge', text: 'Not checked', title: 'The release feed could not be read.' });
+  }
+
   function render(container, ctx) {
     var h = ctx.h, btn = ctx.btn, note = ctx.note, clear = ctx.clear, cfg = ctx.cfg;
     var hosted = ctx.hosted; // null (anonymous) or { id|null, slug, status, url }
@@ -32,6 +79,7 @@
     var fields = {};      // path -> {wrap, err}
     var showDet = new Set(); // releases whose feed details are expanded
     var showCode = new Set(); // releases whose owner text (code) is shown
+    var relEls = new Map();   // release -> { badge, title, artist } (updated in place when a check finishes)
     var openRel = null; // the one release shown in full; all the others are folded up to their heading
     var relFolds = []; // {r, set(on)} for the releases drawn now
     var ui = new Map();   // release object -> {status, info, open}
@@ -406,6 +454,7 @@
       var sn = statusNote(r); if (sn) el.appendChild(sn);
       el.appendChild(snippetBox(r));
     }
+    function relTitleText(r, i) { var a = (ui.get(r) || {}).artist; return (r.title || 'Release ' + (i + 1)) + (a ? ' by ' + a : ''); }
     function isPopulated(r) { return Core.isUuid(r.feedGuid || '') && Core.isHttpsUrl(r.feedUrl || ''); }
     /** Releases added from a credit invitation: read their feed once the item is drawn. */
     var autoRead = new Set();
@@ -537,6 +586,14 @@
         detailsToggle.setAttribute('aria-controls', 'pfg-details-' + i);
         function setDetails(on) { if (on) showDet.add(r); else showDet.delete(r); detailsGrid.hidden = !on; detailsToggle.textContent = on ? 'Hide feed details' : 'Show feed details'; detailsToggle.setAttribute('aria-expanded', on ? 'true' : 'false'); }
         setDetails(showDet.has(r));
+        var removeBtn = btn('Remove', 'pfg-btn-small pfg-btn-danger', function () { ui.delete(r); relEls.delete(r); m.releases.splice(i, 1); renderReleases(); changed(); });
+        // The badge shows whether this release's own feed links back to ours (checked once when a saved feed is opened).
+        var st1 = ui.get(r) || {};
+        var autoCheck = pop && hosted && hosted.id && !st1.status && !st1.checking && !st1.checked && !autoRead.has(r);
+        if (autoCheck) { st1.checking = true; ui.set(r, st1); }
+        var badgeEl = h('span', { class: 'pfg-rel-badge' }, [releaseBadge(h, st1.status || (st1.checking ? 'checking' : 'unknown'))]);
+        var titleEl = h('strong', { class: 'pfg-fold-title', text: relTitleText(r, i), onclick: function () { foldBtn.click(); } });
+        relEls.set(r, { badge: badgeEl, title: titleEl, artist: artistIn, idx: i });
         ['title', 'medium', 'feedGuid', 'feedUrl', 'feedImg'].forEach(function (k) { if (fields[base + '.' + k]) fields[base + '.' + k].reveal = function () { setDetails(true); }; });
         var foldBtn = btn('', 'pfg-arrow', function () { if (openRel === r) { openRel = null; setFold(true); } else { openOnly(r); try { item.scrollIntoView({ block: 'start' }); } catch (e) { /* not essential */ } } });
         foldBtn.setAttribute('aria-controls', 'pfg-relbody-' + i);
@@ -549,7 +606,7 @@
             searchOut,
             pasteMsg,
           ]),
-          h('div', { hidden: !pop }, [detailsToggle, detailsGrid]),
+          h('div', { hidden: !pop }, [h('div', { class: 'pfg-row' }, [removeBtn, detailsToggle]), detailsGrid]),
           h('div', { class: 'pfg-field', hidden: !pop }, [h('span', { class: 'pfg-label', text: 'Your role on this release' }), roleChips(r), h('div', { class: 'pfg-hint', text: 'Pick every role that applies. The release feed must list the same roles.' }), h('div', { class: 'pfg-error', id: 'pfg-rel-err-' + i })]),
           h('div', { hidden: !pop }, [helpEl]),
         ]);
@@ -557,10 +614,10 @@
           h('div', { class: 'pfg-item-head' }, [
             foldBtn,
             /^https:\/\//i.test(r.feedImg || '') ? h('img', { class: 'pfg-thumb', src: r.feedImg, alt: 'Cover art for ' + (r.title || 'this release'), width: 40, height: 40, loading: 'lazy', referrerpolicy: 'no-referrer', onerror: function () { this.hidden = true; } }) : null,
-            h('strong', { class: 'pfg-fold-title', text: (r.title || 'Release ' + (i + 1)) + (((ui.get(r) || {}).artist) ? ' by ' + ui.get(r).artist : ''), onclick: function () { foldBtn.click(); } }),
+            titleEl,
             i > 0 ? btn('Up', 'pfg-btn-small', function () { m.releases.splice(i - 1, 0, m.releases.splice(i, 1)[0]); renderReleases(); changed(); }) : null,
             i < m.releases.length - 1 ? btn('Down', 'pfg-btn-small', function () { m.releases.splice(i + 1, 0, m.releases.splice(i, 1)[0]); renderReleases(); changed(); }) : null,
-            btn('Remove', 'pfg-btn-small pfg-btn-danger', function () { ui.delete(r); m.releases.splice(i, 1); renderReleases(); changed(); }),
+            pop ? badgeEl : removeBtn,
           ]),
           bodyEl,
         ]);
@@ -570,6 +627,18 @@
         releasesEl.appendChild(item);
         refreshReleaseHelp(r);
         if (autoRead.has(r)) { autoRead.delete(r); readFeed(r.feedUrl); }
+        if (autoCheck) {
+          checkRelease(cfg, r, m.guid, m.title).then(function (res) {
+            var st = ui.get(r) || {}; st.checking = false; st.checked = true;
+            if (res.status !== 'unknown') { st.info = res.info; st.status = res.status; st.xml = res.xml; if (res.artist && !st.artist) st.artist = res.artist; }
+            ui.set(r, st);
+            var e = relEls.get(r); if (!e || m.releases.indexOf(r) < 0) return;
+            clear(e.badge); e.badge.appendChild(releaseBadge(h, st.status || 'unknown'));
+            e.title.textContent = relTitleText(r, e.idx);
+            if (st.artist && !e.artist.value) e.artist.value = st.artist;
+            refreshReleaseHelp(r);
+          });
+        }
       });
     }
     if (ctx.onCredit) ctx.onCredit(function () { renderReleases(); });
@@ -829,5 +898,5 @@
     if (hosted && !hosted.id && ctx.host) prefillFromNostr();
   }
 
-  window.PFGEditor = { render: render };
+  window.PFGEditor = { render: render, checkRelease: checkRelease, releaseBadge: releaseBadge };
 })();

@@ -74,6 +74,30 @@ ok(!$$('button').some(b => b.textContent === 'New feed'), 'an account that alrea
   ok($$('button').some(b => b.textContent === 'New feed') && /no hosted feeds yet/i.test(w.document.body.textContent), 'an account with no feed is offered "New feed"');
   click('New feed'); ok(opened.hosted && opened.hosted.id === null, 'new hosted feed opens editor in hosted mode');
   listed = keep; opened.back(); await tick(); await tick(); }
+// ---- item 90: the releases of each feed, with art, title, artist, roles and a confirmation badge
+{
+  const stub = w.PFGEditor; const real = (() => { const keep = w.PFGEditor; w.eval(fs.readFileSync(P + 'pfg-editor.js', 'utf8')); const r = w.PFGEditor; w.PFGEditor = keep; return r; })();
+  w.PFGEditor = Object.assign(stub, { checkRelease: real.checkRelease, releaseBadge: real.releaseBadge });
+  const OWN = 'a9ce0ee9-fe9f-4495-b7b8-ebae25ff2112';
+  const good = '<?xml version="1.0"?><rss version="2.0" xmlns:podcast="https://podcastindex.org/namespace/1.0"><channel><title>Night Songs</title><podcast:guid>07adf84f-c1fa-47a7-a121-0fb544e859bd</podcast:guid><podcast:publisher><podcast:remoteItem medium="publisher" feedGuid="' + OWN + '" feedUrl="https://phafe.com/Phafe.xml" rel="label studio"/><podcast:remoteItem medium="publisher" feedGuid="9620e1f8-0cca-5f08-b947-1c8f93244ff8" feedUrl="https://phafe.com/x/mezza.xml" title="Mia" rel="artist"/></podcast:publisher></channel></rss>';
+  const bare = '<?xml version="1.0"?><rss version="2.0"><channel><title>Bare</title></channel></rss>';
+  w.fetch = async (url, opts) => { const b = JSON.parse(opts.body); const j = (st, d) => ({ ok: st < 400, status: st, json: async () => d });
+    return /bare/.test(b.url) ? j(200, { xml: bare }) : /good/.test(b.url) ? j(200, { xml: good }) : j(502, { message: 'x' }); };
+  const keep = listed;
+  listed = [{ id: 7, slug: 'acme', title: 'Acme', status: 'published', url: 'https://phafe.com/acme.xml', guid: OWN, releases: [
+    { feedGuid: '07adf84f-c1fa-47a7-a121-0fb544e859bd', feedUrl: 'https://phafe.com/x/good.xml', title: 'Night Songs', feedImg: 'https://i.example/n.png', rel: ['label', 'studio'] },
+    { feedGuid: '22222222-2222-4222-8222-222222222222', feedUrl: 'https://phafe.com/x/bare.xml', title: 'Bare One', feedImg: 'http://insecure.example/b.png', rel: ['producer'] },
+    { feedGuid: '33333333-3333-4333-8333-333333333333', feedUrl: 'https://phafe.com/x/gone.xml', title: 'Gone', feedImg: '', rel: ['label'] }] }];
+  opened.back(); await tick(); await tick(); await tick();
+  const rows = $$('.pfg-feed-card .pfg-rel-row');
+  const card0 = $('.pfg-feed-card');
+  ok(rows.length === 3 && [...card0.children].indexOf(card0.querySelector('.pfg-rel-list')) > [...card0.children].indexOf(card0.querySelector('.pfg-row')), 'item 90: the feed lists its releases below its buttons');
+  ok(rows[0].querySelector('img.pfg-thumb').getAttribute('src') === 'https://i.example/n.png' && /Night Songs/.test(rows[0].textContent) && /Mia/.test(rows[0].textContent) && /label, studio/.test(rows[0].textContent), 'item 90: art, title, artist and roles are shown');
+  ok(rows[0].querySelector('.pfg-badge-ok') && rows[0].querySelector('.pfg-badge').textContent === '2-way confirmed', 'item 90: a confirmed release has the green badge');
+  ok(rows[1].querySelector('.pfg-badge-bad') && rows[1].querySelector('.pfg-badge').textContent === 'Not confirmed' && !rows[1].querySelector('img'), 'item 90: an unconfirmed release has the red badge; a non-https image is not shown');
+  ok(!rows[2].querySelector('.pfg-badge-ok') && !rows[2].querySelector('.pfg-badge-bad') && rows[2].querySelector('.pfg-badge').textContent === 'Not checked', 'item 90: a release feed that cannot be read is neutral');
+  listed = keep; w.PFGEditor = stub; opened.back(); await tick(); await tick();
+}
 // ---- Move feed (from Your hosted feeds)
 opened.back(); await tick(); await tick();
 ok($$('button').some(b => b.textContent === 'Move feed'), 'hosted list has a Move feed button');

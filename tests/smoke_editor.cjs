@@ -445,5 +445,45 @@ ok($('#pfg-f-npub').value === '' && /cannot connect to a signer/.test($('#c').te
   const chip = $$('button.pfg-chip').find(b => b.textContent === role);
   ok(chip && chip.getAttribute('aria-pressed') === 'true', 'credit: the roles from the link are selected by default');
 }
+// ---- items 90/91: confirmation badges in the releases area of a saved feed
+{
+  const OWN = 'a9ce0ee9-fe9f-4495-b7b8-ebae25ff2112';
+  const nolink = '<?xml version="1.0"?><rss version="2.0" xmlns:podcast="https://podcastindex.org/namespace/1.0"><channel><title>Nolink</title><podcast:guid>22222222-2222-4222-8222-222222222222</podcast:guid></channel></rss>';
+  const mezza = '<?xml version="1.0"?><rss version="2.0"><channel><title>MezzaForte</title></channel></rss>';
+  const seen = [];
+  w.fetch = async (url, opts) => { const body = JSON.parse(opts.body); seen.push(body.url);
+    const j = (status, data) => ({ ok: status < 400, status, json: async () => data });
+    if (/nolink/.test(body.url)) return j(200, { xml: nolink });
+    if (/mezza/.test(body.url)) return j(200, { xml: mezza });
+    if (/bad/.test(body.url)) return j(502, { message: 'Could not reach that address.' });
+    return j(200, { xml: album }); };
+  const mk = (g, t, u, rel, img) => ({ feedGuid: g, feedUrl: 'https://phafe.com/x/' + u + '.xml', medium: 'music', title: t, feedImg: img || '', rel, attrs: {} });
+  const m1 = w.PFGCore.emptyModel({ defaults: cfg.defaults }); m1.guid = OWN; m1.feedUrl = 'https://phafe.com/Phafe.xml'; m1.title = 'P'; m1.description = 'D';
+  m1.releases = [mk('07adf84f-c1fa-47a7-a121-0fb544e859bd', 'Some Songs', 'some_songs_b', ['label', 'studio', 'host'], 'https://i.example/a.png'), mk('22222222-2222-4222-8222-222222222222', 'Nolink', 'nolink', ['label']), mk('33333333-3333-4333-8333-333333333333', 'Bad', 'bad', ['label'])];
+  w.document.querySelector('#c').innerHTML = '';
+  w.PFGEditor.render($('#c'), { cfg, model: m1, hosted: { id: 9, slug: 'p', status: 'published', url: 'https://phafe.com/p.xml' }, importNotes: [], saveDraft() {}, clearDraft() {}, back() {}, h, btn, note, clear });
+  await tick(); await tick();
+  const items = () => $$('#c .pfg-item').filter(e => e.querySelector('.pfg-rel-badge'));
+  const badge = i => items()[i].querySelector('.pfg-rel-badge .pfg-badge');
+  ok(items().length === 3, 'item 91: each populated release header has a badge');
+  ok(badge(0).textContent === '2-way confirmed' && badge(0).classList.contains('pfg-badge-ok'), 'item 91: a release whose feed links back with the same roles shows a green "2-way confirmed" badge');
+  ok(badge(1).textContent === 'Not confirmed' && badge(1).classList.contains('pfg-badge-bad'), 'item 91: a release whose feed does not link back shows a red "Not confirmed" badge');
+  ok(badge(2).textContent === 'Not checked' && !badge(2).classList.contains('pfg-badge-ok') && !badge(2).classList.contains('pfg-badge-bad'), 'item 91: a release feed that cannot be read is neutral "Not checked"');
+  ok(items().every(it => ![...it.querySelectorAll('.pfg-item-head button')].some(b => b.textContent === 'Remove')), 'item 91: the badge replaces the Remove button in the header');
+  const body0 = items()[0].querySelector('.pfg-item-body');
+  const row = [...body0.querySelectorAll('.pfg-row')].find(r => [...r.children].some(c => c.textContent === 'Remove'));
+  ok(row && row.children[0].textContent === 'Remove' && /feed details$/.test(row.children[1].textContent), 'item 91: Remove sits in front of the "Show feed details" button');
+  ok(items()[0].querySelector('.pfg-item-head strong').textContent === 'Some Songs by MezzaForte', 'the artist found by the check is added to the release title');
+  ok(seen.filter(u => /some_songs_b/.test(u)).length === 1, 'each release feed is read once');
+  // changing the roles re-evaluates the badge-less status note without another request
+  const n0 = seen.length;
+  const rm = [...body0.querySelectorAll('button')].find(b => b.textContent === 'Remove'); rm.click(); await tick();
+  ok(items().length === 2 && seen.length === n0, 'Remove (now in the release body) still removes the release');
+  // an empty release keeps Remove in its header
+  w.document.querySelector('#c').innerHTML = '';
+  w.PFGEditor.render($('#c'), { cfg, model: Object.assign(w.PFGCore.emptyModel({ defaults: cfg.defaults }), { guid: OWN, title: 'P', description: 'D', feedUrl: 'https://phafe.com/Phafe.xml', releases: [{ feedGuid: '', feedUrl: '', medium: 'music', title: '', feedImg: '', rel: [], attrs: {} }] }), hosted: { id: 9, slug: 'p', status: 'published', url: 'https://phafe.com/p.xml' }, importNotes: [], saveDraft() {}, clearDraft() {}, back() {}, h, btn, note, clear });
+  await tick();
+  ok([...$('#c .pfg-item-head').querySelectorAll('button')].some(b => b.textContent === 'Remove') && !$('#c .pfg-rel-badge'), 'an empty release keeps its Remove button in the header and has no badge');
+}
 console.log(fails ? fails + ' FAILURES' : 'editor smoke test passed'); process.exit(fails ? 1 : 0);
 })();
