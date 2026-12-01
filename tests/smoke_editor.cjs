@@ -59,6 +59,7 @@ ok($('#pfg-f-guid').value === w.PFGCore.guidForUrl('https://example.com/pub.xml'
   w.PFGEditor.render($('#c'), { cfg, model: w.PFGCore.emptyModel({ defaults: cfg.defaults }), hosted: { id: null }, host: host2, hostingOn: true, importNotes: [], saveDraft() {}, clearDraft() {}, back() {}, needSignIn() {}, h, btn, note, clear });
   set('#pfg-f-title', 'No Pay'); set('#pfg-f-description', 'D'); set('#pfg-f-slug', 'no-pay-label'); set('#pfg-f-ownerEmail', 'a@b.co'); await tick();
   click('Save and publish'); await tick();
+ok(![...$('#c').querySelectorAll('h2')].some(e => e.textContent === 'New feed'), 'item 87: a new hosted feed has no "New feed" heading');
   ok(s2 && s2.feed.value.recipients.length === 0, 'feed with no payments saves (client sends no recipients)');
   click('Add recipient'); await tick(); click('Save changes'); await tick();
   ok(/total/i.test($('#c').textContent) && /97%/.test($('#c').textContent), 'once a recipient is added, totals are enforced again (97% with the default support)');
@@ -243,16 +244,28 @@ ok($('#pfg-f-guid').value === w.PFGCore.guidForUrl('https://example.com/pub.xml'
   ok(c.querySelector('.pfg-item-head strong').textContent === 'Some Songs by MezzaForte' && c.querySelectorAll('.pfg-item-head button').length >= 1, 'header shows "<title> by <artist>" (artist = publisher feed with rel=artist, read from its feed) with its buttons');
   ok(hiddenOf(c.querySelector('input[type=search]')), 'populated: the search box is hidden');
   const tog = () => [...card().querySelectorAll('button')].find(b => /feed details$/.test(b.textContent));
-  ok(hiddenOf(c.querySelector('[id$="-feedGuid"]')) && hiddenOf(c.querySelector('[id$="-title"]')) && hiddenOf(c.querySelector('[id$="-feedImg"]')) && tog().textContent === 'Show feed details' && !hiddenOf(c.querySelector('.pfg-chip')) && !hiddenOf(c.querySelector('.pfg-snippet')), 'populated: feed details hidden by default; roles and owner text visible');
+  ok(hiddenOf(c.querySelector('[id$="-feedGuid"]')) && hiddenOf(c.querySelector('[id$="-title"]')) && hiddenOf(c.querySelector('[id$="-feedImg"]')) && tog().textContent === 'Show feed details' && !hiddenOf(c.querySelector('.pfg-chip')) && hiddenOf(c.querySelector('.pfg-snippet')), 'populated: feed details and the owner code hidden by default; roles visible');
   ok(c.querySelector('[id$="-artist"]').value === 'MezzaForte' && c.querySelector('[id$="-artist"]').hasAttribute('readonly') && c.querySelector('[id$="-artist"]').parentElement.nextElementSibling.querySelector('[id$="-title"]'), 'Artist is a read-only field in the feed details, above Title');
   ok(['label', 'studio', 'host'].every(t => [...c.querySelectorAll('.pfg-chip')].some(b => b.textContent === t && b.getAttribute('aria-pressed') === 'true')) && [...c.querySelectorAll('.pfg-chip')].filter(b => b.getAttribute('aria-pressed') === 'true').length === 3, 'roles the release feed already gives this feed (label studio host) are selected by default');
   { // item 79: "Send details to <artist>"
     const sendBtn = () => [...card().querySelectorAll('button')].find(b => /^Send details to /.test(b.textContent));
-    ok(sendBtn() && sendBtn().textContent === 'Send details to MezzaForte' && sendBtn().parentElement.querySelector('button:not(.pfg-btn-primary)').textContent === 'Copy text', 'each populated release has a "Send details to <artist>" button next to "Copy text"');
+    ok(sendBtn() && sendBtn().textContent === 'Send details to MezzaForte' && sendBtn().nextElementSibling.textContent === 'Show code', 'each populated release has a "Send details to <artist>" button followed by a "Show code" button (item 88)');
     let shared = null; Object.defineProperty(w.navigator, 'share', { configurable: true, value: (d) => { shared = d; return Promise.resolve(); } });
     sendBtn().click(); await tick();
     ok(shared && /MezzaForte/.test(shared.text) && /<podcast:remoteItem/.test(shared.text) && /feedGuid="/.test(shared.text) && /Please link back/.test(shared.title), 'the button shares a message to the artist containing the text to add to their feed');
     delete w.navigator.share;
+  }
+  { // item 88: Show code / Hide code
+    const codeBtn = () => [...card().querySelectorAll('button')].find(b => /^(Show|Hide) code$/.test(b.textContent));
+    const lbl = () => [...card().querySelectorAll('.pfg-label')].find(e => /Text for the release owner/.test(e.textContent));
+    const copyB = () => [...card().querySelectorAll('button')].find(b => /^Cop(y text|ied)$/.test(b.textContent));
+    ok(codeBtn().textContent === 'Show code' && hiddenOf(lbl()) && hiddenOf(card().querySelector('.pfg-snippet')) && hiddenOf(copyB()), 'item 88: the owner text, the code and Copy text are hidden by default');
+    codeBtn().click();
+    ok(codeBtn().textContent === 'Hide code' && codeBtn().getAttribute('aria-expanded') === 'true' && !hiddenOf(lbl()) && !hiddenOf(card().querySelector('.pfg-snippet')) && !hiddenOf(copyB()), 'item 88: Show code reveals them and the button now says Hide code');
+    codeBtn().click();
+    ok(codeBtn().textContent === 'Show code' && hiddenOf(lbl()) && hiddenOf(card().querySelector('.pfg-snippet')) && hiddenOf(copyB()), 'item 88: Hide code puts the text back and hides them again');
+    const th = card().querySelector('.pfg-item-head img.pfg-thumb');
+    ok(th && th.getAttribute('src') === card().querySelector('[id$="-feedImg"]').value && /^https:\/\//.test(th.getAttribute('src')) && /Some Songs/.test(th.getAttribute('alt')), 'item 89: the release header shows its cover art thumbnail');
   }
   tog().click(); ok(!hiddenOf(card().querySelector('[id$="-feedGuid"]')) && tog().textContent === 'Hide feed details' && tog().getAttribute('aria-expanded') === 'true', 'Show feed details reveals title, type, GUID, feed URL and cover image');
   c = card();
@@ -306,6 +319,7 @@ const renderNew = (host, extra) => { $('#c').innerHTML = ''; w.PFGEditor.render(
 renderNew(mkHost(profile)); await tick();
 ok($('#pfg-f-title').value === 'Acme Records' && !$('#pfg-f-author'), 'profile name fills Name / title (there is no Author field any more)');
 ok($('#pfg-f-description').value === 'We make <b>music</b>.\nValue for value.', 'profile about fills Description (as plain text)');
+ok($('label[for="pfg-f-image"]').textContent.trim() === 'Profile pic URL (square)', 'item 86: the image field is labelled "Profile pic URL (square)"');
 ok($('#pfg-f-link').value === 'http://acme.example' && $('#pfg-f-image').value === 'http://acme.example/logo.png', 'profile website and picture fill Website and Image URL (http allowed)');
 ok($('#pfg-f-npub').value === NPUB, 'signed-in npub fills Your npub');
 ok($('#pfg-f-value-recipients-0-address').value === 'acme@getalby.com' && $('#pfg-f-value-recipients-0-split').value === '97' && $('#pfg-f-value-recipients-0-name').value === 'Acme Records', 'lud16 becomes a lnaddress payment recipient taking the non-support share (97)');
