@@ -2,7 +2,7 @@
 const { JSDOM } = require('../build/node_modules/jsdom');
 const fs = require('fs');
 const P = __dirname + '/../plugin/assets/js/';
-const cfg = { keepMovedDays: 28, siteName: 'Phafe', hostingAvailable: true, hostingNeedsGmp: false, requireApproval: false, urls: { nonce: 'n', login: 'l', logout: 'o', me: 'm', feeds: 'f', feedTemplate: 'f/0' }, relays: ['wss://x'], platform: [{ name: 'PI', address: 'a@b.co', split: 1, type: 'lnaddress' }], applyPlatformToExports: false, defaults: { method: 'lnaddress', suggested: '0.000033333' }, limits: { maxFeeds: 3, maxReleases: 200 } };
+const cfg = { keepMovedDays: 28, siteName: 'Phafe', moreInfoUrl: 'https://phafe.com/nostr-sign-in', hostingAvailable: true, hostingNeedsGmp: false, requireApproval: false, urls: { nonce: 'n', login: 'l', logout: 'o', me: 'm', feeds: 'f', feedTemplate: 'f/0' }, relays: ['wss://x'], platform: [{ name: 'PI', address: 'a@b.co', split: 1, type: 'lnaddress' }], applyPlatformToExports: false, defaults: { method: 'lnaddress', suggested: '0.000033333' }, limits: { maxFeeds: 3, maxReleases: 200 } };
 const dom = new JSDOM(`<div id="pfg-app"></div><script type="application/json" id="pfg-config">${JSON.stringify(cfg)}</script>`, { runScripts: 'outside-only', url: 'https://phafe.com/page/' });
 const w = dom.window;
 w.Element.prototype.scrollIntoView = () => {}; w.scrollTo = () => {};
@@ -130,6 +130,10 @@ click('Close'); ok(!$('.pfg-overlay'), 'Feed URL window closes');
 sess = null; w.__bk = true; w.confirm = () => true; opened.needSignIn(() => {});
 ok($('.pfg-overlay') && !$('#pfg-newname') && !$$('button').some(b => b.textContent === 'Create a new account') && $$('button').some(b => b.textContent === 'Forget this key'), 'a kept browser key: "Create a new account" is not offered, "Forget this key" is');
 ok(!$('#pfg-key-pass') && !$('input[type="password"]'), 'signing in with the kept key asks for no passphrase');
+{ const t = $('.pfg-overlay').textContent;
+  ok(!tabNames().includes('This browser'), 'item 92: "This browser" is not a tab');
+  ok(t.indexOf('A key from an account you made here is kept in this browser.') >= 0 && t.indexOf('A key from an account you made here is kept in this browser.') < t.indexOf("Sign in with this browser's key") && t.indexOf("Sign in with this browser's key") < t.indexOf('For a safer, lasting account that can set up payments, use a signer app or a browser extension.') && t.indexOf('For a safer, lasting account') < t.indexOf('Already using Nostr?'), 'item 92: the kept-key sign-in (text, button, safer-account note) sits above "Already using Nostr?"');
+  ok($$('.pfg-overlay a').some(x => x.textContent === 'More information'), 'item 92: the note has its More information link'); }
 click("Sign in with this browser's key"); await tick(); await tick();
 ok(w.__usedPass === '' && !$('.pfg-overlay'), 'the kept key signs in at once, with no passphrase');
 // a key from 0.9.3 / 0.9.4 still has its passphrase: it is asked for once, here

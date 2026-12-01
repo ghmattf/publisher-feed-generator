@@ -28,5 +28,3 @@ Added 2026-11-13. Wording is the owner's. Completed items are removed from this 
 Findings from the owner-requested security review. Do not implement until the owner says so. Full write-up: docs/SECURITY-REVIEW.md. (Owner, 2026-11-27.)
 
 77. Low. The suspended-feeds folder relies on .htaccess (ignored by nginx); the HMAC-derived names are the real protection. Fix: say so in the docs and the admin screen, and offer an nginx snippet. Owner (2026-12-01): not a priority, the owner does not use nginx.
-
-92. Get started screen: "This browser" is no longer a tab/option. When a key from an account made here is kept in this browser, show above the "Already using Nostr?" heading: "A key from an account you made here is kept in this browser.", a "Sign in with this browser's key" button, and "For a safer, lasting account that can set up payments, use a signer app or a browser extension." followed by a "More information" link to https://phafe.com/nostr-sign-in. (Owner, 2026-12-01.)
