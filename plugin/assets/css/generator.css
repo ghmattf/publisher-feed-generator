@@ -189,3 +189,5 @@ body.admin-bar .pfg-ftabs { top: var(--pfg-sticky-top, 32px); }
 .pfg-app .pfg-feed-card { margin-bottom: 12px; }
 .pfg-app .pfg-feed-top { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .pfg-app .pfg-feed-top strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pfg-feed-title { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.pfg-feed-title:hover { text-decoration-thickness: 2px; }

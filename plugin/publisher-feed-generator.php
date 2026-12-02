@@ -32,6 +32,7 @@ require_once PFG_DIR . 'includes/class-pfg-lookup.php';
 require_once PFG_DIR . 'includes/class-pfg-notify.php';
 require_once PFG_DIR . 'includes/class-pfg-rest.php';
 require_once PFG_DIR . 'includes/class-pfg-shortcode.php';
+require_once PFG_DIR . 'includes/class-pfg-page.php';
 require_once PFG_DIR . 'includes/class-pfg-admin.php';
 
 register_activation_hook( __FILE__, array( 'PFG_Installer', 'activate' ) );
@@ -42,6 +43,7 @@ register_activation_hook( __FILE__, array( 'PFG_Installer', 'activate' ) );
 function pfg_init() {
 	PFG_Installer::maybe_upgrade();
 	PFG_Shortcode::init();
+	PFG_Page::init();
 	PFG_Rest::init();
 	if ( is_admin() ) {
 		PFG_Admin::init();
