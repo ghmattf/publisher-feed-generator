@@ -30,16 +30,19 @@ ok(!$$('.pfg-card')[0].querySelector('h3') && !/Hosted feeds/.test($$('.pfg-card
 {
   w.fetch = async (url, opts) => ({ ok: true, status: 200, json: async () => ({ results: [{ guid: '07adf84f-c1fa-47a7-a121-0fb544e859bd', title: 'Night Songs', artist: 'Mia', image: 'https://i.example/n.png', feedUrl: 'https://phafe.com/x/n.xml', medium: 'music' }] }) });
   click('Invite collaborators'); await tick();
-  ok($('.pfg-invite h2').textContent === 'Invite a collaborator' && $('.pfg-invite') && /Choose your release first/.test($('.pfg-invite').textContent) && !$('.pfg-invite a.pfg-btn'), 'invite: the screen asks for a release first and offers nothing to send yet');
+  ok($('.pfg-invite h2').textContent === 'Invite a collaborator' && !$('.pfg-invite a.pfg-btn') && $$('.pfg-invite h3').map(e => e.textContent).join('|') === '1. Your release|2. Collaboration details|3. Send it', 'invite: the screen has the three numbered sections');
+ok($('.pfg-invite h3:nth-of-type(2)').closest('[hidden]') && $('#pfg-inv-name').closest('[hidden]'), 'item 98: sections 2 and 3 are hidden until a release is chosen');
   $('#pfg-inv-q').value = 'night'; click('Search'); await tick(); await tick();
   ok($$('.pfg-result').length === 1 && /Night Songs/.test($('.pfg-result').textContent) && /Mia/.test($('.pfg-result').textContent), 'invite: the search lists matching releases');
   $('.pfg-result').click(); await tick();
+ok(!$('#pfg-inv-name').closest('[hidden]') && !$$('.pfg-invite h3')[2].closest('[hidden]'), 'item 98: choosing a release reveals sections 2 and 3');
+ok($('#pfg-inv-name').closest('.pfg-field') === $$('.pfg-invite .pfg-field')[0] && !$('#pfg-inv-mail') && !/email address/i.test($('.pfg-invite').textContent), 'item 98: Their name comes first in Collaboration details and there is no email address field');
   ok(/Night Songs/.test($('.pfg-invite .pfg-rel-row').textContent) && $('.pfg-invite img.pfg-thumb') && /Choose at least one role/.test($('.pfg-invite').textContent), 'invite: the chosen release is shown with its art; a role is still needed');
   $$('.pfg-invite .pfg-chip').find(c => c.textContent === 'producer').click(); $$('.pfg-invite .pfg-chip').find(c => c.textContent === 'mixer').click();
-  $('#pfg-inv-name').value = 'Sam'; $('#pfg-inv-name').dispatchEvent(new w.Event('input')); $('#pfg-inv-mail').value = 'sam@example.com'; $('#pfg-inv-mail').dispatchEvent(new w.Event('input'));
+  $('#pfg-inv-name').value = 'Sam'; $('#pfg-inv-name').dispatchEvent(new w.Event('input'));
   const mail = $('.pfg-invite a.pfg-btn');
   const href = decodeURIComponent(mail.getAttribute('href'));
-  ok(mail.textContent === 'Create email' && /^mailto:sam@example\.com\?subject=Your credit on "Night Songs"&body=Hello Sam,/.test(href) && /\?credit=07adf84f-c1fa-47a7-a121-0fb544e859bd&roles=producer,mixer/.test(href) && /\(producer, mixer\)/.test(href), 'invite: "Create email" is a mailto link with the name, release, roles and the credit link');
+  ok(mail.textContent === 'Create email' && /^mailto:\?subject=Your credit on "Night Songs"&body=Hello Sam,/.test(href) && /\?credit=07adf84f-c1fa-47a7-a121-0fb544e859bd&roles=producer,mixer/.test(href) && /\(producer, mixer\)/.test(href), 'invite: "Create email" is a mailto link with the name, release, roles and the credit link');
   const ta = $('.pfg-invite textarea');
   ok(ta && ta.closest('[hidden]') && ta.value === href.split('&body=')[1], 'invite: the message is hidden until "Show message" is pressed, and matches the email text');
   click('Show message'); ok(!ta.closest('[hidden]') && $$('button').some(b => b.textContent === 'Hide message' || b.textContent === 'Copy message'), 'invite: Show message reveals the text and Copy buttons');
@@ -47,7 +50,16 @@ ok(!$$('.pfg-card')[0].querySelector('h3') && !/Hosted feeds/.test($$('.pfg-card
   $$('.pfg-invite .pfg-chip').find(c => c.textContent === 'producer').click(); $$('.pfg-invite .pfg-chip').find(c => c.textContent === 'mixer').click();
   ok(/Choose at least one role/.test($('.pfg-invite').textContent) && !$('.pfg-invite a.pfg-btn'), 'invite: with no roles chosen nothing is offered');
   click('Change'); ok(!$('#pfg-inv-q').closest('[hidden]'), 'invite: Change brings the search back');
-  click('Back'); ok($$('.pfg-card').length === 2, 'invite: Back returns to the start screen');
+  // item 98: Share message uses the phone's share sheet
+  $('#pfg-inv-q').value = 'night'; click('Search'); await tick(); await tick(); $('.pfg-result').click(); await tick();
+  { let shared = null; Object.defineProperty(w.navigator, 'share', { configurable: true, value: d => { shared = d; return Promise.resolve(); } });
+    $$('.pfg-invite .pfg-chip').find(c => c.textContent === 'producer').click(); await tick();
+    const sb = $$('.pfg-invite button').find(b => b.textContent === 'Share message');
+    ok(sb && sb.classList.contains('pfg-btn-primary') && !$('.pfg-invite a.pfg-btn').classList.contains('pfg-btn-primary'), 'item 98: on a device with a share sheet, "Share message" is the main button');
+    sb.click(); ok(shared && shared.title === 'Your credit on "Night Songs"' && /Hello Sam,/.test(shared.text) && /\?credit=07adf84f-c1fa-47a7-a121-0fb544e859bd&roles=producer/.test(shared.text), 'item 98: the whole message, with the invite link, goes to the share sheet');
+    delete w.navigator.share; $$('.pfg-invite .pfg-chip').find(c => c.textContent === 'producer').click(); $$('.pfg-invite .pfg-chip').find(c => c.textContent === 'producer').click(); await tick();
+    ok(!$$('.pfg-invite button').some(b => b.textContent === 'Share message') && $('.pfg-invite a.pfg-btn').classList.contains('pfg-btn-primary'), 'item 98: with no share sheet there is no Share button and Create email is the main button'); }
+click('Back'); ok($$('.pfg-card').length === 2, 'invite: Back returns to the start screen');
 }
 ok(!$('.pfg-intro') && $('.pfg-card-lead') && $('h1').textContent === 'Get your music credits linked!' && $('.pfg-card-lead').textContent === 'For Labels, Studios, Engineers, Songwriters, Session Musicians, etc.' && !/Create Podcasting 2\.0 feeds for labels, studios, engineers, artists/.test(w.document.body.textContent) && !/keep it updated as you add releases/.test(w.document.body.textContent) && !/Download it and host it yourself/.test(w.document.body.textContent) && !/Start from scratch/.test(w.document.body.textContent), 'h1 reads Get your music credits linked!; the intro line is gone and the card line reads "For Labels, Studios, Engineers, Songwriters, Session Musicians, etc."');
 // the self-host card is gone (item 95); the anonymous editor is still reachable from a saved draft, which the rest of this file uses
