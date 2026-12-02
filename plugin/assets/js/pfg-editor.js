@@ -205,12 +205,7 @@
       return bar;
     }
     function section(title, open, kids, hasNext, gate) {
-      var idx = sectionList.length;
-      var nav = h('div', { class: 'pfg-next' }, [
-        idx > 0 ? btn('Back', 'pfg-btn-small', function () { goTo(sectionList[idx - 1]); }) : null,
-        hasNext ? btn('Next', 'pfg-btn-small pfg-btn-primary', function () { goTo(sectionList[idx + 1]); }) : null,
-      ]);
-      var d = h('section', { class: 'pfg-section', 'data-title': title, role: 'tabpanel', 'aria-label': title }, [].concat(kids, [nav]));
+      var d = h('section', { class: 'pfg-section', 'data-title': title, role: 'tabpanel', 'aria-label': title }, [].concat(kids)); // moving between screens is done with the tabs
       d._gate = gate || null;
       d.hidden = !open;
       if (open) current = d;
@@ -819,7 +814,7 @@
       if (errs.length) { showErrors(errs); setBanner('bad', FIX_MSG); revealError(errs); return; }
       if (slugBad) { slugMsg = 'Choose a valid feed name first.'; showErrors([]); revealSlug(); return; }
       // A saved feed with no release in it is not much use: ask for one first (after any problems with the fields above).
-      if (hosted && hosted.id && !m.releases.some(isPopulated)) { needRelease(); return; }
+      if (hosted && !m.releases.some(isPopulated)) { needRelease(); return; }
       if (hosted && hosted.dropped && hosted.dropped.length && !hosted.dropOk) { confirmDropped(function () { hosted.dropOk = true; save(); }); return; }
       saving = true; saveBtn.disabled = true; dirty = false; setBanner('', 'Saving… your signer may ask you to confirm.'); // edits made while saving set it again
       var p = hosted.id ? ctx.host.updateFeed(hosted.id, r.model) : ctx.host.createFeed(slug, r.model);
