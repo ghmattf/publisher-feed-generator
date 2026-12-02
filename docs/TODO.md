@@ -14,7 +14,6 @@ Added 2026-11-13. Wording is the owner's. Completed items are removed from this 
 
 47. When creating or editing a feed, make the errors and warnings clickable so they take the user to the field that needs to be fixed. (Owner, 2026-11-16.)
 53. Podping: send a Podping for any feed that is updated (published, saved or moved), not only moved feeds. (Owner, 2026-11-16.)
-64. Reword the "Move feed" screen. (Owner, 2026-11-18.)
 
 
 ## New (2026-11-24)
