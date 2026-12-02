@@ -28,3 +28,4 @@ Findings from the owner-requested security review. Do not implement until the ow
 
 77. Low. The suspended-feeds folder relies on .htaccess (ignored by nginx); the HMAC-derived names are the real protection. Fix: say so in the docs and the admin screen, and offer an nginx snippet. Owner (2026-12-01): not a priority, the owner does not use nginx.
 97. A page that presents the publisher feed details nicely, for the industry professional to share or view themselves. (Owner, 2026-12-02.)
+99. (a) For Artists card text: "Invite the engineer, producer, musician, the studio or other collaborators to be credited on your release." (b) Invite a collaborator, section 3 "Send it": the first item is a "Copy invite link" button next to a non-editable field showing the invite link; remove the "Copy link" button. (Owner, 2026-12-02.)
