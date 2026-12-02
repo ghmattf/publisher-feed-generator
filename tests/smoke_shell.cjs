@@ -151,6 +151,11 @@ ok(!$$('button').some(b => b.textContent === 'New feed'), 'an account that alrea
     const ex = rows.map(r => r.nextElementSibling);
     const bt = e => [...e.querySelectorAll('button')].map(b => b.textContent);
     ok(ex[0].classList.contains('pfg-rel-extra') && /Confirmed: this feed links back/.test(ex[0].textContent) && bt(ex[0]).length === 0, 'item 101: a confirmed release shows the confirmed note and no buttons');
+    { const nt = e => e.querySelector('.pfg-note'), bd = i => rows[i].querySelector('.pfg-rel-badge');
+      ok(nt(ex[0]).hidden && !nt(ex[1]).hidden, 'item 101: status notes are shown by default, except for 2-way confirmed releases');
+      bd(0).click(); ok(!nt(ex[0]).hidden && bd(0).getAttribute('aria-expanded') === 'true', 'item 101: clicking the badge shows the note');
+      bd(0).click(); ok(nt(ex[0]).hidden, 'item 101: clicking it again hides it');
+      bd(1).click(); ok(nt(ex[1]).hidden && bt(ex[1]).length === 3, 'item 101: hiding the note leaves the buttons'); bd(1).click(); ok(!nt(ex[1]).hidden, 'item 101: and shows it again'); }
     ok(/does not link back to yours yet/.test(ex[1].textContent) && bt(ex[1]).join('|') === 'Send details to the release owner|Show code|Copy text', 'item 101: an unconfirmed release shows the note, "Send details to ...", "Show code" and the hidden Copy text button');
     const codeWrap = ex[1].querySelector('[id^="pfg-code-"]'); const sb = [...ex[1].querySelectorAll('button')].find(b => /Show code|Hide code/.test(b.textContent));
     ok(codeWrap.hidden && /feedGuid="a9ce0ee9/.test(codeWrap.querySelector('pre').textContent) && /feedUrl="https:\/\/phafe\.com\/acme\.xml"/.test(codeWrap.querySelector('pre').textContent), 'item 101: the owner text and code are hidden at first and hold this feed\'s GUID and address');
