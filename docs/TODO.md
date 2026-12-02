@@ -28,3 +28,4 @@ Findings from the owner-requested security review. Do not implement until the ow
 
 77. Low. The suspended-feeds folder relies on .htaccess (ignored by nginx); the HMAC-derived names are the real protection. Fix: say so in the docs and the admin screen, and offer an nginx snippet. Owner (2026-12-01): not a priority, the owner does not use nginx.
 97. A page that presents the publisher feed details nicely, for the industry professional to share or view themselves. (Owner, 2026-12-02.)
+98. Invite a collaborator screen: (a) more padding above the numbered headings; (b) heading 2 is "Collaboration details" with "Their name" first; (c) sections 2 and 3 stay hidden until a release is chosen; (d) remove the "Their email address" field (they enter it in their email app); (e) the message text can be shared to the messenger apps on a phone. (Owner, 2026-12-02.)
