@@ -236,8 +236,8 @@
 
     // 2. their name and roles
     detailsEl.appendChild(h('h3', { text: '2. Collaboration details' }));
-    var nameIn = h('input', { type: 'text', id: 'pfg-inv-name', autocomplete: 'off', 'aria-label': 'Name of collaborator' });
-    detailsEl.appendChild(h('div', { class: 'pfg-field' }, [h('label', { for: 'pfg-inv-name', text: 'Name of collaborator' }), nameIn]));
+    var nameIn = h('input', { type: 'text', id: 'pfg-inv-name', autocomplete: 'off', 'aria-label': 'Name of collaborator (optional)' });
+    detailsEl.appendChild(h('div', { class: 'pfg-field' }, [h('label', { for: 'pfg-inv-name', text: 'Name of collaborator (optional)' }), nameIn]));
     nameIn.addEventListener('input', update);
     detailsEl.appendChild(h('div', { class: 'pfg-subhead', text: 'Your collaborator\'s roles (select all that apply)' }));
     var groups = Core.splitRoles((cfg.relTokens || []).slice());

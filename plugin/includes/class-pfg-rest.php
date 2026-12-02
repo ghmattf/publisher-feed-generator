@@ -626,7 +626,9 @@ class PFG_Rest {
 		$model['newFeedUrl'] = $new;
 		$xml                 = null;
 		if ( 'published' === $feed['status'] ) {
-			$xml = PFG_Storage::publish( $feed, $model );
+			PFG_Notify::$quiet = true; // the move has its own email below
+			$xml               = PFG_Storage::publish( $feed, $model );
+			PFG_Notify::$quiet = false;
 			if ( is_wp_error( $xml ) ) {
 				return $xml;
 			}
@@ -634,6 +636,7 @@ class PFG_Rest {
 		// Podping: not built yet. When it is, it is sent here, right after the feed is published.
 		PFG_Storage::update_feed_data( (int) $feed['id'], $model );
 		PFG_Storage::set_moved_at( (int) $feed['id'], time() );
+		PFG_Notify::feed_moved( $feed, $model );
 		return rest_ensure_response( self::feed_summary( PFG_Storage::get_feed( (int) $feed['id'] ) ) );
 	}
 

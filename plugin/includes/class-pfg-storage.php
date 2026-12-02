@@ -478,6 +478,7 @@ class PFG_Storage {
 	 */
 	public static function tombstone_feed( $feed ) {
 		global $wpdb;
+		$was_live = isset( $feed['status'] ) && 'deleted' !== $feed['status'];
 		self::delete_file( $feed['slug'] );
 		$q = self::quarantine_path( $feed['slug'] );
 		if ( file_exists( $q['file'] ) ) {
@@ -495,6 +496,9 @@ class PFG_Storage {
 			array( '%s', '%s', '%s', '%d' ),
 			array( '%d' )
 		);
+		if ( $was_live ) {
+			PFG_Notify::feed_deleted( $feed ); // the row passed in still holds the contact email
+		}
 	}
 
 	/**

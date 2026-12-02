@@ -12,6 +12,7 @@ const tick = () => new Promise(r => setTimeout(r, 400));
 const $ = s => w.document.querySelector(s), $$ = s => [...w.document.querySelectorAll(s)];
 const set = (sel, v) => { const e = typeof sel === 'string' ? $(sel) : sel; e.value = v; e.dispatchEvent(new w.Event(e.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true })); };
 const click = t => $$('button').find(b => b.textContent === t).click();
+const withRel = m => { m.releases = [{ feedGuid: '07adf84f-c1fa-47a7-a121-0fb544e859bd', feedUrl: 'https://phafe.com/x/some_songs.xml', medium: 'music', title: 'Some Songs', feedImg: '', rel: ['label'], attrs: {} }]; return m; }; // a new feed needs a release before it can be saved (item 103)
 const dl = { xml: null, name: null }; w.Blob = class { constructor(p) { dl.xml = p[0]; } }; w.URL.createObjectURL = () => 'blob:x'; w.URL.revokeObjectURL = () => {};
 w.HTMLAnchorElement.prototype.click = function () { dl.name = this.download; };
 const D = { DOMParser: require('../build/node_modules/@xmldom/xmldom').DOMParser, XMLSerializer: require('../build/node_modules/@xmldom/xmldom').XMLSerializer };
@@ -56,7 +57,7 @@ ok($('#pfg-f-guid').value === w.PFGCore.guidForUrl('https://example.com/pub.xml'
   let s2 = null;
   const host2 = { createFeed: async (slug, feed) => { s2 = { slug, feed }; return { id: 3, slug, status: 'published', url: cfg.feedBaseUrl + slug + '.xml' }; } };
   w.document.querySelector('#c').innerHTML = '';
-  w.PFGEditor.render($('#c'), { cfg, model: w.PFGCore.emptyModel({ defaults: cfg.defaults }), hosted: { id: null }, host: host2, hostingOn: true, importNotes: [], saveDraft() {}, clearDraft() {}, back() {}, needSignIn() {}, h, btn, note, clear });
+  w.PFGEditor.render($('#c'), { cfg, model: withRel(w.PFGCore.emptyModel({ defaults: cfg.defaults })), hosted: { id: null }, host: host2, hostingOn: true, importNotes: [], saveDraft() {}, clearDraft() {}, back() {}, needSignIn() {}, h, btn, note, clear });
   set('#pfg-f-title', 'No Pay'); set('#pfg-f-description', 'D'); set('#pfg-f-slug', 'no-pay-label'); set('#pfg-f-ownerEmail', 'a@b.co'); await tick();
   click('Save and publish'); await tick();
 ok(![...$('#c').querySelectorAll('h2')].some(e => e.textContent === 'New feed'), 'item 87: a new hosted feed has no "New feed" heading');
@@ -68,14 +69,14 @@ ok(![...$('#c').querySelectorAll('h2')].some(e => e.textContent === 'New feed'),
     // signed in with a browser key even though the form was built without the lock (or before anyone signed in)
     let cur = null, fire = null; const hostB = { getSession: () => cur, on: (n, f) => { if (n === 'session') fire = f; } };
     w.document.querySelector('#c').innerHTML = '';
-    w.PFGEditor.render($('#c'), { cfg, model: w.PFGCore.emptyModel({ defaults: cfg.defaults }), hosted: { id: null }, host: hostB, hostingOn: true, importNotes: [], saveDraft() {}, clearDraft() {}, back() {}, needSignIn() {}, h, btn, note, clear });
+    w.PFGEditor.render($('#c'), { cfg, model: withRel(w.PFGCore.emptyModel({ defaults: cfg.defaults })), hosted: { id: null }, host: hostB, hostingOn: true, importNotes: [], saveDraft() {}, clearDraft() {}, back() {}, needSignIn() {}, h, btn, note, clear });
     ok(npubShown(), 'not signed in: "Get your npub" is offered');
     cur = { kind: 'browser', pubkey: 'ab' }; fire(cur);
     ok(!npubShown(), 'signing in with a browser key hides "Get your npub" at once');
     cur = { kind: 'signer', pubkey: 'ab', npub: 'npub1x' }; fire(cur);
     ok(npubShown(), 'and a signer account gets it back');
     w.document.querySelector('#c').innerHTML = '';
-    w.PFGEditor.render($('#c'), { cfg, model: w.PFGCore.emptyModel({ defaults: cfg.defaults }), hosted: { id: null }, host: { getSession: () => ({ kind: 'browser', pubkey: 'ab' }) }, hostingOn: true, importNotes: [], saveDraft() {}, clearDraft() {}, back() {}, needSignIn() {}, h, btn, note, clear });
+    w.PFGEditor.render($('#c'), { cfg, model: withRel(w.PFGCore.emptyModel({ defaults: cfg.defaults })), hosted: { id: null }, host: { getSession: () => ({ kind: 'browser', pubkey: 'ab' }) }, hostingOn: true, importNotes: [], saveDraft() {}, clearDraft() {}, back() {}, needSignIn() {}, h, btn, note, clear });
     ok(!npubShown(), 'a form opened while a browser key is signed in has no "Get your npub" (even without the payments lock)');
   }
 // --- browser-key account: the title is pre-filled and the feed name follows it (and stays hidden)
@@ -83,7 +84,7 @@ ok(![...$('#c').querySelectorAll('h2')].some(e => e.textContent === 'New feed'),
   let s3 = null;
   const host3 = { getSession: () => ({ kind: 'browser', pubkey: 'ab' }), createFeed: async (slug, feed) => { s3 = { slug, feed }; return { id: 4, slug, status: 'published', url: cfg.feedBaseUrl + slug + '.xml' }; } };
   w.document.querySelector('#c').innerHTML = '';
-  w.PFGEditor.render($('#c'), { cfg, model: w.PFGCore.emptyModel({ defaults: cfg.defaults }), hosted: { id: null }, host: host3, hostingOn: true, paymentsLocked: true, suggestedName: 'Mia Records', importNotes: [], saveDraft() {}, clearDraft() {}, back() {}, needSignIn() {}, h, btn, note, clear });
+  w.PFGEditor.render($('#c'), { cfg, model: withRel(w.PFGCore.emptyModel({ defaults: cfg.defaults })), hosted: { id: null }, host: host3, hostingOn: true, paymentsLocked: true, suggestedName: 'Mia Records', importNotes: [], saveDraft() {}, clearDraft() {}, back() {}, needSignIn() {}, h, btn, note, clear });
   await tick();
   ok($('#pfg-f-title').value === 'Mia Records' && $('#pfg-f-slug').value === 'mia-records', 'browser-key account: feed name made from the pre-filled title');
   ok($('#pfg-f-slug').parentNode.style.display === 'none', 'browser-key account: the feed name input is hidden');
@@ -93,7 +94,7 @@ ok(![...$('#c').querySelectorAll('h2')].some(e => e.textContent === 'New feed'),
   ok(!npubShown(), 'browser-key account: no "Get your npub" button (hidden)');
   ok(!/Published at/.test($('#c').textContent) && [...$$('#c button')].some(b => b.textContent === 'Save'), 'item 102: no "Published at" message; after saving the button says Save');
   w.document.querySelector('#c').innerHTML = '';
-  w.PFGEditor.render($('#c'), { cfg, model: w.PFGCore.emptyModel({ defaults: cfg.defaults }), hosted: { id: null }, host: { getSession: () => ({ kind: 'signer', pubkey: 'ab', npub: 'npub1x' }) }, hostingOn: true, importNotes: [], saveDraft() {}, clearDraft() {}, back() {}, needSignIn() {}, h, btn, note, clear });
+  w.PFGEditor.render($('#c'), { cfg, model: withRel(w.PFGCore.emptyModel({ defaults: cfg.defaults })), hosted: { id: null }, host: { getSession: () => ({ kind: 'signer', pubkey: 'ab', npub: 'npub1x' }) }, hostingOn: true, importNotes: [], saveDraft() {}, clearDraft() {}, back() {}, needSignIn() {}, h, btn, note, clear });
   ok(npubShown(), 'signer account: "Get your npub" button still offered');
   set('#pfg-f-title', 'Zed Records'); await tick(); click('Save and publish'); await tick();
   const bad = [...$$('#c .pfg-note-bad')].filter(n => /highlighted problems/.test(n.textContent));
@@ -111,9 +112,9 @@ ok(![...$('#c').querySelectorAll('h2')].some(e => e.textContent === 'New feed'),
     ok(/\.pfg-ftabs \{[^}]*position: sticky;[^}]*top: var\(--pfg-sticky-top, 0\)/.test(css) && !/ftabs-bottom/.test(css), 'tabs: the stylesheet keeps the tabs at the top of the screen while scrolling (sticky), with no bottom row');
     ok(bars()[0].parentNode === $('#c'), 'tabs: the row sits directly in the form, so it stays in view for the whole form'); }
   ok(bars().every(b => stepsOf(b).map(li => li.textContent).join() === 'Basics,Releases,Receiving payment' && curStep(b) === 'Basics' && b.getAttribute('role') === 'tablist' && b.querySelectorAll('[aria-selected="true"]').length === 1 && stepsOf(b).every(t => t.getAttribute('role') === 'tab')), 'tabs: lists the three steps and marks Basics as the current one ');
-  const navIn = d => [...d.querySelectorAll(':scope > .pfg-next > button')].map(b => b.textContent);
-  ok(navIn(secs()[0]).join() === 'Next' && navIn(secs()[1]).join() === 'Back,Next' && navIn(secs()[2]).join() === 'Back' && secs().every(d => d.lastElementChild.classList.contains('pfg-next')), 'screens: Basics has Next only, Releases has Back and Next, the last has Back only');
-  const press = (d, label) => [...d.querySelectorAll(':scope > .pfg-next > button')].find(b => b.textContent === label).click();
+  ok(secs().every(d => !d.querySelector('.pfg-next, :scope > button')) && ![...$$('#c section button')].some(b => b.textContent === 'Next'), 'item 103: no Next / Back buttons inside the screens (the tabs do that)');
+  const idxOf = d => secs().indexOf(d);
+  const press = (d, label) => stepsOf(bars()[0])[idxOf(d) + (label === 'Next' ? 1 : -1)].click();
   const step = (bar, i) => stepsOf(bar)[i];
   press(secs()[0], 'Next'); await tick();
   ok(openOnes().join() === 'Basics' && /title is required/i.test($('#pfg-f-title-err').textContent) && /description is required/i.test($('#pfg-f-description-err').textContent), 'Basics gate: Next is refused while Title and Description are empty (errors shown on both)');
@@ -165,7 +166,7 @@ ok(![...$('#c').querySelectorAll('h2')].some(e => e.textContent === 'New feed'),
 // --- item 78: "Your name / Business name" is validated before the feed name (web address)
 {
   w.document.querySelector('#c').innerHTML = '';
-  w.PFGEditor.render($('#c'), { cfg, model: w.PFGCore.emptyModel({ defaults: cfg.defaults }), hosted: { id: null }, host: { createFeed: async () => ({}) }, hostingOn: true, importNotes: [], saveDraft() {}, clearDraft() {}, back() {}, needSignIn() {}, h, btn, note, clear });
+  w.PFGEditor.render($('#c'), { cfg, model: withRel(w.PFGCore.emptyModel({ defaults: cfg.defaults })), hosted: { id: null }, host: { createFeed: async () => ({}) }, hostingOn: true, importNotes: [], saveDraft() {}, clearDraft() {}, back() {}, needSignIn() {}, h, btn, note, clear });
   await tick();
   click('Save and publish'); await tick();
   ok(/title is required/i.test($('#pfg-f-title-err').textContent), 'name first: with no name given, that is what is reported');
@@ -177,7 +178,7 @@ ok(![...$('#c').querySelectorAll('h2')].some(e => e.textContent === 'New feed'),
 // --- item 79: "Please fix the highlighted problems first." is cleared when another section is opened
 {
   w.document.querySelector('#c').innerHTML = '';
-  w.PFGEditor.render($('#c'), { cfg, model: w.PFGCore.emptyModel({ defaults: cfg.defaults }), hosted: { id: null }, host: { createFeed: async (slug) => ({ id: 3, slug, status: 'published', url: cfg.feedBaseUrl + slug + '.xml' }) }, hostingOn: true, importNotes: [], saveDraft() {}, clearDraft() {}, back() {}, needSignIn() {}, h, btn, note, clear });
+  w.PFGEditor.render($('#c'), { cfg, model: withRel(w.PFGCore.emptyModel({ defaults: cfg.defaults })), hosted: { id: null }, host: { createFeed: async (slug) => ({ id: 3, slug, status: 'published', url: cfg.feedBaseUrl + slug + '.xml' }) }, hostingOn: true, importNotes: [], saveDraft() {}, clearDraft() {}, back() {}, needSignIn() {}, h, btn, note, clear });
   const secs = () => $$('section.pfg-section'), stepBtn = i => $$('.pfg-ftabs')[0].querySelectorAll('[role="tab"]')[i];
   const fixNotes = () => [...$$('#c .pfg-note-bad')].filter(n => /highlighted problems/.test(n.textContent));
   set('#pfg-f-title', 'Acme'); set('#pfg-f-description', 'Desc'); set('#pfg-f-ownerEmail', 'a@b.co'); set('#pfg-f-link', 'not-a-url'); await tick();
@@ -280,7 +281,7 @@ ok(![...$('#c').querySelectorAll('h2')].some(e => e.textContent === 'New feed'),
 let sent = null;
 const host = { createFeed: async (slug, feed) => { sent = { slug, feed }; return { id: 9, slug, status: 'published', url: cfg.feedBaseUrl + slug + '.xml' }; }, updateFeed: async () => ({}) };
 w.document.querySelector('#c').innerHTML = '';
-w.PFGEditor.render($('#c'), { cfg, model: w.PFGCore.emptyModel({ defaults: cfg.defaults, platformApplied: cfg.platform }), hosted: { id: null }, host, hostingOn: true, importNotes: [], saveDraft() {}, clearDraft() {}, back() {}, needSignIn() {}, h, btn, note, clear });
+w.PFGEditor.render($('#c'), { cfg, model: withRel(w.PFGCore.emptyModel({ defaults: cfg.defaults, platformApplied: cfg.platform })), hosted: { id: null }, host, hostingOn: true, importNotes: [], saveDraft() {}, clearDraft() {}, back() {}, needSignIn() {}, h, btn, note, clear });
 ok(/optional/i.test($('.pfg-total').textContent), 'payments empty and optional by default');
 click('Add recipient'); await tick();
 ok([...$$('.pfg-subhead')].some(e => e.textContent === 'Support the developers (optional)') && $$('.pfg-locked').length === 0, 'support heading shown, nothing locked');
@@ -311,7 +312,7 @@ ok(!/Published at/.test($('#c').textContent), 'item 102: no "Published at" messa
 const NPUB = 'npub1slfkmxz8w9mskmpxm5y9zngz46fp97mfn2c82wpkxjyxktejaq9sqwd4ng', PK = 'a'.repeat(64);
 const profile = { display_name: 'Acme Records', name: 'acme', about: 'We make <b>music</b>.\nValue for value.', website: 'http://acme.example', picture: 'http://acme.example/logo.png', lud16: 'acme@getalby.com', lud06: 'LNURL1XYZ' };
 const mkHost = (p, delay) => ({ getSession: () => ({ pubkey: PK, npub: NPUB }), fetchProfile: () => new Promise(r => setTimeout(() => r(p), delay || 0)), createFeed: async () => ({}) });
-const renderNew = (host, extra) => { $('#c').innerHTML = ''; w.PFGEditor.render($('#c'), Object.assign({ cfg, model: w.PFGCore.emptyModel({ defaults: cfg.defaults, platformApplied: cfg.platform }), hosted: { id: null }, host, hostingOn: true, importNotes: [], saveDraft() {}, clearDraft() {}, back() {}, h, btn, note, clear }, extra || {})); };
+const renderNew = (host, extra) => { $('#c').innerHTML = ''; w.PFGEditor.render($('#c'), Object.assign({ cfg, model: withRel(w.PFGCore.emptyModel({ defaults: cfg.defaults, platformApplied: cfg.platform })), hosted: { id: null }, host, hostingOn: true, importNotes: [], saveDraft() {}, clearDraft() {}, back() {}, h, btn, note, clear }, extra || {})); };
 renderNew(mkHost(profile)); await tick();
 ok($('#pfg-f-title').value === 'Acme Records' && !$('#pfg-f-author'), 'profile name fills Name / title (there is no Author field any more)');
 ok($('#pfg-f-description').value === 'We make <b>music</b>.\nValue for value.', 'profile about fills Description (as plain text)');
@@ -368,7 +369,7 @@ renderNew(mkHost(null)); await tick();
 ok($('#pfg-f-npub').value === NPUB && /No Nostr profile was found/.test($('#c').textContent), 'no profile: npub still filled, clear message shown');
 // hostile profile content
 renderNew(mkHost({ name: 'x'.repeat(500), website: 'javascript:alert(1)', picture: 'data:image/png;base64,AAAA', about: 'y'.repeat(5000), lud16: 'not an address' })); await tick();
-ok($('#pfg-f-title').value.length === 200 && $('#pfg-f-link').value === '' && $('#pfg-f-image').value === '' && $('#pfg-f-description').value.length === 4000 && $$('.pfg-item').length === 0, 'oversized values clipped; javascript:/data: URLs and bad lightning address ignored');
+ok($('#pfg-f-title').value.length === 200 && $('#pfg-f-link').value === '' && $('#pfg-f-image').value === '' && $('#pfg-f-description').value.length === 4000 && $$('.pfg-item').length === 1, 'oversized values clipped; javascript:/data: URLs and bad lightning address ignored');
 
 // --- "Get your npub" button
 const getBtn = () => $$('button').find(b => b.textContent === 'Get your npub');
@@ -385,7 +386,7 @@ getBtn().click(); await tick();
 ok($('#pfg-f-npub').value === '' && /cannot connect to a signer/.test($('#c').textContent), 'no signer available: helpful message instead of a dead button');
 {
   const host3 = { getSession: () => ({ kind: 'browser', pubkey: 'ab', npub: 'npub1x' }) };
-  { let shown = 0; $('#c').innerHTML = ''; w.PFGEditor.render($('#c'), { cfg, model: w.PFGCore.emptyModel({ defaults: cfg.defaults }), hosted: { id: null }, host: host3, hostingOn: true, paymentsLocked: true, showKeyReminder: () => shown++, importNotes: [], saveDraft() {}, clearDraft() {}, back() {}, needSignIn() {}, h, btn, note, clear });
+  { let shown = 0; $('#c').innerHTML = ''; w.PFGEditor.render($('#c'), { cfg, model: withRel(w.PFGCore.emptyModel({ defaults: cfg.defaults })), hosted: { id: null }, host: host3, hostingOn: true, paymentsLocked: true, showKeyReminder: () => shown++, importNotes: [], saveDraft() {}, clearDraft() {}, back() {}, needSignIn() {}, h, btn, note, clear });
     const more = [...$$('#c a')].find(a => a.textContent === 'More...'); more.dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true }));
     ok(!!more && shown === 1 && ![...$$('#c a')].some(a => a.textContent === 'More information'), 'payments note: "More..." link asks the page to show the key reminder'); }
 }
@@ -496,6 +497,14 @@ ok($('#pfg-f-npub').value === '' && /cannot connect to a signer/.test($('#c').te
   ok(pop && pop.textContent.indexOf('You need to add a release that you have worked on first.') === 0 && upd === 0 && backs === 0, 'item 102: with no releases, Save shows a pop-up and saves nothing');
   [...pop.querySelectorAll('button')].find(b => b.textContent === 'OK').click(); await tick();
   ok(!$('.pfg-overlay') && $$('section.pfg-section').filter(d => !d.hidden).map(d => d.getAttribute('data-title')).join() === 'Releases', 'item 102: OK closes it and shows the Releases screen');
+  // a new feed (not saved yet) needs a release too
+  { let created = 0; const nm = w.PFGCore.emptyModel({ defaults: cfg.defaults }); nm.title = 'Fresh'; nm.description = 'd'; nm.ownerEmail = 'a@b.co';
+    w.document.querySelector('#c').innerHTML = '';
+    w.PFGEditor.render($('#c'), { cfg, model: nm, hosted: { id: null }, host: { createFeed: async () => { created++; return { id: 4, slug: 'fresh', status: 'published', url: 'https://phafe.com/x.xml' }; } }, hostingOn: true, importNotes: [], saveDraft() {}, clearDraft() {}, back() {}, h, btn, note, clear });
+    $('#pfg-f-slug').value = 'fresh'; $('#pfg-f-slug').dispatchEvent(new w.Event('input', { bubbles: true }));
+    [...$$('#c button')].find(b => b.textContent === 'Save and publish').click(); await tick();
+    ok($('.pfg-overlay') && /You need to add a release that you have worked on first\./.test($('.pfg-overlay').textContent) && created === 0, 'item 103: a new feed with no release shows the same pop-up and is not created');
+    [...$('.pfg-overlay').querySelectorAll('button')].find(b => b.textContent === 'OK').click(); await tick(); }
   m0.releases = [{ feedGuid: '07adf84f-c1fa-47a7-a121-0fb544e859bd', feedUrl: 'https://phafe.com/x/a.xml', medium: 'music', title: 'A', feedImg: '', rel: ['label'], attrs: {} }];
   w.document.querySelector('#c').innerHTML = '';
   w.PFGEditor.render($('#c'), { cfg, model: m0, hosted: hd, host, hostingOn: true, importNotes: [], saveDraft() {}, clearDraft() {}, back() { backs++; }, h, btn, note, clear });

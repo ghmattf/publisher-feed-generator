@@ -22,6 +22,9 @@ class PFG_Notify {
 	const LOG_MAX    = 50;
 	const MAIL_MAX   = 10;
 
+	/** True while a move is being published: the move has its own email, so the usual "was updated" one is skipped. */
+	public static $quiet = false;
+
 	/* ------------------------------------------------------------------ */
 	/* Email                                                               */
 	/* ------------------------------------------------------------------ */
@@ -58,6 +61,9 @@ class PFG_Notify {
 	 * @param string $event 'created', 'updated' or 'restored'.
 	 */
 	public static function feed_written( $slug, $xml, $event = 'updated' ) {
+		if ( self::$quiet ) {
+			return false;
+		}
 		$to = self::owner_email( $xml );
 		if ( '' === $to ) {
 			return false;
@@ -71,6 +77,47 @@ class PFG_Notify {
 			. "If you did not, someone else may have access to your sign-in key. Please contact the site owner at " . home_url() . " straight away.\n"
 			. "You get this email because your address is the contact email in the feed.\n";
 		return self::send( $to, sprintf( '[%s] Your publisher feed "%s" %s', $site, $slug, $verb ), $body );
+	}
+
+	/** The contact email kept in a feed row's data (the feed's XML may be gone), or ''. */
+	private static function model_email( $feed ) {
+		$m  = PFG_Storage::decode_model( $feed );
+		$to = isset( $m['ownerEmail'] ) ? trim( (string) $m['ownerEmail'] ) : '';
+		return '' !== $to && function_exists( 'is_email' ) && is_email( $to ) ? $to : '';
+	}
+
+	/** A feed was moved to a new address: tell the contact address. $model is the feed's data with the new address in it. */
+	public static function feed_moved( $feed, $model ) {
+		$to = isset( $model['ownerEmail'] ) ? trim( (string) $model['ownerEmail'] ) : '';
+		if ( '' === $to || ! is_email( $to ) ) {
+			return false;
+		}
+		$site = self::site_name();
+		$new  = isset( $model['newFeedUrl'] ) ? (string) $model['newFeedUrl'] : '';
+		$days = (int) PFG_Settings::get( 'keep_moved_days' );
+		$body = sprintf( "Your publisher feed \"%s\" was moved on %s.\n\nOld address: %s\nNew address: %s\nWhen: %s UTC\n\n", $feed['slug'], $site, PFG_Storage::feed_url( $feed['slug'] ), $new, gmdate( 'Y-m-d H:i' ) )
+			. sprintf( "Apps are told to follow the move. The old feed stays online here for %d %s, after which the site owner can delete it.\n", $days, 1 === $days ? 'day' : 'days' )
+			. "Remember to update every feed that points to this one so they use the new address.\n\n"
+			. "If you did this, there is nothing else to do.\n"
+			. "If you did not, someone else may have access to your sign-in key. Please contact the site owner at " . home_url() . " straight away.\n"
+			. "You get this email because your address is the contact email in the feed.\n";
+		return self::send( $to, sprintf( '[%s] Your publisher feed "%s" was moved', $site, $feed['slug'] ), $body );
+	}
+
+	/**
+	 * A feed was deleted: tell the contact address. Call with the feed row as it was BEFORE it was wiped.
+	 */
+	public static function feed_deleted( $feed ) {
+		$to = self::model_email( $feed );
+		if ( '' === $to ) {
+			return false;
+		}
+		$site = self::site_name();
+		$body = sprintf( "Your publisher feed \"%s\" was deleted from %s.\n\nFeed address: %s (no longer available)\nWhen: %s UTC\n\n", $feed['slug'], $site, PFG_Storage::feed_url( $feed['slug'] ), gmdate( 'Y-m-d H:i' ) )
+			. "If you did this, there is nothing to do.\n"
+			. "If you did not, someone else may have access to your sign-in key. Please contact the site owner at " . home_url() . " straight away.\n"
+			. "You get this email because your address is the contact email in the feed.\n";
+		return self::send( $to, sprintf( '[%s] Your publisher feed "%s" was deleted', $site, $feed['slug'] ), $body );
 	}
 
 	/** The key of an account was upgraded to a signer key: tell the contact address of each of its feeds. */
