@@ -236,10 +236,10 @@
 
     // 2. their name and roles
     detailsEl.appendChild(h('h3', { text: '2. Collaboration details' }));
-    var nameIn = h('input', { type: 'text', id: 'pfg-inv-name', autocomplete: 'off', 'aria-label': 'Their name (optional)' });
-    detailsEl.appendChild(h('div', { class: 'pfg-field' }, [h('label', { for: 'pfg-inv-name', text: 'Their name (optional)' }), nameIn]));
+    var nameIn = h('input', { type: 'text', id: 'pfg-inv-name', autocomplete: 'off', 'aria-label': 'Name of collaborator' });
+    detailsEl.appendChild(h('div', { class: 'pfg-field' }, [h('label', { for: 'pfg-inv-name', text: 'Name of collaborator' }), nameIn]));
     nameIn.addEventListener('input', update);
-    detailsEl.appendChild(h('div', { class: 'pfg-subhead', text: 'Their roles' }));
+    detailsEl.appendChild(h('div', { class: 'pfg-subhead', text: 'Your collaborator\'s roles (select all that apply)' }));
     var groups = Core.splitRoles((cfg.relTokens || []).slice());
     function chipBox(tokens, label) {
       var box = h('div', { class: 'pfg-chips', role: 'group', 'aria-label': label });
@@ -260,6 +260,7 @@
 
     // 3. how to send it
     detailsEl.appendChild(h('h3', { text: '3. Send it' }));
+    detailsEl.appendChild(h('p', { id: 'pfg-inv-intro', text: 'With this link your collaborator can easily create their own feed for free, and link it to your release. Once they have created their feed you need to add it to the feed of your release to create the 2-way confirmation.' }));
     var outEl = h('div', { 'aria-live': 'polite' });
     detailsEl.appendChild(outEl);
 
