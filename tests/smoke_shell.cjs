@@ -37,6 +37,9 @@ ok($('.pfg-invite h3:nth-of-type(2)').closest('[hidden]') && $('#pfg-inv-name').
   ok($$('.pfg-result').length === 1 && /Night Songs/.test($('.pfg-result').textContent) && /Mia/.test($('.pfg-result').textContent), 'invite: the search lists matching releases');
   $('.pfg-result').click(); await tick();
 ok(!$('#pfg-inv-name').closest('[hidden]') && !$$('.pfg-invite h3')[2].closest('[hidden]'), 'item 98: choosing a release reveals sections 2 and 3');
+ok($('#pfg-inv-name').closest('.pfg-field').querySelector('label').textContent === 'Name of collaborator' && $$('.pfg-invite .pfg-subhead')[0].textContent === 'Your collaborator\'s roles (select all that apply)' && !/Their (name|roles)/.test($('.pfg-invite').textContent), 'item 100: the name and roles labels');
+{ const h3 = $$('.pfg-invite h3')[2], intro = $('#pfg-inv-intro');
+  ok(intro && intro.textContent === 'With this link your collaborator can easily create their own feed for free, and link it to your release. Once they have created their feed you need to add it to the feed of your release to create the 2-way confirmation.' && h3.nextElementSibling === intro, 'item 100: the first thing after "3. Send it" is the explanation of what the link does'); }
 ok($('#pfg-inv-name').closest('.pfg-field') === $$('.pfg-invite .pfg-field')[0] && !$('#pfg-inv-mail') && !/email address/i.test($('.pfg-invite').textContent), 'item 98: Their name comes first in Collaboration details and there is no email address field');
   ok(/Night Songs/.test($('.pfg-invite .pfg-rel-row').textContent) && $('.pfg-invite img.pfg-thumb') && /Choose at least one role/.test($('.pfg-invite').textContent), 'invite: the chosen release is shown with its art; a role is still needed');
   $$('.pfg-invite .pfg-chip').find(c => c.textContent === 'producer').click(); $$('.pfg-invite .pfg-chip').find(c => c.textContent === 'mixer').click();
