@@ -22,6 +22,7 @@ const click = t => $$('button').find(b => b.textContent === t).click();
 const tick = () => new Promise(r => setTimeout(r, 20));
 
 ok($$('.pfg-card').length === 2, 'start screen shows two cards (hosted, For Artists)');
+ok($$('.pfg-card')[1].querySelector('p').textContent === 'Invite the engineer, producer, musician, the studio or other collaborators to be credited on your release.', 'item 99: the For Artists card text');
 ok(!$$('.pfg-card')[0].querySelector('h3') && !/Hosted feeds/.test($$('.pfg-card')[0].textContent) && $$('.pfg-card')[0].querySelector('button').textContent === 'Get started' && $$('.pfg-card')[0].querySelector('button').classList.contains('pfg-btn-primary') && $$('.pfg-card')[1].querySelector('h3').textContent === 'For Artists' && $$('.pfg-card')[1].querySelector('button').textContent === 'Invite collaborators' && !/self-host/i.test(w.document.body.textContent), 'Get started (purple) is first, "For Artists" is directly below it, and there is no self-host card (item 95)');
 // ---- item 96: a link styled as a button keeps its button colours (the plain link colour was winning: invisible text)
 { const css = fs.readFileSync(P.replace('/js/', '/css/') + 'generator.css', 'utf8');
@@ -43,6 +44,10 @@ ok($('#pfg-inv-name').closest('.pfg-field') === $$('.pfg-invite .pfg-field')[0] 
   const mail = $('.pfg-invite a.pfg-btn');
   const href = decodeURIComponent(mail.getAttribute('href'));
   ok(mail.textContent === 'Create email' && /^mailto:\?subject=Your credit on "Night Songs"&body=Hello Sam,/.test(href) && /\?credit=07adf84f-c1fa-47a7-a121-0fb544e859bd&roles=producer,mixer/.test(href) && /\(producer, mixer\)/.test(href), 'invite: "Create email" is a mailto link with the name, release, roles and the credit link');
+  { const first = [...$$('.pfg-invite .pfg-row')].find(r => r.querySelector('#pfg-inv-link'));
+    const li = $('#pfg-inv-link');
+    ok(first && first.children[0].textContent === 'Copy invite link' && first.children[1] === li && li.readOnly && /\?credit=07adf84f-c1fa-47a7-a121-0fb544e859bd&roles=producer,mixer$/.test(li.value), 'item 99: Send it starts with a "Copy invite link" button next to a read-only field showing the invite link');
+    ok(!$$('.pfg-invite button').some(b => b.textContent === 'Copy link'), 'item 99: the old "Copy link" button is gone');}
   const ta = $('.pfg-invite textarea');
   ok(ta && ta.closest('[hidden]') && ta.value === href.split('&body=')[1], 'invite: the message is hidden until "Show message" is pressed, and matches the email text');
   click('Show message'); ok(!ta.closest('[hidden]') && $$('button').some(b => b.textContent === 'Hide message' || b.textContent === 'Copy message'), 'invite: Show message reveals the text and Copy buttons');
