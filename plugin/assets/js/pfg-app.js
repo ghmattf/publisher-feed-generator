@@ -176,7 +176,7 @@
     if (cfg.urls && cfg.urls.lookupSearch) {
       cards.appendChild(h('div', { class: 'pfg-card' }, [
         h('h3', { text: 'For Artists' }),
-        h('p', { text: 'Invite your producers, engineers and other collaborators to be credited on your release. No account needed.' }),
+        h('p', { text: 'Invite the engineer, producer, musician, the studio or other collaborators to be credited on your release.' }),
         btn('Invite collaborators', 'pfg-btn-primary', function () { showInvite(); }),
       ]));
     }
@@ -287,14 +287,18 @@
       var shown = h('div', { hidden: !msgShown });
       var ta = h('textarea', { rows: 9, readonly: true, 'aria-label': 'Message to send', style: 'width:100%' }); ta.value = msg.body;
       var cp = btn('Copy message', 'pfg-btn-small', function () { copy(msg.body, function () { cp.textContent = 'Copied'; setTimeout(function () { cp.textContent = 'Copy message'; }, 1500); }); });
-      var cl = btn('Copy link', 'pfg-btn-small', function () { copy(inviteLink(), function () { cl.textContent = 'Copied'; setTimeout(function () { cl.textContent = 'Copy link'; }, 1500); }); });
-      shown.appendChild(ta); shown.appendChild(h('div', { class: 'pfg-row', style: 'margin-top:8px' }, [cp, cl]));
+      shown.appendChild(ta); shown.appendChild(h('div', { class: 'pfg-row', style: 'margin-top:8px' }, [cp]));
       var toggle = btn(msgShown ? 'Hide message' : 'Show message', 'pfg-btn-small', function () { msgShown = !msgShown; shown.hidden = !msgShown; toggle.textContent = msgShown ? 'Hide message' : 'Show message'; });
       // "Share message" hands the text to the phone's share sheet (messenger apps, SMS, email...) where the device has one.
       var canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
       var row = [];
       if (canShare) row.push(btn('Share message', 'pfg-btn-primary', function () { navigator.share({ title: msg.subject, text: msg.body }).catch(function () { /* cancelled */ }); }));
       row.push(h('a', { class: 'pfg-btn' + (canShare ? '' : ' pfg-btn-primary'), href: href, text: 'Create email' }), toggle);
+      // The invite link itself comes first: a Copy button beside a read-only field that shows it.
+      var linkIn = h('input', { type: 'text', id: 'pfg-inv-link', readonly: true, 'aria-label': 'Invite link', style: 'flex:1;min-width:0' }); linkIn.value = inviteLink();
+      linkIn.addEventListener('focus', function () { linkIn.select(); });
+      var cil = btn('Copy invite link', 'pfg-btn-small', function () { copy(inviteLink(), function () { cil.textContent = 'Copied'; setTimeout(function () { cil.textContent = 'Copy invite link'; }, 1500); }); });
+      outEl.appendChild(h('div', { class: 'pfg-row', style: 'margin-bottom:12px' }, [cil, linkIn]));
       outEl.appendChild(h('div', { class: 'pfg-row' }, row));
       outEl.appendChild(shown);
     }
