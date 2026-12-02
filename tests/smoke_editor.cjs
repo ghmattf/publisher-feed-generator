@@ -302,6 +302,14 @@ renderNew(mkHost(profile)); await tick();
 ok($('#pfg-f-title').value === 'Acme Records' && !$('#pfg-f-author'), 'profile name fills Name / title (there is no Author field any more)');
 ok($('#pfg-f-description').value === 'We make <b>music</b>.\nValue for value.', 'profile about fills Description (as plain text)');
 ok($('label[for="pfg-f-image"]').textContent.trim() === 'Profile pic URL (square)', 'item 86: the image field is labelled "Profile pic URL (square)"');
+{ const iw = $('#pfg-f-image').closest('.pfg-field'), pw = iw.querySelector('.pfg-pic-wrap'), pi = pw && pw.querySelector('img'), pm = pw && pw.querySelector('.pfg-hint'), im = $('#pfg-f-image');
+  const setv = async v => { im.value = v; im.dispatchEvent(new w.Event('change', { bubbles: true })); await tick(); };
+  ok(pw && pw.hidden === false && /https:\/\//.test(pm.textContent) && pi.hidden, 'item 107: an http picture address shows a hint, not a preview');
+  await setv('https://img.example/p.png'); ok(pi.getAttribute('src') === 'https://img.example/p.png' && /^$/.test(pm.textContent) || pi.getAttribute('src') === 'https://img.example/p.png', 'item 107: an https picture address is previewed');
+  pi.onerror(); ok(pi.hidden && /could not be loaded/.test(pm.textContent), 'item 107: a picture that does not load says so');
+  pi.onload(); ok(!pi.hidden && pm.textContent === '', 'item 107: and shows once it loads');
+  await setv(''); ok(pw.hidden, 'item 107: an empty address shows no preview');
+  await setv('http://acme.example/logo.png'); }
 ok($('#pfg-f-link').value === 'http://acme.example' && $('#pfg-f-image').value === 'http://acme.example/logo.png', 'profile website and picture fill Website and Image URL (http allowed)');
 ok($('#pfg-f-npub').value === NPUB, 'signed-in npub fills Your npub');
 ok($('#pfg-f-value-recipients-0-address').value === 'acme@getalby.com' && $('#pfg-f-value-recipients-0-split').value === '97' && $('#pfg-f-value-recipients-0-name').value === 'Acme Records', 'lud16 becomes a lnaddress payment recipient taking the non-support share (97)');

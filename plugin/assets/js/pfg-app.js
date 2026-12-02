@@ -390,12 +390,13 @@
         var live = f.status === 'published';
         wrap.appendChild(h('div', { class: 'pfg-card pfg-feed-card' }, [
           h('div', { class: 'pfg-feed-top' }, [
-            f.pageUrl ? h('strong', {}, [h('a', { href: f.pageUrl, target: '_blank', rel: 'noopener', class: 'pfg-feed-title', title: 'Open the public page for this feed', text: f.title || f.slug })]) : h('strong', { text: f.title || f.slug }),
+            h('strong', { text: f.title || f.slug }),
             h('span', { class: 'pfg-badge ' + (live ? 'pfg-badge-ok' : 'pfg-badge-warn'), text: f.status }),
           ]),
           f.movedTo ? h('div', { class: 'pfg-hint', text: 'Moved to ' + f.movedTo + ' on ' + new Date(f.movedAt * 1000).toISOString().slice(0, 10) }) : null,
           h('div', { class: 'pfg-row' }, [
             btn('Edit', 'pfg-btn-small', function () { editHosted(f); }),
+            btn('View page', 'pfg-btn-small', function () { window.open(f.pageUrl, '_blank', 'noopener'); }, live && f.pageUrl ? {} : { disabled: true, title: 'Not public yet' }),
             btn('Feed URL', 'pfg-btn-small', function () { openFeedUrl(f); }, live ? {} : { disabled: true, title: 'Not public yet' }),
             btn('Move feed', 'pfg-btn-small', function () { openMove(f); }),
             btn('Delete', 'pfg-btn-small pfg-btn-danger', function () { deleteHosted(f); }),
