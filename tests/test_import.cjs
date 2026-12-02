@@ -53,7 +53,7 @@ let i = C.inspectReleaseFeed(album, dom, own, ['label', 'studio', 'host']);
 ok(i.status === 'confirmed' && i.guid === '07adf84f-c1fa-47a7-a121-0fb544e859bd' && i.title === 'Some Songs' && i.feedUrl === 'https://phafe.com/x/some_songs.xml' && i.medium === 'music', 'release feed read and link confirmed (same rel set, any order)');
 i = C.inspectReleaseFeed(album, dom, own, ['host', 'studio', 'label']); ok(i.status === 'confirmed', 'rel order does not matter');
 i = C.inspectReleaseFeed(album, dom, own, ['label']); ok(i.status === 'rel-mismatch' && i.theirRel.join(' ') === 'label studio host', 'differing rel sets flagged');
-i = C.inspectReleaseFeed(album, dom, own, []); ok(i.status === 'confirmed', 'no rel on our side keeps the link');
+i = C.inspectReleaseFeed(album, dom, own, []); ok(i.status === 'rel-mismatch', 'item 105: no roles on our side is only partial');
 i = C.inspectReleaseFeed(album, dom, '11111111-1111-4111-8111-111111111111', ['label']); ok(i.status === 'missing', 'no back-link -> missing');
 i = C.inspectReleaseFeed(album.replace('ebae25ff2112', 'ebae25ff21128'), dom, own, ['label']); ok(i.status === 'missing', 'typo in back-link GUID (the 13-char bug) is caught');
 console.log('snippet:\n' + C.snippetFor({ guid: own, feedUrl: 'https://phafe.com/Phafe.xml' }, ['label', 'studio']));

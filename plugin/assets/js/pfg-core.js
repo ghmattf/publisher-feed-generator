@@ -838,7 +838,7 @@
     info.theirRel = relTokens(attr(mine, 'rel'));
     ourRel = ourRel || [];
     var a = ourRel.slice().sort().join(' '), b = info.theirRel.slice().sort().join(' ');
-    info.status = (!a || !b || a === b) ? 'confirmed' : 'rel-mismatch';
+    info.status = (a && b && a === b) ? 'confirmed' : 'rel-mismatch'; // no roles on one side (or both) is partial too
     return info;
   }
 
