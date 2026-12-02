@@ -29,3 +29,5 @@ Findings from the owner-requested security review. Do not implement until the ow
 77. Low. The suspended-feeds folder relies on .htaccess (ignored by nginx); the HMAC-derived names are the real protection. Fix: say so in the docs and the admin screen, and offer an nginx snippet. Owner (2026-12-01): not a priority, the owner does not use nginx.
 97. A page that presents the publisher feed details nicely, for the industry professional to share or view themselves. (Owner, 2026-12-02.)
 101. Move the "Send details to ..." and "Show code" buttons for each release to the list of releases on the "My feeds" screen. (Owner, 2026-12-02. Not started.)
+
+104. Work out the process for removing feeds that have been submitted to podcastindex.org (what happens to a feed already in the index when a hosted feed is deleted or moved, and what we can do or must ask them to do). Research only; no code until the process is agreed. (Owner, 2026-12-02.)
