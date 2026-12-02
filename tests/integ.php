@@ -515,7 +515,6 @@ $_COOKIE['pfg_session'] = $savedCookie;
 // ---- logout, config
 ok(code(call('POST', '/auth/logout', null, $H)) === 200 && code(call('GET', '/me')) === 401, 'logout ends the session');
 $cfg = PFG_Rest::client_config(); ok(json_encode($cfg) && $cfg['hostingAvailable'] === true && $cfg['urls']['feedTemplate'] === "$B/me/feeds/0" && count($cfg['platform']) === 3 && !array_key_exists('applyPlatformToExports', $cfg) && $cfg['platform'][0]['address'] === 'phafe@phafe.com' && $cfg['platform'][1]['address'] === 'heycitizen@getalby.com' && $cfg['platform'][2]['address'] === 'podcastindex@getalby.com', 'client config sane (three support recipients in order: Phafe, Music Index, Podcastindex)');
-echo $fails ? "\n$fails FAILURES\n" : "\nintegration tests passed\n"; exit($fails ? 1 : 0);
 
 // ---- item 73: the Cloudflare header is believed only when the connection comes from Cloudflare
 $setCf = function($on) { $o = get_option('pfg_settings', []); $o['trust_cf_ip'] = $on ? 1 : 0; update_option('pfg_settings', $o); };
@@ -544,3 +543,29 @@ unset($_SERVER['HTTP_CF_CONNECTING_IP']); unset($_SERVER['REMOTE_ADDR']);
   exec('rm -rf ' . escapeshellarg($d));
   ok(PFG_Storage::sweep_temp_files($GLOBALS['__up'] . '/no_such_dir') === 0, 'item 76: a missing folder is fine');
 }
+
+// ---- item 97: the public page of a feed
+{
+  $mk = function ($slug, $status, $over = []) use ($wpdb) {
+    $m = array_merge(['title' => 'Acme <b>Records</b>', 'author' => 'A & B', 'description' => "Line one <script>alert(1)</script>\n\nSecond paragraph", 'image' => 'https://img.example/a.jpg', 'link' => 'https://acme.example/', 'ownerEmail' => 'secret@acme.example', 'npub' => 'npub1secretkeyvalue', 'newFeedUrl' => '', 'funding' => ['url' => 'https://pay.example/x', 'text' => 'Tip us'],
+      'persons' => [['name' => 'Jo Mix', 'role' => 'engineer', 'href' => 'https://jo.example/', 'img' => '', 'group' => '']],
+      'releases' => [['feedGuid' => '07adf84f-c1fa-47a7-a121-0fb544e859bd', 'feedUrl' => 'https://x.example/r.xml', 'title' => 'Song "One"', 'feedImg' => 'https://img.example/r.jpg', 'rel' => ['mixing-engineer', 'producer']], ['feedGuid' => '17adf84f-c1fa-47a7-a121-0fb544e859bd', 'feedUrl' => 'https://x.example/s.xml', 'title' => 'Plain', 'feedImg' => 'javascript:alert(1)', 'rel' => []]]], $over);
+    return PFG_Storage::insert_feed(1, $slug, sprintf('%08x-0000-4000-8000-%012x', mt_rand(), mt_rand()), $m, $status);
+  };
+  $mk('pagefeed', 'published'); $r = PFG_Page::render('pagefeed'); $h = $r['html'];
+  ok($r['code'] === 200 && strpos($h, 'Acme &lt;b&gt;Records&lt;/b&gt;') !== false && strpos($h, '<b>Records') === false, 'item 97: the public page shows the feed title, escaped');
+  ok(strpos($h, '<script>alert(1)') === false && strpos($h, 'Second paragraph') !== false, 'item 97: markup in the description is escaped, paragraphs kept');
+  ok(strpos($h, 'secret@acme.example') === false && strpos($h, 'npub1secretkeyvalue') === false, 'item 97: the contact email and account key are never shown');
+  ok(strpos($h, 'Song &quot;One&quot;') !== false && strpos($h, 'Mixing engineer') !== false && strpos($h, 'Producer') !== false && strpos($h, 'https://img.example/r.jpg') !== false, 'item 97: releases show artwork, title and roles');
+  ok(strpos($h, 'javascript:') === false, 'item 97: a non-https image is never used');
+  ok(strpos($h, 'property="og:title"') !== false && strpos($h, 'og:image" content="https://img.example/a.jpg"') !== false && strpos($h, 'rel="canonical" href="https://phafe.com/?pfg=pagefeed"') !== false, 'item 97: link-preview tags and the canonical address');
+  ok(strpos($h, 'Tip us') !== false && strpos($h, 'Jo Mix') !== false && strpos($h, PFG_Storage::feed_url('pagefeed')) !== false && strpos($h, 'width=device-width') !== false, 'item 97: support link, people, feed address, mobile viewport');
+  $GLOBALS['__opts']['permalink_structure'] = '/%postname%/'; ok(PFG_Page::url('pagefeed') === 'https://phafe.com/pfg/pagefeed/', 'item 97: pretty address when the site uses permalinks'); unset($GLOBALS['__opts']['permalink_structure']);
+  ok(PFG_Page::render('nosuchfeed')['code'] === 404 && PFG_Page::render('../etc')['code'] === 404 && PFG_Page::render('')['code'] === 404, 'item 97: unknown or malformed names give 404');
+  $mk('pagedraft', 'suspended'); ok(PFG_Page::render('pagedraft')['code'] === 404, 'item 97: a suspended feed has no public page');
+  $id2 = $mk('pagegone', 'published'); PFG_Storage::tombstone_feed(PFG_Storage::get_feed($id2)); ok(PFG_Page::render('pagegone')['code'] === 404, 'item 97: a deleted feed has no public page');
+  $id3 = $mk('pagemoved', 'published', ['newFeedUrl' => 'https://elsewhere.example/f.xml']); PFG_Storage::set_moved_at($id3, time()); $hm = PFG_Page::render('pagemoved')['html'];
+  ok(strpos($hm, 'This feed has moved') !== false && strpos($hm, 'https://elsewhere.example/f.xml') !== false, 'item 97: a moved feed says where it went');
+}
+
+echo $fails ? "\n$fails FAILURES\n" : "\nintegration tests passed\n"; exit($fails ? 1 : 0);

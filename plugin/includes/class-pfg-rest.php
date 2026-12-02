@@ -332,6 +332,7 @@ class PFG_Rest {
 			'title'     => $row['title'],
 			'status'    => $row['status'],
 			'url'       => PFG_Storage::feed_url( $row['slug'] ),
+			'pageUrl'   => 'published' === $row['status'] ? PFG_Page::url( $row['slug'] ) : '',
 			'updatedAt' => (int) $row['updated_at'],
 		);
 	}

@@ -59,7 +59,7 @@ class FakeWpdb {
 }
 $wpdb = new FakeWpdb();
 $GLOBALS['__http'] = null; $GLOBALS['__httplog'] = [];
-function home_url(){ return 'https://phafe.com'; } function site_url(){ return 'https://phafe.com'; }
+function home_url($p = ''){ return 'https://phafe.com' . $p; } function site_url(){ return 'https://phafe.com'; }
 $GLOBALS['__mail'] = [];
 function wp_mail($to, $subject, $body){ $GLOBALS['__mail'][] = ['to' => $to, 'subject' => $subject, 'body' => $body]; return true; }
 function is_email($e){ return is_string($e) && filter_var($e, FILTER_VALIDATE_EMAIL) ? $e : false; }
@@ -69,5 +69,5 @@ if (!defined('HOUR_IN_SECONDS')) define('HOUR_IN_SECONDS', 3600);
 function __http($kind, $url, $a){ $GLOBALS['__httplog'][] = [$kind, $url, $a]; $f = $GLOBALS['__http']; return $f ? $f($url, $a) : new WP_Error('x', 'no http'); }
 function wp_safe_remote_get($u, $a = []){ return __http('safe', $u, $a); } function wp_remote_get($u, $a = []){ return __http('plain', $u, $a); }
 function wp_remote_retrieve_response_code($r){ return $r['code'] ?? 0; } function wp_remote_retrieve_body($r){ return $r['body'] ?? ''; }
-foreach (['settings','installer','nostr','feed','xml','storage','auth','lookup','notify','rest'] as $c) require PFG_DIR . "includes/class-pfg-$c.php";
+foreach (['settings','installer','nostr','feed','xml','storage','auth','lookup','notify','rest','page'] as $c) require PFG_DIR . "includes/class-pfg-$c.php";
 function pfg_hosting_available(){ return extension_loaded('gmp') && PFG_Settings::get('hosting_enabled'); }
