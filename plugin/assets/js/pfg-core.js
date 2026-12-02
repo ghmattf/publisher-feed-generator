@@ -554,7 +554,7 @@
   /** Non-blocking advice. */
   function lint(m) {
     var w = [];
-    if (!m.image) w.push('Add a feed image so apps can show your artwork.');
+    if (!m.image) w.push('Add a Profile pic so apps can display it.');
     if (!m.link) w.push('Add your website so listeners can find you.');
     if (!m.npub) w.push('Optional: add your npub so people can find you on Nostr.');
     return w;

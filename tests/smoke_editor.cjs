@@ -61,7 +61,7 @@ ok($('#pfg-f-guid').value === w.PFGCore.guidForUrl('https://example.com/pub.xml'
   click('Save and publish'); await tick();
 ok(![...$('#c').querySelectorAll('h2')].some(e => e.textContent === 'New feed'), 'item 87: a new hosted feed has no "New feed" heading');
   ok(s2 && s2.feed.value.recipients.length === 0, 'feed with no payments saves (client sends no recipients)');
-  click('Add recipient'); await tick(); click('Save changes'); await tick();
+  click('Add recipient'); await tick(); click('Save'); await tick();
   ok(/total/i.test($('#c').textContent) && /97%/.test($('#c').textContent), 'once a recipient is added, totals are enforced again (97% with the default support)');
 }
   { const npubShown = () => [...$$('#c button')].some(b => b.textContent === 'Get your npub' && b.parentNode.style.display !== 'none');
@@ -91,9 +91,7 @@ ok(![...$('#c').querySelectorAll('h2')].some(e => e.textContent === 'New feed'),
   ok(s3 && s3.slug === 'mia-records' && $('#pfg-f-slug').parentNode.style.display === 'none', 'browser-key account: saves without ever showing the feed name');
   const npubShown = () => [...$$('#c button')].some(b => b.textContent === 'Get your npub' && b.parentNode.style.display !== 'none');
   ok(!npubShown(), 'browser-key account: no "Get your npub" button (hidden)');
-  const pubs = [...$$('#c .pfg-note-ok')].filter(n => /Published at/.test(n.textContent));
-  const saveB = [...$$('#c button')].find(b => /Save changes/.test(b.textContent));
-  ok(pubs.length === 2 && pubs.every(n => n.querySelector('a')) && (pubs[1].compareDocumentPosition(saveB) & 4), 'success message "Published at <url>" shown at the top and again just above the buttons');
+  ok(!/Published at/.test($('#c').textContent) && [...$$('#c button')].some(b => b.textContent === 'Save'), 'item 102: no "Published at" message; after saving the button says Save');
   w.document.querySelector('#c').innerHTML = '';
   w.PFGEditor.render($('#c'), { cfg, model: w.PFGCore.emptyModel({ defaults: cfg.defaults }), hosted: { id: null }, host: { getSession: () => ({ kind: 'signer', pubkey: 'ab', npub: 'npub1x' }) }, hostingOn: true, importNotes: [], saveDraft() {}, clearDraft() {}, back() {}, needSignIn() {}, h, btn, note, clear });
   ok(npubShown(), 'signer account: "Get your npub" button still offered');
@@ -189,9 +187,7 @@ ok(![...$('#c').querySelectorAll('h2')].some(e => e.textContent === 'New feed'),
   ok(fixNotes().length === 0 && !secs()[2].hidden, 'message clearing: moving to another screen clears it');
   set('#pfg-f-link', ''); await tick(); click('Save and publish'); await tick();
   const okNotes = () => [...$$('#c .pfg-note-ok')].filter(n => /Published at/.test(n.textContent));
-  ok(okNotes().length === 2, 'message clearing: a saved feed says so, at the top and above the buttons');
-  stepBtn(1).click(); await tick();
-  ok(okNotes().length === 2, 'message clearing: other messages are left alone when another screen is shown');
+  ok(okNotes().length === 0 && fixNotes().length === 0, 'item 102: a saved feed shows no "Published at" message');
 }
 // --- release URL + Music Index search
 {
@@ -309,7 +305,7 @@ ok(!sent && scrolled2.pop() === 'pfg-f-description' && $$('section.pfg-section')
 set('#pfg-f-description', 'Desc'); await tick(); click('Save and publish'); await tick();
 ok(sent && Array.isArray(sent.feed.support) && sent.feed.support.length === 3 && sent.feed.support.every(x => x.split === 1), 'support splits are sent with the feed');
 ok(sent && sent.slug === 'acme-records' && sent.feed.feedUrl === cfg.feedBaseUrl + 'acme-records.xml' && sent.feed.guid === w.PFGCore.guidForUrl(cfg.feedBaseUrl + 'acme-records.xml'), 'hosted create sends slug with the flat feed address and its derived guid');
-ok(/Published at/.test($('#c').textContent), 'success message shown');
+ok(!/Published at/.test($('#c').textContent), 'item 102: no "Published at" message after saving');
 
 // --- new hosted feed: prefill from the signed-in Nostr profile
 const NPUB = 'npub1slfkmxz8w9mskmpxm5y9zngz46fp97mfn2c82wpkxjyxktejaq9sqwd4ng', PK = 'a'.repeat(64);
@@ -340,9 +336,9 @@ ok(!$('.pfg-loading') && $$('section.pfg-section').filter(d => !d.hidden).length
 // warning before a save drops unsupported data
 { const hd = { id: 7, slug: 'old_pub', status: 'published', url: 'https://phafe.com/x.xml', dropped: [{ what: 'Tag not supported here: foo:thing', xml: '<foo:thing>x</foo:thing>' }] };
   let sent2 = 0; const hh = mkHost(null); hh.updateFeed = async () => { sent2++; return { id: 7, slug: 'old_pub', status: 'published', url: hd.url }; };
-  const m0 = w.PFGCore.liftSupport(w.PFGCore.emptyModel({}), cfg.platform); m0.title = 'Old Pub'; m0.description = 'd'; m0.ownerEmail = 'a@b.co'; m0.value.recipients = [{ name: 'Me', address: 'me@x.com', split: 97, type: 'lnaddress' }];
+  const m0 = w.PFGCore.liftSupport(w.PFGCore.emptyModel({}), cfg.platform); m0.title = 'Old Pub'; m0.description = 'd'; m0.ownerEmail = 'a@b.co'; m0.value.recipients = [{ name: 'Me', address: 'me@x.com', split: 97, type: 'lnaddress' }]; m0.releases = [{ feedGuid: '07adf84f-c1fa-47a7-a121-0fb544e859bd', feedUrl: 'https://phafe.com/x/a.xml', medium: 'music', title: 'A', feedImg: '', rel: ['label'], attrs: {} }];
   w.PFGEditor.render($('#c'), { cfg, model: m0, hosted: hd, host: hh, hostingOn: true, importNotes: [], saveDraft() {}, clearDraft() {}, back() {}, h, btn, note, clear });
-  [...$$('button')].find(b => /Save changes/.test(b.textContent)).click(); await tick();
+  [...$$('button')].find(b => b.textContent === 'Save').click(); await tick();
   ok(!!$('.pfg-overlay [aria-label], .pfg-overlay') && /Some data will be removed/.test(w.document.body.textContent) && sent2 === 0, 'dropped data: save is held and a warning appears');
   const det = $('.pfg-dropped-detail'); ok(det && det.hidden && /foo:thing/.test(det.textContent), 'the removed data is listed, hidden until asked');
   [...$$('.pfg-overlay button')].find(b => /Show what will be removed/.test(b.textContent)).click(); ok(!det.hidden, 'Show what will be removed reveals it');
@@ -357,16 +353,16 @@ $('#c').innerHTML = ''; w.PFGEditor.render($('#c'), { cfg, model: w.PFGCore.empt
 ok(calls === 0, 'anonymous mode never looks up a profile');
 // "Back to my feeds" only asks when there are unsaved changes
 let backed = 0, confirms = 0; w.confirm = () => { confirms++; return true; };
-const backBtn = () => $$('button').find(b => b.textContent === 'Back to my feeds');
+const backBtn = () => $$('button').filter(b => b.textContent === 'Back').pop(); // the last one: the editor's own, after the screens' Back buttons
 renderNew(mkHost(profile), { back() { backed++; } }); await tick();
-backBtn().click(); ok(backed === 1 && confirms === 0, 'Back to my feeds: no warning when the form only holds what the profile filled in');
+backBtn().click(); ok(backed === 1 && confirms === 0, 'Back: no warning when the form only holds what the profile filled in');
 renderNew(mkHost(profile), { back() { backed++; } }); await tick(); set('#pfg-f-title', 'Mine'); backBtn().click();
-ok(confirms === 1 && backed === 2, 'Back to my feeds: warns when something typed is unsaved');
+ok(confirms === 1 && backed === 2, 'Back: warns when something typed is unsaved');
 renderNew(Object.assign(mkHost(profile), { createFeed: async (slug) => ({ id: 5, slug, status: 'published', url: cfg.feedBaseUrl + slug + '.xml' }) }), { back() { backed++; } }); await tick();
 set('#pfg-f-title', 'Saved Co'); set('#pfg-f-description', 'Saved.'); set('#pfg-f-ownerEmail', 'a@b.co'); await tick(); click('Save and publish'); await tick(); await tick();
-ok(/Published at/.test($('#c').textContent), 'feed saved');
-backBtn().click(); ok(confirms === 1 && backed === 3, 'Back to my feeds: no warning once the changes are saved');
-set('#pfg-f-description', 'Saved again.'); backBtn().click(); ok(confirms === 2 && backed === 4, 'Back to my feeds: warns again after a new edit');
+ok(backed === 3, 'item 102: a successful save goes back to My feed');
+backBtn().click(); ok(confirms === 1 && backed === 4, 'Back: no warning once the changes are saved');
+set('#pfg-f-description', 'Saved again.'); backBtn().click(); ok(confirms === 2 && backed === 5, 'Back: warns again after a new edit');
 // no profile found / empty profile
 renderNew(mkHost(null)); await tick();
 ok($('#pfg-f-npub').value === NPUB && /No Nostr profile was found/.test($('#c').textContent), 'no profile: npub still filled, clear message shown');
@@ -484,6 +480,28 @@ ok($('#pfg-f-npub').value === '' && /cannot connect to a signer/.test($('#c').te
   w.PFGEditor.render($('#c'), { cfg, model: Object.assign(w.PFGCore.emptyModel({ defaults: cfg.defaults }), { guid: OWN, title: 'P', description: 'D', feedUrl: 'https://phafe.com/Phafe.xml', releases: [{ feedGuid: '', feedUrl: '', medium: 'music', title: '', feedImg: '', rel: [], attrs: {} }] }), hosted: { id: 9, slug: 'p', status: 'published', url: 'https://phafe.com/p.xml' }, importNotes: [], saveDraft() {}, clearDraft() {}, back() {}, h, btn, note, clear });
   await tick();
   ok([...$('#c .pfg-item-head').querySelectorAll('button')].some(b => b.textContent === 'Remove') && !$('#c .pfg-rel-badge'), 'an empty release keeps its Remove button in the header and has no badge');
+}
+// ---- item 102: saving a feed without releases, and going back after a save
+{
+  let upd = 0, backs = 0;
+  const hd = { id: 11, slug: 'solo', status: 'published', url: 'https://phafe.com/x.xml', dropped: [] };
+  const host = { updateFeed: async () => { upd++; return { id: 11, slug: 'solo', status: 'published', url: hd.url }; } };
+  const m0 = w.PFGCore.liftSupport(w.PFGCore.emptyModel({}), cfg.platform); m0.title = 'Solo'; m0.description = 'd'; m0.ownerEmail = 'a@b.co'; m0.value.recipients = [{ name: 'Me', address: 'me@x.com', split: 97, type: 'lnaddress' }];
+  w.document.querySelector('#c').innerHTML = '';
+  w.PFGEditor.render($('#c'), { cfg, model: m0, hosted: hd, host, hostingOn: true, importNotes: [], saveDraft() {}, clearDraft() {}, back() { backs++; }, h, btn, note, clear });
+  const saveB = () => [...$$('#c button')].find(b => b.textContent === 'Save');
+  ok(saveB() && ![...$$('#c button')].some(b => b.textContent === 'Save changes' || b.textContent === 'Back to my feeds'), 'item 102: the buttons are "Save" and "Back"');
+  saveB().click(); await tick();
+  const pop = $('.pfg-overlay');
+  ok(pop && pop.textContent.indexOf('You need to add a release that you have worked on first.') === 0 && upd === 0 && backs === 0, 'item 102: with no releases, Save shows a pop-up and saves nothing');
+  [...pop.querySelectorAll('button')].find(b => b.textContent === 'OK').click(); await tick();
+  ok(!$('.pfg-overlay') && $$('section.pfg-section').filter(d => !d.hidden).map(d => d.getAttribute('data-title')).join() === 'Releases', 'item 102: OK closes it and shows the Releases screen');
+  m0.releases = [{ feedGuid: '07adf84f-c1fa-47a7-a121-0fb544e859bd', feedUrl: 'https://phafe.com/x/a.xml', medium: 'music', title: 'A', feedImg: '', rel: ['label'], attrs: {} }];
+  w.document.querySelector('#c').innerHTML = '';
+  w.PFGEditor.render($('#c'), { cfg, model: m0, hosted: hd, host, hostingOn: true, importNotes: [], saveDraft() {}, clearDraft() {}, back() { backs++; }, h, btn, note, clear });
+  saveB().click(); await tick(); await tick();
+  ok(upd === 1 && backs === 1 && !$('.pfg-overlay') && !/Published at/.test($('#c').textContent), 'item 102: with a release, Save saves and returns to My feed (no "Published at" message)');
+  ok(w.PFGCore.lint({ image: '', link: '', npub: '' }).includes('Add a Profile pic so apps can display it.') && !w.PFGCore.lint({ image: '' }).some(x => /feed image/.test(x)), 'item 102: the missing-image advice says "Add a Profile pic so apps can display it."');
 }
 console.log(fails ? fails + ' FAILURES' : 'editor smoke test passed'); process.exit(fails ? 1 : 0);
 })();

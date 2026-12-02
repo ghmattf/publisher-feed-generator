@@ -674,14 +674,14 @@
     var actions = h('div', { class: 'pfg-row' });
     var saveBtn, dlBtn, cpBtn;
     if (hosted) {
-      saveBtn = btn(hosted.id ? 'Save changes' : 'Save and publish', 'pfg-btn-primary', save);
+      saveBtn = btn(hosted.id ? 'Save' : 'Save and publish', 'pfg-btn-primary', save);
       actions.appendChild(saveBtn);
     } else {
       dlBtn = btn('Download XML', 'pfg-btn-primary', download);
       cpBtn = btn('Copy XML', '', function () { var r = build(); if (r) copyText(r.xml, function () { cpBtn.textContent = 'Copied'; setTimeout(function () { cpBtn.textContent = 'Copy XML'; }, 1500); }); });
       actions.appendChild(dlBtn); actions.appendChild(cpBtn);
     }
-    actions.appendChild(btn(hosted ? 'Back to my feeds' : 'Start over', '', function () { if (!hosted || !dirty || window.confirm('Leave without saving?')) ctx.back(); }));
+    actions.appendChild(btn(hosted ? 'Back' : 'Start over', '', function () { if (!hosted || !dirty || window.confirm('Leave without saving?')) ctx.back(); }));
 
     /* notes from import */
     var kept = [];
@@ -798,6 +798,16 @@
       ]));
       document.body.appendChild(overlay);
     }
+    function needRelease() {
+      var overlay = h('div', { class: 'pfg-app pfg-overlay', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Add a release first' });
+      function close() { if (overlay.parentNode) overlay.parentNode.removeChild(overlay); document.removeEventListener('keydown', onKey); var rs = sectionList.filter(function (d) { return screenTitle(d) === 'Releases'; })[0]; if (rs) goTo(rs); }
+      function onKey(ev) { if (ev.key === 'Escape') close(); }
+      document.addEventListener('keydown', onKey);
+      var ok = btn('OK', 'pfg-btn-primary', close);
+      overlay.appendChild(h('div', { class: 'pfg-modal' }, [h('p', { text: 'You need to add a release that you have worked on first.' }), h('div', { class: 'pfg-row', style: 'margin-top:12px' }, [ok])]));
+      document.body.appendChild(overlay);
+      ok.focus();
+    }
     function save() {
       if (saving) return;
       var r = clean();
@@ -808,15 +818,17 @@
       var errs = slugBad ? r.errors.filter(function (e) { return e.path !== 'guid' && e.path !== 'feedUrl'; }) : r.errors;
       if (errs.length) { showErrors(errs); setBanner('bad', FIX_MSG); revealError(errs); return; }
       if (slugBad) { slugMsg = 'Choose a valid feed name first.'; showErrors([]); revealSlug(); return; }
+      // A saved feed with no release in it is not much use: ask for one first (after any problems with the fields above).
+      if (hosted && hosted.id && !m.releases.some(isPopulated)) { needRelease(); return; }
       if (hosted && hosted.dropped && hosted.dropped.length && !hosted.dropOk) { confirmDropped(function () { hosted.dropOk = true; save(); }); return; }
       saving = true; saveBtn.disabled = true; dirty = false; setBanner('', 'Saving… your signer may ask you to confirm.'); // edits made while saving set it again
       var p = hosted.id ? ctx.host.updateFeed(hosted.id, r.model) : ctx.host.createFeed(slug, r.model);
       p.then(function (res) {
         hosted.id = res.id; hosted.slug = res.slug; hosted.status = res.status; hosted.url = res.url;
         hosted.dropped = []; hosted.dropOk = false; // the file now holds only what this plugin supports
-        saveBtn.textContent = 'Save changes';
-        if (res.status === 'published') setBanner('ok', function () { return ['Published at ', h('a', { href: res.url, target: '_blank', rel: 'noopener', text: res.url })]; });
-        else setBanner('warn', 'Saved. This feed is waiting for review and is not public yet.');
+        saveBtn.textContent = 'Save';
+        setBanner('', '');
+        ctx.back(); // saved: back to My feed
       }).catch(function (e) {
         dirty = true; // not saved
         if (e.status === 409 && fields.slug) {

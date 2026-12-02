@@ -117,7 +117,8 @@ click('Paste bunker link'); ok($('#pfg-bunker') && /for example Clave, Amber, Pr
 ok($('.pfg-overlay').classList.contains('pfg-app') && $('.pfg-overlay').parentNode === w.document.body, 'sign-in overlay is outside #pfg-app and carries .pfg-app (so the colour variables apply)');
 $('#pfg-bunker').value = 'bunker://abc'; click('Connect'); await tick(); await tick();
 ok(!$('.pfg-overlay'), 'sign-in window closes after login');
-ok(/My feeds/.test(w.document.body.textContent) && /Acme/.test(w.document.body.textContent) && !/For Labels, Studios, Engineers/.test(w.document.body.textContent) && !/Your hosted feeds|Create an account in one click/.test(w.document.body.textContent), 'the feed list is on the start screen under "My feeds" in place of the sign-in card');
+ok($('.pfg-feeds h2').textContent === 'My feed', 'item 102: the heading is "My feed"');
+ok(/My feed/.test(w.document.body.textContent) && /Acme/.test(w.document.body.textContent) && !/For Labels, Studios, Engineers/.test(w.document.body.textContent) && !/Your hosted feeds|Create an account in one click/.test(w.document.body.textContent), 'the feed list is on the start screen under "My feeds" in place of the sign-in card');
 ok(/Signed in as npub1abcdefg/.test($('.pfg-bar').textContent), 'bar shows signed-in identity');
 ok(!$$('button').some(b => b.textContent === 'New feed'), 'an account that already has a feed gets no "New feed" button (one feed per account)');
 { const keep = listed; w.PFGHosting.getFeed = async () => ({ feed: {}, xml: '' }); click('Edit'); await tick(); await tick(); delete w.PFGHosting.getFeed; listed = []; opened.back(); await tick(); await tick();
@@ -153,18 +154,20 @@ opened.back(); await tick(); await tick();
 ok($$('button').some(b => b.textContent === 'Move feed'), 'hosted list has a Move feed button');
 click('Move feed'); const mv = $('.pfg-overlay');
 ok(mv && /tells podcasting apps and Podcast Index that this feed has moved/.test(mv.textContent) && /update every feed that already has a relationship/.test(mv.textContent), 'Move window explains what moving does and the need to update related feeds');
-ok(mv.querySelectorAll('input').length === 1 && [...mv.querySelectorAll('button')].map(b => b.textContent).join('|') === 'Move|Cancel', 'only a new URL field and Move / Cancel buttons');
+ok(mv.querySelectorAll('input').length === 1 && [...mv.querySelectorAll('button')].map(b => b.textContent).join('|') === 'Do it!|Cancel', 'only a new URL field and Do it! / Cancel buttons');
+ok(mv.querySelector('h2').textContent === 'Move your feed' && mv.querySelector('h3').textContent === 'Ready to move your feed somewhere else?' && mv.querySelector('h3').nextElementSibling.classList.contains('pfg-note-warn') && mv.querySelector('h3').nextElementSibling.textContent === 'Make sure you have everything set up correctly and publicly accessible before you continue.', 'item 102: Move screen heading, subheading and the warning after it');
 const mvBtn = t => [...$('.pfg-overlay').querySelectorAll('button')].find(b => b.textContent === t);
-$('#pfg-move-url').value = 'http://nope'; mvBtn('Move').click();
+$('#pfg-move-url').value = 'http://nope'; mvBtn('Do it!').click();
 ok(/full https:\/\/ URL/.test($('.pfg-overlay').textContent) && !/Are you sure/.test($('.pfg-overlay').textContent), 'a bad address is refused before the confirmation');
-$('#pfg-move-url').value = 'https://new.example.com/acme.xml'; mvBtn('Move').click();
+$('#pfg-move-url').value = 'https://new.example.com/acme.xml'; mvBtn('Do it!').click();
 ok(/Are you sure you want to move this feed\?/.test($('.pfg-overlay').textContent) && /remain on here for a period of 28 days/.test($('.pfg-overlay').textContent) && /new\.example\.com\/acme\.xml/.test($('.pfg-overlay').textContent), 'second confirmation names the new address and the 28-day period');
 mvBtn('Cancel').click(); ok(!$('.pfg-overlay') && w.PFGHosting.moves.length === 0, 'Cancel closes the window and moves nothing');
-click('Move feed'); $('#pfg-move-url').value = 'https://new.example.com/acme.xml'; mvBtn('Move').click(); mvBtn('Yes, move it').click(); await tick(); await tick();
+click('Move feed'); $('#pfg-move-url').value = 'https://new.example.com/acme.xml'; mvBtn('Do it!').click(); mvBtn('Yes, move it').click(); await tick(); await tick();
 ok(w.PFGHosting.moves.length === 1 && w.PFGHosting.moves[0][0] === 7 && w.PFGHosting.moves[0][1] === 'https://new.example.com/acme.xml' && !$('.pfg-overlay') && /Feed moved/.test(w.document.body.textContent), 'confirming moves the feed, closes the window and shows a message');
 // ---- browser-key account: reminder bar and upgrade
 sess.kind = 'browser'; extPresent = true; opened.back();
 ok($$('button').some(b => b.textContent === 'Upgrade my sign-in') && /You are using an account tied to your browser\. Create a FREE account to avoid losing access\. You can do this later\./.test($('.pfg-bar').parentNode.textContent) && !/key kept in this browser|Payments are not available|clear your browser data/.test($('.pfg-bar').parentNode.textContent), 'browser-key account: persistent reminder with an Upgrade button and the shortened wording');
+ok(/justify-content:\s*center/.test($$('button').find(b => b.textContent === 'Upgrade my sign-in').parentNode.getAttribute('style')), 'item 102: the Upgrade my sign-in button is centred');
 ok($$('button').find(b => b.textContent === 'Upgrade my sign-in').closest('.pfg-note-warn'), 'the Upgrade my sign-in button sits inside the in-browser-key message box');
 ok($('.pfg-who').textContent === 'Signed in with local browser key' && !/npub1/.test($('.pfg-bar').textContent), 'item 93: a browser-key sign-in says "Signed in with local browser key", not an npub');
 click('Upgrade my sign-in'); ok($('.pfg-overlay') && /Upgrade your sign-in/.test($('.pfg-overlay h2').textContent) && !tabNames().includes('Create account') && !tabNames().includes('This browser'), 'upgrade window offers only signer app / extension tabs');
@@ -202,7 +205,7 @@ opened.back(); // redraw the start screen signed out (the session is gone)
 click('Get started');
 ok($('.pfg-overlay'), 'sign-in window opens for the zero-feed account');
 click('Paste bunker link'); $('#pfg-bunker').value = 'bunker://abc'; click('Connect'); await tick(); await tick();
-ok(opened.hosted && opened.hosted.id === null && !$('.pfg-overlay') && !/My feeds/.test(w.document.body.textContent), 'sign-in with no feeds goes straight to the new-feed editor (no "New feed" click)');
+ok(opened.hosted && opened.hosted.id === null && !$('.pfg-overlay') && !/My feed/.test(w.document.body.textContent), 'sign-in with no feeds goes straight to the new-feed editor (no "New feed" click)');
 // ---- creating an account: no passphrase is asked for
 w.__bk = false; opened.needSignIn(() => {});
 ok(!$('#pfg-new-pass') && !$('#pfg-new-pass2') && !$('.pfg-overlay input[type="password"]') && !/passphrase/i.test($('.pfg-overlay').textContent), 'creating an account asks for no passphrase and does not mention one');
