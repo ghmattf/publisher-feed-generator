@@ -116,7 +116,7 @@
           'You are using an account tied to your browser. Create a FREE account to avoid losing access. You can do this later. ',
           moreInfoLink(),
         ]),
-        h('div', { class: 'pfg-row', style: 'margin-top:10px' }, [btn('Upgrade my sign-in', 'pfg-btn-primary', function () { openLogin(view === 'editor' ? null : showHostedList, { upgrade: true }); })]),
+        h('div', { class: 'pfg-row', style: 'margin-top:10px;justify-content:center' }, [btn('Upgrade my sign-in', 'pfg-btn-primary', function () { openLogin(view === 'editor' ? null : showHostedList, { upgrade: true }); })]),
       ]));
     }
   }
@@ -363,7 +363,7 @@
 
   /** The signed-in person's feeds: shown on the start screen in place of the sign-in card. */
   function feedsBox() {
-    var wrap = h('div', { class: 'pfg-feeds' }, [h('h2', { text: 'My feeds' }), h('p', { text: 'Loading…' })]);
+    var wrap = h('div', { class: 'pfg-feeds' }, [h('h2', { text: 'My feed' }), h('p', { text: 'Loading…' })]);
     Host.listFeeds().then(function (feeds) {
       var jump = autoNewFeed && !feeds.length && !draftStore.load();
       autoNewFeed = false;
@@ -372,7 +372,7 @@
         return;
       }
       clear(wrap);
-      wrap.appendChild(h('h2', { text: 'My feeds' }));
+      wrap.appendChild(h('h2', { text: 'My feed' }));
       // An account has one feed: "New feed" is only offered while it has none.
       if (!feeds.length) {
         wrap.appendChild(h('div', { class: 'pfg-row' }, [
@@ -465,7 +465,7 @@
 
   function openMove(f) {
     var days = cfg.keepMovedDays || 28;
-    var overlay = h('div', { class: 'pfg-app pfg-overlay' + (root && root.classList.contains('pfg-light') ? ' pfg-light' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Move feed' });
+    var overlay = h('div', { class: 'pfg-app pfg-overlay' + (root && root.classList.contains('pfg-light') ? ' pfg-light' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Move your feed' });
     var modal = h('div', { class: 'pfg-modal' });
     overlay.appendChild(modal);
     function close() { if (overlay.parentNode) overlay.parentNode.removeChild(overlay); document.removeEventListener('keydown', onKey); }
@@ -475,14 +475,16 @@
     var msg = h('div');
     function step1() {
       clear(modal);
-      modal.appendChild(h('h2', { text: 'Move "' + (f.title || f.slug) + '"' }));
+      modal.appendChild(h('h2', { text: 'Move your feed' }));
+      modal.appendChild(h('h3', { text: 'Ready to move your feed somewhere else?' }));
+      modal.appendChild(note('warn', 'Make sure you have everything set up correctly and publicly accessible before you continue.'));
       modal.appendChild(h('p', { text: 'This tells podcasting apps and Podcast Index that this feed has moved to a new URL, so they follow it there.' }));
       modal.appendChild(h('p', { text: 'You also need to update every feed that already has a relationship to this feed (for example the publisher feed and the feeds it lists) so they point to the new URL.' }));
       modal.appendChild(h('label', { for: 'pfg-move-url', text: 'New feed URL' }));
       modal.appendChild(urlIn);
       modal.appendChild(msg);
       modal.appendChild(h('div', { class: 'pfg-row', style: 'margin-top:12px' }, [
-        btn('Move', 'pfg-btn-primary', function () {
+        btn('Do it!', 'pfg-btn-primary', function () {
           clear(msg);
           var v = urlIn.value.trim();
           if (!/^https:\/\/[^\s]+\.[^\s]+/i.test(v)) { msg.appendChild(note('bad', 'Enter the new address as a full https:// URL.')); urlIn.focus(); return; }
