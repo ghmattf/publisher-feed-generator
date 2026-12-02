@@ -21,8 +21,8 @@ const $ = s => w.document.querySelector(s), $$ = s => [...w.document.querySelect
 const click = t => $$('button').find(b => b.textContent === t).click();
 const tick = () => new Promise(r => setTimeout(r, 20));
 
-ok($$('.pfg-card').length === 3, 'start screen shows three cards (hosted, For Artists, self-host)');
-ok(!$$('.pfg-card')[0].querySelector('h3') && !/Hosted feeds/.test($$('.pfg-card')[0].textContent) && $$('.pfg-card')[0].querySelector('button').textContent === 'Get started' && $$('.pfg-card')[0].querySelector('button').classList.contains('pfg-btn-primary') && $$('.pfg-card')[1].querySelector('h3').textContent === 'For Artists' && $$('.pfg-card')[1].querySelector('button').textContent === 'Invite collaborators' && !$$('.pfg-card')[2].querySelector('button').classList.contains('pfg-btn-primary') && $$('.pfg-card')[2].querySelector('h3').textContent === 'Want to self-host?', 'Get started (purple) is first, "For Artists" is directly below it, and the self-host card is last with a plain Start button');
+ok($$('.pfg-card').length === 2, 'start screen shows two cards (hosted, For Artists)');
+ok(!$$('.pfg-card')[0].querySelector('h3') && !/Hosted feeds/.test($$('.pfg-card')[0].textContent) && $$('.pfg-card')[0].querySelector('button').textContent === 'Get started' && $$('.pfg-card')[0].querySelector('button').classList.contains('pfg-btn-primary') && $$('.pfg-card')[1].querySelector('h3').textContent === 'For Artists' && $$('.pfg-card')[1].querySelector('button').textContent === 'Invite collaborators' && !/self-host/i.test(w.document.body.textContent), 'Get started (purple) is first, "For Artists" is directly below it, and there is no self-host card (item 95)');
 // ---- item 66: For Artists -> invite a collaborator
 {
   w.fetch = async (url, opts) => ({ ok: true, status: 200, json: async () => ({ results: [{ guid: '07adf84f-c1fa-47a7-a121-0fb544e859bd', title: 'Night Songs', artist: 'Mia', image: 'https://i.example/n.png', feedUrl: 'https://phafe.com/x/n.xml', medium: 'music' }] }) });
@@ -44,10 +44,14 @@ ok(!$$('.pfg-card')[0].querySelector('h3') && !/Hosted feeds/.test($$('.pfg-card
   $$('.pfg-invite .pfg-chip').find(c => c.textContent === 'producer').click(); $$('.pfg-invite .pfg-chip').find(c => c.textContent === 'mixer').click();
   ok(/Choose at least one role/.test($('.pfg-invite').textContent) && !$('.pfg-invite a.pfg-btn'), 'invite: with no roles chosen nothing is offered');
   click('Change'); ok(!$('#pfg-inv-q').closest('[hidden]'), 'invite: Change brings the search back');
-  click('Back'); ok($$('.pfg-card').length === 3, 'invite: Back returns to the start screen');
+  click('Back'); ok($$('.pfg-card').length === 2, 'invite: Back returns to the start screen');
 }
 ok(!$('.pfg-intro') && $('.pfg-card-lead') && $('h1').textContent === 'Get your music credits linked!' && $('.pfg-card-lead').textContent === 'For Labels, Studios, Engineers, Songwriters, Session Musicians, etc.' && !/Create Podcasting 2\.0 feeds for labels, studios, engineers, artists/.test(w.document.body.textContent) && !/keep it updated as you add releases/.test(w.document.body.textContent) && !/Download it and host it yourself/.test(w.document.body.textContent) && !/Start from scratch/.test(w.document.body.textContent), 'h1 reads Get your music credits linked!; the intro line is gone and the card line reads "For Labels, Studios, Engineers, Songwriters, Session Musicians, etc."');
-click('Start'); ok(opened && opened.model.value.recipients.length === 0 && !opened.hosted, 'new feed opens editor (no payment rows by default, anonymous)');
+// the self-host card is gone (item 95); the anonymous editor is still reachable from a saved draft, which the rest of this file uses
+w.localStorage.setItem('pfg_draft_v1', JSON.stringify({ savedAt: Date.now(), model: w.PFGCore.emptyModel({ defaults: cfg.defaults }) }));
+click('Invite collaborators'); await tick(); click('Back'); await tick();
+ok(!$$('button').some(b => b.textContent === 'Start') && $$('button').some(b => b.textContent === 'Resume draft'), 'item 95: no Start button; a saved draft can still be resumed');
+click('Resume draft'); ok(opened && opened.model.value.recipients.length === 0 && !opened.hosted, 'a resumed draft opens the editor (no payment rows by default, anonymous)');
 // "Get your npub": signer is asked for the public key only (no hosted session), then forgotten
 ok(typeof opened.getNpub === 'function', 'editor receives a getNpub helper when a signer is available');
 let gotNpub = null; opened.getNpub(n => { gotNpub = n; });
@@ -137,8 +141,9 @@ click('Move feed'); $('#pfg-move-url').value = 'https://new.example.com/acme.xml
 ok(w.PFGHosting.moves.length === 1 && w.PFGHosting.moves[0][0] === 7 && w.PFGHosting.moves[0][1] === 'https://new.example.com/acme.xml' && !$('.pfg-overlay') && /Feed moved/.test(w.document.body.textContent), 'confirming moves the feed, closes the window and shows a message');
 // ---- browser-key account: reminder bar and upgrade
 sess.kind = 'browser'; extPresent = true; opened.back();
-ok($$('button').some(b => b.textContent === 'Upgrade my sign-in') && /account tied to your browser\. Consider a permanent account to avoid losing access\. You can do this later\./.test($('.pfg-bar').parentNode.textContent) && !/key kept in this browser|Payments are not available|clear your browser data/.test($('.pfg-bar').parentNode.textContent), 'browser-key account: persistent reminder with an Upgrade button and the shortened wording');
+ok($$('button').some(b => b.textContent === 'Upgrade my sign-in') && /You are using an account tied to your browser\. Create a FREE account to avoid losing access\. You can do this later\./.test($('.pfg-bar').parentNode.textContent) && !/key kept in this browser|Payments are not available|clear your browser data/.test($('.pfg-bar').parentNode.textContent), 'browser-key account: persistent reminder with an Upgrade button and the shortened wording');
 ok($$('button').find(b => b.textContent === 'Upgrade my sign-in').closest('.pfg-note-warn'), 'the Upgrade my sign-in button sits inside the in-browser-key message box');
+ok($('.pfg-who').textContent === 'Signed in with local browser key' && !/npub1/.test($('.pfg-bar').textContent), 'item 93: a browser-key sign-in says "Signed in with local browser key", not an npub');
 click('Upgrade my sign-in'); ok($('.pfg-overlay') && /Upgrade your sign-in/.test($('.pfg-overlay h2').textContent) && !tabNames().includes('Create account') && !tabNames().includes('This browser'), 'upgrade window offers only signer app / extension tabs');
 click('Sign in with extension'); await tick(); await tick();
 ok(w.PFGHosting.upgraded === 1 && !$('.pfg-overlay') && /Your account now uses your signer/.test(w.document.body.textContent) && !$$('button').some(b => b.textContent === 'Upgrade my sign-in'), 'upgrade: window closes, success message shown, reminder gone');

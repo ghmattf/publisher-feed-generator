@@ -27,6 +27,3 @@ Added 2026-11-13. Wording is the owner's. Completed items are removed from this 
 Findings from the owner-requested security review. Do not implement until the owner says so. Full write-up: docs/SECURITY-REVIEW.md. (Owner, 2026-11-27.)
 
 77. Low. The suspended-feeds folder relies on .htaccess (ignored by nginx); the HMAC-derived names are the real protection. Fix: say so in the docs and the admin screen, and offer an nginx snippet. Owner (2026-12-01): not a priority, the owner does not use nginx.
-93. Top bar: when signed in with a key kept in this browser, show "Signed in with local browser key" instead of "Signed in as npub1...". (Owner, 2026-12-02.)
-94. Browser-key reminder text: change to "You are using an account tied to your browser. Create a FREE account to avoid losing access. You can do this later." (Owner, 2026-12-02.)
-95. Remove the "Want to self-host?" card from the start page; the owner no longer wants to support the self-hosting feature. (Owner, 2026-12-02.)

@@ -105,7 +105,7 @@
     barEl.appendChild(h('h1', { class: 'pfg-bar-title', text: 'Get your music credits linked!' }));
     var actions = h('div', { class: 'pfg-bar-actions' });
     if (s) {
-      actions.appendChild(h('span', { class: 'pfg-who', text: 'Signed in as ' + s.npub.slice(0, 12) + '…' + s.npub.slice(-6) }));
+      actions.appendChild(h('span', { class: 'pfg-who', text: s.kind === 'browser' ? 'Signed in with local browser key' : 'Signed in as ' + s.npub.slice(0, 12) + '…' + s.npub.slice(-6) }));
       actions.appendChild(btn('Sign out', 'pfg-btn-small', function () { Host.logout().then(function () { showStart(); }); }));
     }
     barEl.appendChild(actions);
@@ -113,7 +113,7 @@
     if (s && s.kind === 'browser') {
       kindEl.appendChild(note('warn', [
         h('div', {}, [
-          'You are signed in with an account tied to your browser. Consider a permanent account to avoid losing access. You can do this later. ',
+          'You are using an account tied to your browser. Create a FREE account to avoid losing access. You can do this later. ',
           moreInfoLink(),
         ]),
         h('div', { class: 'pfg-row', style: 'margin-top:10px' }, [btn('Upgrade my sign-in', 'pfg-btn-primary', function () { openLogin(view === 'editor' ? null : showHostedList, { upgrade: true }); })]),
@@ -170,7 +170,7 @@
         ]));
       }
     } else if (cfg.hostingNeedsGmp) {
-      wrap.appendChild(h('p', { class: 'pfg-hint', text: 'Hosting is unavailable on this server right now. You can still create and download feeds.' }));
+      wrap.appendChild(h('p', { class: 'pfg-hint', text: 'Hosting is unavailable on this server right now.' }));
     }
     // For Artists: invite the people who worked on a release (no account needed). Sits directly below the Get started section.
     if (cfg.urls && cfg.urls.lookupSearch) {
@@ -178,14 +178,6 @@
         h('h3', { text: 'For Artists' }),
         h('p', { text: 'Invite your producers, engineers and other collaborators to be credited on your release. No account needed.' }),
         btn('Invite collaborators', 'pfg-btn-primary', function () { showInvite(); }),
-      ]));
-    }
-    // The self-host card is for people who are not signed in.
-    if (!(hostingOn && Host.getSession())) {
-      cards.appendChild(h('div', { class: 'pfg-card' }, [
-        h('h3', { text: 'Want to self-host?' }),
-        h('p', { text: 'No account needed. Download the XML when you are done.' }),
-        btn('Start', '', function () { openEditor({ model: Core.emptyModel({ defaults: cfg.defaults }), hosted: null }); }),
       ]));
     }
     wrap.appendChild(cards);
