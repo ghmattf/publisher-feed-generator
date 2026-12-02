@@ -138,15 +138,17 @@ ok(!$$('button').some(b => b.textContent === 'New feed'), 'an account that alrea
   listed = [{ id: 7, slug: 'acme', title: 'Acme', status: 'published', url: 'https://phafe.com/acme.xml', guid: OWN, releases: [
     { feedGuid: '07adf84f-c1fa-47a7-a121-0fb544e859bd', feedUrl: 'https://phafe.com/x/good.xml', title: 'Night Songs', feedImg: 'https://i.example/n.png', rel: ['label', 'studio'] },
     { feedGuid: '22222222-2222-4222-8222-222222222222', feedUrl: 'https://phafe.com/x/bare.xml', title: 'Bare One', feedImg: 'http://insecure.example/b.png', rel: ['producer'] },
-    { feedGuid: '33333333-3333-4333-8333-333333333333', feedUrl: 'https://phafe.com/x/gone.xml', title: 'Gone', feedImg: '', rel: ['label'] }] }];
+    { feedGuid: '33333333-3333-4333-8333-333333333333', feedUrl: 'https://phafe.com/x/gone.xml', title: 'Gone', feedImg: '', rel: ['label'] },
+    { feedGuid: '07adf84f-c1fa-47a7-a121-0fb544e859bd', feedUrl: 'https://phafe.com/x/good2.xml', title: 'Half Right', feedImg: '', rel: ['label'] }] }];
   opened.back(); await tick(); await tick(); await tick();
   const rows = $$('.pfg-feed-card .pfg-rel-row');
   const card0 = $('.pfg-feed-card');
-  ok(rows.length === 3 && [...card0.children].indexOf(card0.querySelector('.pfg-rel-list')) > [...card0.children].indexOf(card0.querySelector('.pfg-row')), 'item 90: the feed lists its releases below its buttons');
+  ok(rows.length === 4 && [...card0.children].indexOf(card0.querySelector('.pfg-rel-list')) > [...card0.children].indexOf(card0.querySelector('.pfg-row')), 'item 90: the feed lists its releases below its buttons');
   ok(rows[0].querySelector('img.pfg-thumb').getAttribute('src') === 'https://i.example/n.png' && /Night Songs/.test(rows[0].textContent) && /Mia/.test(rows[0].textContent) && /label, studio/.test(rows[0].textContent), 'item 90: art, title, artist and roles are shown');
   ok(rows[0].querySelector('.pfg-badge-ok') && rows[0].querySelector('.pfg-badge').textContent === '2-way confirmed', 'item 90: a confirmed release has the green badge');
   ok(rows[1].querySelector('.pfg-badge-bad') && rows[1].querySelector('.pfg-badge').textContent === 'Not confirmed' && !rows[1].querySelector('img'), 'item 90: an unconfirmed release has the red badge; a non-https image is not shown');
   ok(!rows[2].querySelector('.pfg-badge-ok') && !rows[2].querySelector('.pfg-badge-bad') && rows[2].querySelector('.pfg-badge').textContent === 'Not checked', 'item 90: a release feed that cannot be read is neutral');
+  ok(rows[3].querySelector('.pfg-badge-warn') && rows[3].querySelector('.pfg-badge').textContent === 'Partial' && !rows[3].querySelector('.pfg-badge-bad') && !rows[3].querySelector('.pfg-badge-ok'), 'item 101: a release that links back with different roles shows an amber "Partial" badge');
   { // item 101: Send details / Show code live on the My feed list
     const ex = rows.map(r => r.nextElementSibling);
     const bt = e => [...e.querySelectorAll('button')].map(b => b.textContent);
