@@ -98,11 +98,22 @@
    * What the My feed list shows under a release: the status note, "Send details to ..." and "Show code" (the text, the code and
    * "Copy text" stay hidden until "Show code"). `feed` is { guid, feedUrl, title }; `res` is the checkRelease result.
    */
-  function releaseActions(ctx, feed, r, res, idx) {
+  function releaseActions(ctx, feed, r, res, idx, badgeEl) {
     var h = ctx.h, btn = ctx.btn, note = ctx.note;
     var box = h('div', { class: 'pfg-rel-actions' });
     var sn = releaseStatusNote(note, res.status, res.info, 'Send its owner the details with the buttons below.');
-    if (sn) box.appendChild(sn);
+    if (sn) {
+      box.appendChild(sn);
+      // Clicking the badge shows or hides the note: shown unless the release is already 2-way confirmed.
+      sn.hidden = res.status === 'confirmed';
+      if (badgeEl) {
+        badgeEl.setAttribute('role', 'button'); badgeEl.setAttribute('tabindex', '0'); badgeEl.style.cursor = 'pointer';
+        badgeEl.setAttribute('aria-expanded', sn.hidden ? 'false' : 'true'); badgeEl.setAttribute('title', 'Show or hide the details');
+        var flip = function () { sn.hidden = !sn.hidden; badgeEl.setAttribute('aria-expanded', sn.hidden ? 'false' : 'true'); };
+        badgeEl.addEventListener('click', flip);
+        badgeEl.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); } });
+      }
+    }
     if (res.status === 'confirmed') return box; // nothing left to send
     if (!feed.guid) return box;
     var txt = Core.snippetFor({ guid: feed.guid, feedUrl: feed.feedUrl, title: feed.title }, r.rel);

@@ -358,7 +358,7 @@
       window.PFGEditor.checkRelease(cfg, r, f.guid, f.title).then(function (res) {
         clear(badgeEl); badgeEl.appendChild(window.PFGEditor.releaseBadge(h, res.status));
         if (res.artist) artistEl.textContent = ' \u00B7 ' + res.artist;
-        if (window.PFGEditor.releaseActions) actionsEl.appendChild(window.PFGEditor.releaseActions({ h: h, btn: btn, note: note }, { guid: f.guid, feedUrl: f.url, title: f.title }, r, res, idx));
+        if (window.PFGEditor.releaseActions) actionsEl.appendChild(window.PFGEditor.releaseActions({ h: h, btn: btn, note: note }, { guid: f.guid, feedUrl: f.url, title: f.title }, r, res, idx, badgeEl));
       });
     });
     return list;
