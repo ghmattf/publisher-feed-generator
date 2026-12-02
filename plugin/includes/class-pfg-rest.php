@@ -83,6 +83,7 @@ class PFG_Rest {
 		$hst = array( __CLASS__, 'perm_hosting' );
 		$ses = array( __CLASS__, 'perm_session' );
 
+		register_rest_route( self::NS, '/page/(?P<slug>[a-z0-9][a-z0-9_-]{2,39})/releases', array( 'methods' => 'GET', 'callback' => array( 'PFG_Page', 'route_releases' ), 'permission_callback' => $pub ) );
 		register_rest_route( self::NS, '/config', array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'route_config' ), 'permission_callback' => $pub ) );
 		$lkp = array( __CLASS__, 'perm_lookup' );
 		register_rest_route( self::NS, '/lookup/feed', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'route_lookup_feed' ), 'permission_callback' => $lkp ) );

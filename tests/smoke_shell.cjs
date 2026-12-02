@@ -135,7 +135,7 @@ ok(!$$('button').some(b => b.textContent === 'New feed'), 'an account that alrea
   w.fetch = async (url, opts) => { const b = JSON.parse(opts.body); const j = (st, d) => ({ ok: st < 400, status: st, json: async () => d });
     return /bare/.test(b.url) ? j(200, { xml: bare }) : /good/.test(b.url) ? j(200, { xml: good }) : j(502, { message: 'x' }); };
   const keep = listed;
-  listed = [{ id: 7, slug: 'acme', title: 'Acme', status: 'published', url: 'https://phafe.com/acme.xml', pageUrl: 'https://phafe.com/pfg/acme/', guid: OWN, releases: [
+  listed = [{ id: 7, slug: 'acme', title: 'Acme', status: 'published', url: 'https://phafe.com/acme.xml', pageUrl: 'https://phafe.com/pubfeed/acme/', guid: OWN, releases: [
     { feedGuid: '07adf84f-c1fa-47a7-a121-0fb544e859bd', feedUrl: 'https://phafe.com/x/good.xml', title: 'Night Songs', feedImg: 'https://i.example/n.png', rel: ['label', 'studio'] },
     { feedGuid: '22222222-2222-4222-8222-222222222222', feedUrl: 'https://phafe.com/x/bare.xml', title: 'Bare One', feedImg: 'http://insecure.example/b.png', rel: ['producer'] },
     { feedGuid: '33333333-3333-4333-8333-333333333333', feedUrl: 'https://phafe.com/x/gone.xml', title: 'Gone', feedImg: '', rel: ['label'] },
@@ -148,7 +148,7 @@ ok(!$$('button').some(b => b.textContent === 'New feed'), 'an account that alrea
   ok(rows[0].querySelector('.pfg-badge-ok') && rows[0].querySelector('.pfg-badge').textContent === '2-way confirmed', 'item 90: a confirmed release has the green badge');
   ok(rows[1].querySelector('.pfg-badge-bad') && rows[1].querySelector('.pfg-badge').textContent === 'Not confirmed' && !rows[1].querySelector('img'), 'item 90: an unconfirmed release has the red badge; a non-https image is not shown');
   ok(!rows[2].querySelector('.pfg-badge-ok') && !rows[2].querySelector('.pfg-badge-bad') && rows[2].querySelector('.pfg-badge').textContent === 'Not checked', 'item 90: a release feed that cannot be read is neutral');
-  { const ta = $('.pfg-feed-title'); ok(ta && ta.tagName === 'A' && ta.getAttribute('href') === 'https://phafe.com/pfg/acme/' && ta.getAttribute('target') === '_blank' && ta.textContent === 'Acme', 'item 97: the feed title on My feed links to the public page'); }
+  { const ta = $('.pfg-feed-title'); ok(ta && ta.tagName === 'A' && ta.getAttribute('href') === 'https://phafe.com/pubfeed/acme/' && ta.getAttribute('target') === '_blank' && ta.textContent === 'Acme', 'item 97: the feed title on My feed links to the public page'); }
   ok(rows[3].querySelector('.pfg-badge-warn') && rows[3].querySelector('.pfg-badge').textContent === 'Partial' && !rows[3].querySelector('.pfg-badge-bad') && !rows[3].querySelector('.pfg-badge-ok'), 'item 101: a release that links back with different roles shows an amber "Partial" badge');
   { // item 101: Send details / Show code live on the My feed list
     const ex = rows.map(r => r.nextElementSibling);
