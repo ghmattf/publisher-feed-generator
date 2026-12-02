@@ -44,7 +44,7 @@ const si0 = $$('input[type=search]').pop(); si0.value = 'https://phafe.com/x/som
 const idx = $$('.pfg-item').length;
 ok($$('input').some(i => i.value === '07adf84f-c1fa-47a7-a121-0fb544e859bd'), 'release feed GUID filled from pasted XML');
 ok(/does not link back|different roles|Confirmed/.test($('#c').textContent), 'link status note shown');
-ok($$('.pfg-snippet').length > 0 && $$('.pfg-snippet')[0].textContent.includes('feedGuid="a9ce0ee9'), 'release-owner snippet shown with our GUID');
+ok($$('.pfg-snippet').length === 0 && /use the release list on My feed/i.test($('#c').textContent), 'item 101: the Releases screen no longer shows the owner code; it points to My feed');
 // anonymous: new feed GUID derivation
 w.document.querySelector('#c').innerHTML = '';
 w.PFGEditor.render($('#c'), { cfg, model: w.PFGCore.emptyModel({ defaults: cfg.defaults, platformApplied: [] }), hosted: null, importNotes: [], saveDraft() {}, clearDraft() {}, back() {}, h, btn, note, clear });
@@ -241,26 +241,11 @@ ok(![...$('#c').querySelectorAll('h2')].some(e => e.textContent === 'New feed'),
   ok(c.querySelector('.pfg-item-head strong').textContent === 'Some Songs by MezzaForte' && c.querySelectorAll('.pfg-item-head button').length >= 1, 'header shows "<title> by <artist>" (artist = publisher feed with rel=artist, read from its feed) with its buttons');
   ok(hiddenOf(c.querySelector('input[type=search]')), 'populated: the search box is hidden');
   const tog = () => [...card().querySelectorAll('button')].find(b => /feed details$/.test(b.textContent));
-  ok(hiddenOf(c.querySelector('[id$="-feedGuid"]')) && hiddenOf(c.querySelector('[id$="-title"]')) && hiddenOf(c.querySelector('[id$="-feedImg"]')) && tog().textContent === 'Show feed details' && !hiddenOf(c.querySelector('.pfg-chip')) && hiddenOf(c.querySelector('.pfg-snippet')), 'populated: feed details and the owner code hidden by default; roles visible');
+  ok(hiddenOf(c.querySelector('[id$="-feedGuid"]')) && hiddenOf(c.querySelector('[id$="-title"]')) && hiddenOf(c.querySelector('[id$="-feedImg"]')) && tog().textContent === 'Show feed details' && !hiddenOf(c.querySelector('.pfg-chip')) && !c.querySelector('.pfg-snippet'), 'populated: feed details and the owner code hidden by default; roles visible');
   ok(c.querySelector('[id$="-artist"]').value === 'MezzaForte' && c.querySelector('[id$="-artist"]').hasAttribute('readonly') && c.querySelector('[id$="-artist"]').parentElement.nextElementSibling.querySelector('[id$="-title"]'), 'Artist is a read-only field in the feed details, above Title');
   ok(['label', 'studio', 'host'].every(t => [...c.querySelectorAll('.pfg-chip')].some(b => b.textContent === t && b.getAttribute('aria-pressed') === 'true')) && [...c.querySelectorAll('.pfg-chip')].filter(b => b.getAttribute('aria-pressed') === 'true').length === 3, 'roles the release feed already gives this feed (label studio host) are selected by default');
-  { // item 79: "Send details to <artist>"
-    const sendBtn = () => [...card().querySelectorAll('button')].find(b => /^Send details to /.test(b.textContent));
-    ok(sendBtn() && sendBtn().textContent === 'Send details to MezzaForte' && sendBtn().nextElementSibling.textContent === 'Show code', 'each populated release has a "Send details to <artist>" button followed by a "Show code" button (item 88)');
-    let shared = null; Object.defineProperty(w.navigator, 'share', { configurable: true, value: (d) => { shared = d; return Promise.resolve(); } });
-    sendBtn().click(); await tick();
-    ok(shared && /MezzaForte/.test(shared.text) && /<podcast:remoteItem/.test(shared.text) && /feedGuid="/.test(shared.text) && /Please link back/.test(shared.title), 'the button shares a message to the artist containing the text to add to their feed');
-    delete w.navigator.share;
-  }
-  { // item 88: Show code / Hide code
-    const codeBtn = () => [...card().querySelectorAll('button')].find(b => /^(Show|Hide) code$/.test(b.textContent));
-    const lbl = () => [...card().querySelectorAll('.pfg-label')].find(e => /Text for the release owner/.test(e.textContent));
-    const copyB = () => [...card().querySelectorAll('button')].find(b => /^Cop(y text|ied)$/.test(b.textContent));
-    ok(codeBtn().textContent === 'Show code' && hiddenOf(lbl()) && hiddenOf(card().querySelector('.pfg-snippet')) && hiddenOf(copyB()), 'item 88: the owner text, the code and Copy text are hidden by default');
-    codeBtn().click();
-    ok(codeBtn().textContent === 'Hide code' && codeBtn().getAttribute('aria-expanded') === 'true' && !hiddenOf(lbl()) && !hiddenOf(card().querySelector('.pfg-snippet')) && !hiddenOf(copyB()), 'item 88: Show code reveals them and the button now says Hide code');
-    codeBtn().click();
-    ok(codeBtn().textContent === 'Show code' && hiddenOf(lbl()) && hiddenOf(card().querySelector('.pfg-snippet')) && hiddenOf(copyB()), 'item 88: Hide code puts the text back and hides them again');
+  ok(![...card().querySelectorAll('button')].some(b => /^Send details|^(Show|Hide) code$|^Copy text$/.test(b.textContent)), 'item 101: no "Send details to ..." or "Show code" buttons in the editor');
+  {
     const th = card().querySelector('.pfg-item-head img.pfg-thumb');
     ok(th && th.getAttribute('src') === card().querySelector('[id$="-feedImg"]').value && /^https:\/\//.test(th.getAttribute('src')) && /Some Songs/.test(th.getAttribute('alt')), 'item 89: the release header shows its cover art thumbnail');
   }

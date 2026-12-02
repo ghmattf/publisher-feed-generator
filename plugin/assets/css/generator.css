@@ -124,6 +124,12 @@ body.admin-bar .pfg-ftabs { top: var(--pfg-sticky-top, 32px); }
 .pfg-rel-row { display: flex; gap: 10px; align-items: center; }
 .pfg-rel-row .pfg-thumb { width: 40px; height: 40px; object-fit: cover; border-radius: 4px; flex: none; background: rgba(128,128,128,.15); }
 .pfg-rel-main { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pfg-rel-list > .pfg-rel-row { margin-top: 14px; }
+.pfg-rel-list > .pfg-rel-row:first-child { margin-top: 0; }
+.pfg-rel-extra:not(:empty) { margin: 6px 0 0 50px; }
+.pfg-rel-extra .pfg-note { margin: 0 0 8px; }
+.pfg-rel-extra .pfg-row { margin: 0; }
+.pfg-rel-extra .pfg-label { margin-top: 10px; }
 .pfg-rel-roles { font-size: .85em; opacity: .8; }
 .pfg-item-head .pfg-thumb { width: 40px; height: 40px; object-fit: cover; border-radius: 4px; flex: none; background: rgba(128,128,128,.15); }
 .pfg-item.pfg-locked { background: var(--pfg-surface); border-style: dashed; }
