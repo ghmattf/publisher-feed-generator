@@ -2,7 +2,7 @@
 /**
  * The public page of a hosted feed (TODO 97): a shareable web page that presents a publisher feed's details.
  *
- * Address: {site}/pfg/{slug}/ (or {site}/?pfg={slug} when the site uses plain permalinks). A complete page of its own (not
+ * Address: {site}/pubfeed/{slug}/ (or {site}/?pubfeed={slug} when the site uses plain permalinks). A complete page of its own (not
  * the theme), so it looks the same everywhere, works on a phone and a computer, and carries link-preview tags.
  * Shows only what the feed itself publishes; never the contact email or the account key.
  *
@@ -15,8 +15,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class PFG_Page {
 
-	const QUERY_VAR = 'pfg';
+	const QUERY_VAR = 'pubfeed';
 	const REWRITE   = 'pfg_rewrite_version';
+	const REWRITE_REV = 2; // bump when the address rules change, so they are flushed once.
+	const MAX_CHECK = 30;  // release feeds read for the confirmation badges.
+	const TTL_CHECK = HOUR_IN_SECONDS;
 
 	public static function init() {
 		add_filter( 'query_vars', array( __CLASS__, 'query_vars' ) );
@@ -31,17 +34,17 @@ class PFG_Page {
 
 	/** Register the pretty address; flush the rewrite rules once per plugin version. */
 	public static function add_rewrite() {
-		add_rewrite_rule( '^pfg/([a-z0-9][a-z0-9_-]{2,39})/?$', 'index.php?' . self::QUERY_VAR . '=$matches[1]', 'top' );
-		if ( get_option( self::REWRITE ) !== PFG_VERSION ) {
+		add_rewrite_rule( '^pubfeed/([a-z0-9][a-z0-9_-]{2,39})/?$', 'index.php?' . self::QUERY_VAR . '=$matches[1]', 'top' );
+		if ( get_option( self::REWRITE ) !== PFG_VERSION . '+' . self::REWRITE_REV ) {
 			flush_rewrite_rules( false );
-			update_option( self::REWRITE, PFG_VERSION );
+			update_option( self::REWRITE, PFG_VERSION . '+' . self::REWRITE_REV );
 		}
 	}
 
 	/** The public address of a feed's page. */
 	public static function url( $slug ) {
 		if ( get_option( 'permalink_structure' ) ) {
-			return trailingslashit( home_url( '/pfg/' . rawurlencode( $slug ) ) );
+			return trailingslashit( home_url( '/pubfeed/' . rawurlencode( $slug ) ) );
 		}
 		return home_url( '/?' . self::QUERY_VAR . '=' . rawurlencode( $slug ) );
 	}
@@ -77,6 +80,217 @@ class PFG_Page {
 		}
 		$t = PFG_Installer::table( 'feeds' );
 		return $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$t} WHERE slug = %s", $slug ), ARRAY_A ); // phpcs:ignore
+	}
+
+
+	/* ------------------------------------------------------------------ */
+	/* Which releases link back to this feed (and who the artist is)       */
+	/* ------------------------------------------------------------------ */
+
+	private static function line( $s ) {
+		return trim( preg_replace( '/[ \t\r\n]+/', ' ', preg_replace( '/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', '', (string) $s ) ) );
+	}
+
+	private static function rel_tokens( $s ) {
+		return array_values( array_filter( explode( ' ', strtolower( self::line( $s ) ) ), 'strlen' ) );
+	}
+
+	private static function is_podcast_ns( $ns ) {
+		return 'https://podcastindex.org/namespace/1.0' === $ns || 'https://github.com/Podcastindex-org/podcast-namespace/blob/main/docs/1.0.md' === $ns;
+	}
+
+	private static function channel_of( $xml ) {
+		if ( ! is_string( $xml ) || '' === trim( $xml ) || strlen( $xml ) > 2000000 || preg_match( '/<!DOCTYPE|<!ENTITY/i', $xml ) ) {
+			return null;
+		}
+		$prev = libxml_use_internal_errors( true );
+		$doc  = new DOMDocument();
+		$ok   = $doc->loadXML( preg_replace( '/^\xEF\xBB\xBF/', '', $xml ), LIBXML_NONET );
+		libxml_clear_errors();
+		libxml_use_internal_errors( $prev );
+		if ( ! $ok || ! $doc->documentElement || 'rss' !== $doc->documentElement->localName ) {
+			return null;
+		}
+		foreach ( $doc->documentElement->childNodes as $n ) {
+			if ( XML_ELEMENT_NODE === $n->nodeType && 'channel' === $n->localName ) {
+				return $n;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Mirror of PFGCore.inspectReleaseFeed (JS) for what the public page needs: does the release feed link back to ours,
+	 * with the same roles, and who is the artist? status: confirmed | rel-mismatch | missing | unknown.
+	 *
+	 * @return array{status:string,artist:string,artistUrl:string}
+	 */
+	public static function inspect_release( $xml, $own_guid, $our_rel, $own_title ) {
+		$out = array( 'status' => 'unknown', 'artist' => '', 'artistUrl' => '' );
+		$ch  = self::channel_of( $xml );
+		if ( ! $ch ) {
+			return $out;
+		}
+		$back   = array();
+		$people = array();
+		foreach ( $ch->childNodes as $el ) {
+			if ( XML_ELEMENT_NODE !== $el->nodeType ) {
+				continue;
+			}
+			$ns = (string) $el->namespaceURI;
+			if ( self::is_podcast_ns( $ns ) && 'publisher' === $el->localName ) {
+				foreach ( $el->childNodes as $c ) {
+					if ( XML_ELEMENT_NODE === $c->nodeType && 'remoteItem' === $c->localName ) {
+						$back[] = $c;
+					}
+				}
+			} elseif ( self::is_podcast_ns( $ns ) && 'person' === $el->localName && '' !== self::line( $el->textContent ) ) {
+				$people[] = array( 'name' => self::line( $el->textContent ), 'role' => strtolower( self::line( $el->getAttribute( 'role' ) ) ) );
+			}
+		}
+		$link = null;
+		foreach ( $back as $c ) {
+			if ( in_array( 'artist', self::rel_tokens( $c->getAttribute( 'rel' ) ), true ) ) {
+				$link = $c;
+				break;
+			}
+		}
+		$link = $link ? $link : ( $back ? $back[0] : null );
+		if ( $link ) {
+			if ( strtolower( self::line( $link->getAttribute( 'feedGuid' ) ) ) === strtolower( $own_guid ) ) {
+				$out['artist'] = self::line( $own_title );
+			} elseif ( '' !== self::line( $link->getAttribute( 'title' ) ) ) {
+				$out['artist'] = self::line( $link->getAttribute( 'title' ) );
+			} elseif ( self::https( self::line( $link->getAttribute( 'feedUrl' ) ) ) ) {
+				$out['artistUrl'] = self::line( $link->getAttribute( 'feedUrl' ) );
+			}
+		}
+		if ( '' === $out['artist'] && '' === $out['artistUrl'] && $people ) {
+			$pick = null;
+			foreach ( $people as $p ) {
+				if ( 'artist' === $p['role'] ) { $pick = $p; break; }
+			}
+			if ( ! $pick ) {
+				foreach ( $people as $p ) {
+					if ( '' === $p['role'] ) { $pick = $p; break; }
+				}
+			}
+			$out['artist'] = ( $pick ? $pick : $people[0] )['name'];
+		}
+		$mine = null;
+		foreach ( $back as $c ) {
+			if ( strtolower( self::line( $c->getAttribute( 'feedGuid' ) ) ) === strtolower( $own_guid ) ) {
+				$mine = $c;
+				break;
+			}
+		}
+		if ( ! $mine ) {
+			$out['status'] = 'missing';
+			return $out;
+		}
+		$theirs = self::rel_tokens( $mine->getAttribute( 'rel' ) );
+		$ours   = array_values( (array) $our_rel );
+		sort( $theirs );
+		sort( $ours );
+		$a = implode( ' ', $ours );
+		$b = implode( ' ', $theirs );
+		$out['status'] = ( '' !== $a && '' !== $b && $a === $b ) ? 'confirmed' : 'rel-mismatch';
+		return $out;
+	}
+
+	private static function channel_title( $xml ) {
+		$ch = self::channel_of( $xml );
+		if ( $ch ) {
+			foreach ( $ch->childNodes as $el ) {
+				if ( XML_ELEMENT_NODE === $el->nodeType && '' === (string) $el->namespaceURI && 'title' === $el->localName ) {
+					return self::line( $el->textContent );
+				}
+			}
+		}
+		return '';
+	}
+
+	private static function releases_of( $m ) {
+		$out = array();
+		foreach ( isset( $m['releases'] ) && is_array( $m['releases'] ) ? $m['releases'] : array() as $r ) {
+			if ( is_array( $r ) && ! empty( $r['feedGuid'] ) && preg_match( '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', (string) $r['feedGuid'] ) ) {
+				$out[] = $r;
+			}
+		}
+		return $out;
+	}
+
+	private static function check_key( $feed, $m, $releases ) {
+		$sig = array( strtolower( (string) $feed['guid'] ), isset( $m['title'] ) ? (string) $m['title'] : '' );
+		foreach ( $releases as $r ) {
+			$sig[] = array( strtolower( $r['feedGuid'] ), isset( $r['feedUrl'] ) ? $r['feedUrl'] : '', isset( $r['rel'] ) ? $r['rel'] : array() );
+		}
+		return 'pfg_pg_' . md5( wp_json_encode( $sig ) );
+	}
+
+	/** The cached check of a feed's releases, or null when it has not been done (or has expired). */
+	public static function cached_checks( $feed, $m ) {
+		$rel = self::releases_of( $m );
+		$c   = $rel ? get_transient( self::check_key( $feed, $m, $rel ) ) : array();
+		return is_array( $c ) ? $c : null;
+	}
+
+	/**
+	 * Read each release's feed and work out its badge and artist. Keyed by lower-case release GUID. Cached for an hour
+	 * (five minutes when nothing could be read), and limited in time so a slow release feed cannot hold the page up.
+	 */
+	public static function compute_checks( $feed, $m ) {
+		$rels = array_slice( self::releases_of( $m ), 0, self::MAX_CHECK );
+		$key  = self::check_key( $feed, $m, self::releases_of( $m ) );
+		$out  = array();
+		$end  = microtime( true ) + 25;
+		$any  = false;
+		foreach ( $rels as $r ) {
+			$g = strtolower( $r['feedGuid'] );
+			if ( isset( $out[ $g ] ) ) {
+				continue;
+			}
+			$res = array( 'status' => 'unknown', 'artist' => '' );
+			if ( microtime( true ) < $end && ! empty( $r['feedUrl'] ) ) {
+				$xml = PFG_Lookup::fetch_feed( $r['feedUrl'] );
+				if ( ! is_wp_error( $xml ) ) {
+					$i   = self::inspect_release( $xml, (string) $feed['guid'], isset( $r['rel'] ) ? $r['rel'] : array(), isset( $m['title'] ) ? (string) $m['title'] : '' );
+					$art = $i['artist'];
+					if ( '' === $art && '' !== $i['artistUrl'] && microtime( true ) < $end ) {
+						$ax  = PFG_Lookup::fetch_feed( $i['artistUrl'] );
+						$art = is_wp_error( $ax ) ? '' : self::channel_title( $ax );
+					}
+					$res = array( 'status' => $i['status'], 'artist' => $art );
+					$any = true;
+				}
+			}
+			$out[ $g ] = $res;
+		}
+		set_transient( $key, $out, $any || ! $rels ? self::TTL_CHECK : 300 );
+		return $out;
+	}
+
+	public static function route_releases( WP_REST_Request $r ) {
+		$rl = PFG_Auth::rate_limit( 'pagerel', 60, 300 );
+		if ( is_wp_error( $rl ) ) {
+			return $rl;
+		}
+		$feed = self::get_by_slug( (string) $r['slug'] );
+		$m    = $feed && 'published' === $feed['status'] ? PFG_Storage::decode_model( $feed ) : null;
+		if ( ! is_array( $m ) ) {
+			return new WP_Error( 'pfg_not_found', 'Feed not found.', array( 'status' => 404 ) );
+		}
+		$c = self::cached_checks( $feed, $m );
+		return rest_ensure_response( array( 'releases' => null === $c ? self::compute_checks( $feed, $m ) : $c ) );
+	}
+
+	private static function badge( $status ) {
+		$map = array(
+			'confirmed'    => array( 'ok', '2-way confirmed', 'This release links back to this publisher feed, with the same roles.' ),
+			'rel-mismatch' => array( 'warn', 'Partial', 'This release links back to this publisher feed, but the roles differ or are missing.' ),
+			'missing'      => array( 'bad', 'Not confirmed', 'This release does not link back to this publisher feed yet.' ),
+		);
+		return isset( $map[ $status ] ) ? '<span class="badge ' . $map[ $status ][0] . '" title="' . esc_attr( $map[ $status ][2] ) . '">' . esc_html( $map[ $status ][1] ) . '</span>' : '';
 	}
 
 	/** @return array{code:int,html:string} */
@@ -133,12 +347,9 @@ class PFG_Page {
 		$moved  = ! empty( $m['newFeedUrl'] ) && ! empty( $feed['moved_at'] ) && self::https( $m['newFeedUrl'] ) ? $m['newFeedUrl'] : '';
 		$fund   = isset( $m['funding'] ) && is_array( $m['funding'] ) && ! empty( $m['funding']['url'] ) && self::https( $m['funding']['url'] ) ? $m['funding'] : null;
 
-		$releases = array();
-		foreach ( isset( $m['releases'] ) && is_array( $m['releases'] ) ? $m['releases'] : array() as $r ) {
-			if ( is_array( $r ) && ! empty( $r['feedGuid'] ) ) {
-				$releases[] = $r;
-			}
-		}
+		$releases = self::releases_of( $m );
+		$checks   = $releases ? self::cached_checks( $feed, $m ) : array();
+		$pending  = null === $checks;
 		$people = array();
 		foreach ( isset( $m['persons'] ) && is_array( $m['persons'] ) ? $m['persons'] : array() as $p ) {
 			if ( is_array( $p ) && ! empty( $p['name'] ) ) {
@@ -171,8 +382,7 @@ class PFG_Page {
 			$b .= '<p class="by">' . esc_html( $author ) . '</p>';
 		}
 		$b .= '<div class="actions">';
-		$b .= '<button class="btn primary" type="button" data-copy="' . esc_attr( $page ) . '">Copy link</button>';
-		$b .= '<button class="btn" type="button" data-share hidden data-title="' . esc_attr( $title ) . '" data-url="' . esc_attr( $page ) . '">Share</button>';
+		$b .= '<button class="btn primary" type="button" data-share data-title="' . esc_attr( $title ) . '" data-url="' . esc_attr( $page ) . '">Share</button>';
 		if ( $site ) {
 			$b .= '<a class="btn" href="' . esc_url( $site ) . '" rel="noopener" target="_blank">Website</a>';
 		}
@@ -192,13 +402,19 @@ class PFG_Page {
 			$b .= '</section>';
 		}
 		if ( $releases ) {
-			$b .= '<section><h2>Releases <span class="count">' . count( $releases ) . '</span></h2><ul class="grid">';
+			$b .= '<section id="releases"' . ( $pending ? ' data-src="' . esc_url( rest_url( 'pfg/v1/page/' . rawurlencode( $slug ) . '/releases' ) ) . '"' : '' ) . '><h2>Valueverse Releases <span class="count">' . count( $releases ) . '</span></h2><ul class="grid">';
 			foreach ( $releases as $r ) {
 				$rt   = ! empty( $r['title'] ) ? (string) $r['title'] : 'Untitled release';
 				$img  = ! empty( $r['feedImg'] ) && self::https( $r['feedImg'] ) ? $r['feedImg'] : '';
-				$b   .= '<li class="rel">';
-				$b   .= $img ? '<img class="art" loading="lazy" src="' . esc_url( $img ) . '" alt="Cover art for ' . esc_attr( $rt ) . '" width="300" height="300">' : '<div class="art ph" aria-hidden="true">' . esc_html( self::initial( $rt ) ) . '</div>';
-				$b   .= '<div class="rt">' . esc_html( $rt ) . '</div>';
+				$g     = strtolower( $r['feedGuid'] );
+				$chk   = is_array( $checks ) && isset( $checks[ $g ] ) ? $checks[ $g ] : array( 'status' => 'unknown', 'artist' => '' );
+				$link  = home_url( '/musiclink/?album=' . rawurlencode( $g ) );
+				$b    .= '<li class="rel" data-guid="' . esc_attr( $g ) . '">';
+				$b    .= '<a class="artlink" href="' . esc_url( $link ) . '" aria-label="' . esc_attr( $rt ) . '">';
+				$b    .= $img ? '<img class="art" loading="lazy" src="' . esc_url( $img ) . '" alt="Cover art for ' . esc_attr( $rt ) . '" width="300" height="300">' : '<div class="art ph" aria-hidden="true">' . esc_html( self::initial( $rt ) ) . '</div>';
+				$b    .= '</a>';
+				$b    .= '<a class="rt" href="' . esc_url( $link ) . '"><span class="rt-t">' . esc_html( $rt ) . '</span><span class="rt-by">' . ( '' !== $chk['artist'] ? ' by ' . esc_html( $chk['artist'] ) : '' ) . '</span></a>';
+				$b    .= '<div class="stat">' . ( $pending ? '<span class="badge wait">Checking…</span>' : self::badge( $chk['status'] ) ) . '</div>';
 				if ( ! empty( $r['rel'] ) && is_array( $r['rel'] ) ) {
 					$b .= '<div class="chips">';
 					foreach ( $r['rel'] as $role ) {
@@ -239,11 +455,20 @@ class PFG_Page {
 		return <<<'JS'
 (function(){var d=document;
 function flash(b,t){var o=b.textContent;b.textContent=t;setTimeout(function(){b.textContent=o;},1600);}
-function copy(t,b){function fb(){var a=d.createElement('textarea');a.value=t;a.style.cssText='position:fixed;opacity:0';d.body.appendChild(a);a.select();try{d.execCommand('copy');}catch(e){}d.body.removeChild(a);flash(b,'Copied');}
-if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(function(){flash(b,'Copied');},fb);}else{fb();}}
+function copy(t,b,m){m=m||'Copied';function fb(){var a=d.createElement('textarea');a.value=t;a.style.cssText='position:fixed;opacity:0';d.body.appendChild(a);a.select();try{d.execCommand('copy');}catch(e){}d.body.removeChild(a);flash(b,m);}
+if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(function(){flash(b,m);},fb);}else{fb();}}
 [].forEach.call(d.querySelectorAll('[data-copy]'),function(b){b.addEventListener('click',function(){copy(b.getAttribute('data-copy'),b);});});
 var s=d.querySelector('[data-share]');
-if(s&&navigator.share){s.hidden=false;s.addEventListener('click',function(){navigator.share({title:s.getAttribute('data-title'),url:s.getAttribute('data-url')}).catch(function(){});});}
+if(s){s.addEventListener('click',function(){var u=s.getAttribute('data-url');
+if(navigator.share){navigator.share({title:s.getAttribute('data-title'),url:u}).catch(function(){});}else{copy(u,s,'Link copied');}});}
+var R=d.getElementById('releases');
+if(R&&R.getAttribute('data-src')&&window.fetch){
+var L={confirmed:['ok','2-way confirmed'],'rel-mismatch':['warn','Partial'],missing:['bad','Not confirmed']};
+fetch(R.getAttribute('data-src'),{credentials:'omit'}).then(function(r){return r.json();}).then(function(j){var c=(j&&j.releases)||{};
+[].forEach.call(R.querySelectorAll('.rel'),function(li){var x=c[li.getAttribute('data-guid')]||{},st=li.querySelector('.stat'),by=li.querySelector('.rt-by');
+if(by&&x.artist){by.textContent=' by '+x.artist;}
+var l=L[x.status];st.textContent='';if(l){var b=d.createElement('span');b.className='badge '+l[0];b.textContent=l[1];st.appendChild(b);}});
+}).catch(function(){[].forEach.call(R.querySelectorAll('.stat'),function(e){e.textContent='';});});}
 })();
 JS;
 	}
@@ -251,6 +476,7 @@ JS;
 	private static function css() {
 		return <<<'CSS'
 :root{--bg:#f6f5fb;--fg:#17151f;--muted:#6a6578;--card:#fff;--line:#e5e2ef;--accent:#6d4aff;--accent-fg:#fff;--chip:#efeaff;--chipfg:#4a2fd1;--shadow:0 10px 30px rgba(40,20,90,.12);--ok:#0b7a43}
+@media (prefers-color-scheme:dark){.badge.ok{background:#12351f;color:#7fe0a6}.badge.warn{background:#3a2a08;color:#ffd27a}.badge.bad{background:#401616;color:#ff9a9a}}
 @media (prefers-color-scheme:dark){:root{--bg:#0f0e15;--fg:#f2f0fa;--muted:#a29cb6;--card:#191724;--line:#2b2840;--accent:#8b6fff;--accent-fg:#0f0e15;--chip:#2a2450;--chipfg:#cfc4ff;--shadow:0 10px 30px rgba(0,0,0,.5)}}
 *{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;padding-bottom:env(safe-area-inset-bottom)}
@@ -276,7 +502,10 @@ h2{font-size:1.15rem;margin-bottom:12px}.count{font-weight:600;font-size:.85rem;
 .about p+p{margin-top:12px}.muted{color:var(--muted)}.small{font-size:.85rem;margin-top:12px;overflow-wrap:anywhere}
 .notice{background:var(--chip);color:var(--chipfg);border-radius:14px;padding:14px 18px;overflow-wrap:anywhere}
 .grid{list-style:none;margin:0;padding:0;display:grid;gap:18px;grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}
-.rel{min-width:0}.art{display:block;width:100%;height:auto;aspect-ratio:1/1;object-fit:cover;border-radius:14px;background:var(--line);box-shadow:var(--shadow)}
+.rel{min-width:0}.artlink{display:block;border-radius:14px}.artlink:focus-visible,.rt:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+.rt{display:block;color:inherit;text-decoration:none}.rt:hover .rt-t{text-decoration:underline}.rt-by{font-weight:500;color:var(--muted)}
+.stat{margin-top:8px;min-height:0}.stat:empty{display:none}
+.badge{display:inline-block;border-radius:999px;padding:3px 10px;font-size:.76rem;font-weight:700}.badge.ok{background:#dff5e8;color:#0b6b3a}.badge.warn{background:#fff0d1;color:#8a5a00}.badge.bad{background:#fde3e3;color:#a32020}.badge.wait{background:var(--chip);color:var(--muted);font-weight:600}.art{display:block;width:100%;height:auto;aspect-ratio:1/1;object-fit:cover;border-radius:14px;background:var(--line);box-shadow:var(--shadow)}
 .art.ph{font-size:3rem}.rt{margin-top:10px;font-weight:650;line-height:1.25;overflow-wrap:anywhere}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.chip{background:var(--chip);color:var(--chipfg);border-radius:999px;padding:3px 10px;font-size:.78rem;font-weight:600}
 .people{list-style:none;margin:0;padding:0;display:grid;gap:8px}

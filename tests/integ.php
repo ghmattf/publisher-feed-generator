@@ -558,9 +558,9 @@ unset($_SERVER['HTTP_CF_CONNECTING_IP']); unset($_SERVER['REMOTE_ADDR']);
   ok(strpos($h, 'secret@acme.example') === false && strpos($h, 'npub1secretkeyvalue') === false, 'item 97: the contact email and account key are never shown');
   ok(strpos($h, 'Song &quot;One&quot;') !== false && strpos($h, 'Mixing engineer') !== false && strpos($h, 'Producer') !== false && strpos($h, 'https://img.example/r.jpg') !== false, 'item 97: releases show artwork, title and roles');
   ok(strpos($h, 'javascript:') === false, 'item 97: a non-https image is never used');
-  ok(strpos($h, 'property="og:title"') !== false && strpos($h, 'og:image" content="https://img.example/a.jpg"') !== false && strpos($h, 'rel="canonical" href="https://phafe.com/?pfg=pagefeed"') !== false, 'item 97: link-preview tags and the canonical address');
+  ok(strpos($h, 'property="og:title"') !== false && strpos($h, 'og:image" content="https://img.example/a.jpg"') !== false && strpos($h, 'rel="canonical" href="https://phafe.com/?pubfeed=pagefeed"') !== false, 'item 97: link-preview tags and the canonical address');
   ok(strpos($h, 'Tip us') !== false && strpos($h, 'Jo Mix') !== false && strpos($h, PFG_Storage::feed_url('pagefeed')) !== false && strpos($h, 'width=device-width') !== false, 'item 97: support link, people, feed address, mobile viewport');
-  $GLOBALS['__opts']['permalink_structure'] = '/%postname%/'; ok(PFG_Page::url('pagefeed') === 'https://phafe.com/pfg/pagefeed/', 'item 97: pretty address when the site uses permalinks'); unset($GLOBALS['__opts']['permalink_structure']);
+  $GLOBALS['__opts']['permalink_structure'] = '/%postname%/'; ok(PFG_Page::url('pagefeed') === 'https://phafe.com/pubfeed/pagefeed/', 'item 97: pretty address when the site uses permalinks'); unset($GLOBALS['__opts']['permalink_structure']);
   ok(PFG_Page::render('nosuchfeed')['code'] === 404 && PFG_Page::render('../etc')['code'] === 404 && PFG_Page::render('')['code'] === 404, 'item 97: unknown or malformed names give 404');
   $mk('pagedraft', 'suspended'); ok(PFG_Page::render('pagedraft')['code'] === 404, 'item 97: a suspended feed has no public page');
   $id2 = $mk('pagegone', 'published'); PFG_Storage::tombstone_feed(PFG_Storage::get_feed($id2)); ok(PFG_Page::render('pagegone')['code'] === 404, 'item 97: a deleted feed has no public page');
@@ -568,4 +568,50 @@ unset($_SERVER['HTTP_CF_CONNECTING_IP']); unset($_SERVER['REMOTE_ADDR']);
   ok(strpos($hm, 'This feed has moved') !== false && strpos($hm, 'https://elsewhere.example/f.xml') !== false, 'item 97: a moved feed says where it went');
 }
 
+
+// ---- TODO 106: release links, artist, confirmation badges
+{
+  $OWN = '11111111-2222-4333-8444-555555555555'; $RG1 = '07adf84f-c1fa-47a7-a121-0fb544e859bd'; $RG2 = '17adf84f-c1fa-47a7-a121-0fb544e859bd'; $RG3 = '27adf84f-c1fa-47a7-a121-0fb544e859bd'; $RG4 = '37adf84f-c1fa-47a7-a121-0fb544e859bd';
+  $rss = fn($inner) => '<?xml version="1.0"?><rss version="2.0" xmlns:podcast="https://podcastindex.org/namespace/1.0"><channel><title>R</title>' . $inner . '</channel></rss>';
+  $pub = fn($attrs) => '<podcast:publisher><podcast:remoteItem medium="publisher" ' . $attrs . ' /></podcast:publisher>';
+  $i = PFG_Page::inspect_release($rss($pub('feedGuid="' . $OWN . '" title="Mia" rel="artist producer"')), $OWN, ['producer', 'artist'], 'Acme');
+  ok($i['status'] === 'confirmed' && $i['artist'] === 'Acme', 'item 106: same roles (any order) = confirmed; our own link is the artist, named by our title');
+  $i = PFG_Page::inspect_release($rss($pub('feedGuid="' . $OWN . '" rel="artist"')), $OWN, ['producer'], 'Acme');
+  ok($i['status'] === 'rel-mismatch', 'item 106: different roles = partial');
+  $i = PFG_Page::inspect_release($rss($pub('feedGuid="' . $OWN . '"')), $OWN, ['producer'], 'Acme');
+  ok($i['status'] === 'rel-mismatch', 'item 106: no roles on their side = partial');
+  $i = PFG_Page::inspect_release($rss($pub('feedGuid="' . $RG4 . '" title="Other Artist" rel="artist"')), $OWN, ['producer'], 'Acme');
+  ok($i['status'] === 'missing' && $i['artist'] === 'Other Artist', 'item 106: no link back = not confirmed; the artist comes from the link title');
+  $i = PFG_Page::inspect_release($rss('<podcast:person role="artist">Jo Singer</podcast:person>'), $OWN, ['producer'], 'Acme');
+  ok($i['status'] === 'missing' && $i['artist'] === 'Jo Singer', 'item 106: artist falls back to the podcast:person');
+  $i = PFG_Page::inspect_release('<html>nope</html>', $OWN, [], 'Acme'); ok($i['status'] === 'unknown', 'item 106: something that is not a feed is unknown');
+  $i = PFG_Page::inspect_release('<!DOCTYPE x [<!ENTITY a "b">]>' . $rss(''), $OWN, [], 'Acme'); ok($i['status'] === 'unknown', 'item 106: DOCTYPE and entities are refused');
+
+  $feedsXml = [
+    'https://x.example/r1.xml' => $rss($pub('feedGuid="' . $OWN . '" title="Mia" rel="producer"')),
+    'https://x.example/r2.xml' => $rss($pub('feedGuid="' . $OWN . '" rel="label"')),
+    'https://x.example/r3.xml' => $rss($pub('feedGuid="' . $RG4 . '" feedUrl="https://x.example/artist.xml" rel="artist"')),
+    'https://x.example/artist.xml' => $rss(''),
+  ];
+  $feedsXml['https://x.example/artist.xml'] = str_replace('<title>R</title>', '<title>Artist Feed Title</title>', $feedsXml['https://x.example/artist.xml']);
+  $GLOBALS['__http'] = fn($u, $a) => isset($feedsXml[$u]) ? ['code' => 200, 'body' => $feedsXml[$u]] : ['code' => 404, 'body' => ''];
+  $mm = ['title' => 'Acme', 'description' => 'd', 'releases' => [
+    ['feedGuid' => $RG1, 'feedUrl' => 'https://x.example/r1.xml', 'title' => 'One', 'feedImg' => '', 'rel' => ['producer']],
+    ['feedGuid' => $RG2, 'feedUrl' => 'https://x.example/r2.xml', 'title' => 'Two', 'feedImg' => '', 'rel' => ['producer']],
+    ['feedGuid' => $RG3, 'feedUrl' => 'https://x.example/r3.xml', 'title' => 'Three', 'feedImg' => '', 'rel' => ['producer']],
+    ['feedGuid' => $RG4, 'feedUrl' => 'https://x.example/gone.xml', 'title' => 'Four', 'feedImg' => '', 'rel' => ['producer']]]];
+  PFG_Storage::insert_feed(1, 'relcheck', $OWN, $mm, 'published');
+  $rr = function ($slug) { $q = new WP_REST_Request('GET', '/pfg/v1/page/' . $slug . '/releases'); $q['slug'] = $slug; return PFG_Page::route_releases($q); };
+  $GLOBALS['__tr'] = []; $wpdb->query('DELETE FROM wp_pfg_limits');
+  $pg = PFG_Page::render('relcheck')['html'];
+  ok(strpos($pg, 'Valueverse Releases') !== false && strpos($pg, 'data-src="') !== false && substr_count($pg, 'Checking…') === 4 && strpos($pg, '>Share<') !== false && strpos($pg, 'Copy link') === false, 'item 106: heading, Share button (no Copy link); badges start as "Checking…" until the releases are read');
+  ok(strpos($pg, 'href="https://phafe.com/musiclink/?album=' . $RG1 . '"') !== false && substr_count($pg, 'musiclink/?album=' . $RG1) === 2, 'item 106: the cover and the title both link to the release page');
+  $res = $rr('relcheck'); $d = data($res)['releases'] ?? [];
+  ok(!is_wp_error($res) && ($d[$RG1]['status'] ?? '') === 'confirmed' && ($d[$RG1]['artist'] ?? '') === 'Acme' && ($d[$RG2]['status'] ?? '') === 'rel-mismatch' && ($d[$RG3]['status'] ?? '') === 'missing' && ($d[$RG3]['artist'] ?? '') === 'Artist Feed Title' && ($d[$RG4]['status'] ?? '') === 'unknown', 'item 106: the releases route gives confirmed / partial / not confirmed / unknown, and reads the artist feed when needed');
+  $n = count($GLOBALS['__httplog']); $res = $rr('relcheck'); ok(count($GLOBALS['__httplog']) === $n, 'item 106: the result is cached (no more fetches)');
+  $pg = PFG_Page::render('relcheck')['html'];
+  ok(strpos($pg, 'data-src=') === false && strpos($pg, 'class="badge ok"') !== false && strpos($pg, 'class="badge warn"') !== false && strpos($pg, 'class="badge bad"') !== false && strpos($pg, ' by Acme') !== false && strpos($pg, ' by Artist Feed Title') !== false, 'item 106: once cached, the page itself shows the badges and " by <artist>"');
+  ok(code($rr('nosuchfeed')) === 404, 'item 106: the releases route answers 404 for an unknown feed');
+  $GLOBALS['__http'] = null;
+}
 echo $fails ? "\n$fails FAILURES\n" : "\nintegration tests passed\n"; exit($fails ? 1 : 0);
