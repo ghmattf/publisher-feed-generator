@@ -222,16 +222,24 @@
     searchIn.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); runSearch(); } });
     function choose(x) {
       rel = x; clear(searchOut);
-      searchBox.hidden = true;
+      searchBox.hidden = true; detailsEl.hidden = false;
       clear(chosenEl);
-      chosenEl.appendChild(h('div', { class: 'pfg-rel-row' }, [thumb(x), h('div', { class: 'pfg-rel-main' }, [h('strong', { text: x.title }), h('span', { class: 'pfg-hint', text: x.artist ? ' · ' + x.artist : '' })]), btn('Change', 'pfg-btn-small', function () { rel = null; clear(chosenEl); searchBox.hidden = false; update(); searchIn.focus(); })]));
+      chosenEl.appendChild(h('div', { class: 'pfg-rel-row' }, [thumb(x), h('div', { class: 'pfg-rel-main' }, [h('strong', { text: x.title }), h('span', { class: 'pfg-hint', text: x.artist ? ' · ' + x.artist : '' })]), btn('Change', 'pfg-btn-small', function () { rel = null; clear(chosenEl); searchBox.hidden = false; detailsEl.hidden = true; update(); searchIn.focus(); })]));
       update();
     }
     wrap.appendChild(searchBox);
     wrap.appendChild(chosenEl);
 
-    // 2. the roles
-    wrap.appendChild(h('h3', { text: '2. Their roles' }));
+    // 2 and 3 appear once a release has been chosen
+    var detailsEl = h('div', { hidden: true });
+    wrap.appendChild(detailsEl);
+
+    // 2. their name and roles
+    detailsEl.appendChild(h('h3', { text: '2. Collaboration details' }));
+    var nameIn = h('input', { type: 'text', id: 'pfg-inv-name', autocomplete: 'off', 'aria-label': 'Their name (optional)' });
+    detailsEl.appendChild(h('div', { class: 'pfg-field' }, [h('label', { for: 'pfg-inv-name', text: 'Their name (optional)' }), nameIn]));
+    nameIn.addEventListener('input', update);
+    detailsEl.appendChild(h('div', { class: 'pfg-subhead', text: 'Their roles' }));
     var groups = Core.splitRoles((cfg.relTokens || []).slice());
     function chipBox(tokens, label) {
       var box = h('div', { class: 'pfg-chips', role: 'group', 'aria-label': label });
@@ -247,18 +255,13 @@
       });
       return box;
     }
-    wrap.appendChild(chipBox(groups.main, 'Roles'));
-    if (groups.other.length) { wrap.appendChild(h('div', { class: 'pfg-subhead', text: 'Other roles' })); wrap.appendChild(chipBox(groups.other, 'Other roles')); }
+    detailsEl.appendChild(chipBox(groups.main, 'Roles'));
+    if (groups.other.length) { detailsEl.appendChild(h('div', { class: 'pfg-subhead', text: 'Other roles' })); detailsEl.appendChild(chipBox(groups.other, 'Other roles')); }
 
-    // 3. who it is for (optional) and how to send it
-    wrap.appendChild(h('h3', { text: '3. Send it' }));
-    var nameIn = h('input', { type: 'text', id: 'pfg-inv-name', autocomplete: 'off', 'aria-label': 'Their name (optional)' });
-    var mailIn = h('input', { type: 'email', id: 'pfg-inv-mail', autocomplete: 'off', 'aria-label': 'Their email address (optional)' });
-    wrap.appendChild(h('div', { class: 'pfg-field' }, [h('label', { for: 'pfg-inv-name', text: 'Their name (optional)' }), nameIn]));
-    wrap.appendChild(h('div', { class: 'pfg-field' }, [h('label', { for: 'pfg-inv-mail', text: 'Their email address (optional, for the email)' }), mailIn]));
-    nameIn.addEventListener('input', update); mailIn.addEventListener('input', update);
+    // 3. how to send it
+    detailsEl.appendChild(h('h3', { text: '3. Send it' }));
     var outEl = h('div', { 'aria-live': 'polite' });
-    wrap.appendChild(outEl);
+    detailsEl.appendChild(outEl);
 
     function inviteLink() {
       var base = window.location.origin + window.location.pathname;
@@ -279,16 +282,19 @@
     function update() {
       clear(outEl);
       if (!rel || !roles.length) { outEl.appendChild(h('p', { class: 'pfg-hint', text: !rel ? 'Choose your release first.' : 'Choose at least one role.' })); return; }
-      var msg = message(), mail = mailIn.value.trim();
-      var href = 'mailto:' + (/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(mail) ? mail : '') + '?subject=' + encodeURIComponent(msg.subject) + '&body=' + encodeURIComponent(msg.body);
+      var msg = message();
+      var href = 'mailto:?subject=' + encodeURIComponent(msg.subject) + '&body=' + encodeURIComponent(msg.body);
       var shown = h('div', { hidden: !msgShown });
       var ta = h('textarea', { rows: 9, readonly: true, 'aria-label': 'Message to send', style: 'width:100%' }); ta.value = msg.body;
       var cp = btn('Copy message', 'pfg-btn-small', function () { copy(msg.body, function () { cp.textContent = 'Copied'; setTimeout(function () { cp.textContent = 'Copy message'; }, 1500); }); });
       var cl = btn('Copy link', 'pfg-btn-small', function () { copy(inviteLink(), function () { cl.textContent = 'Copied'; setTimeout(function () { cl.textContent = 'Copy link'; }, 1500); }); });
       shown.appendChild(ta); shown.appendChild(h('div', { class: 'pfg-row', style: 'margin-top:8px' }, [cp, cl]));
       var toggle = btn(msgShown ? 'Hide message' : 'Show message', 'pfg-btn-small', function () { msgShown = !msgShown; shown.hidden = !msgShown; toggle.textContent = msgShown ? 'Hide message' : 'Show message'; });
-      var row = [h('a', { class: 'pfg-btn pfg-btn-primary pfg-btn-small', href: href, text: 'Create email' }), toggle];
-      if (typeof navigator !== 'undefined' && navigator.share) row.push(btn('Share…', 'pfg-btn-small', function () { navigator.share({ title: msg.subject, text: msg.body }).catch(function () {}); }));
+      // "Share message" hands the text to the phone's share sheet (messenger apps, SMS, email...) where the device has one.
+      var canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+      var row = [];
+      if (canShare) row.push(btn('Share message', 'pfg-btn-primary', function () { navigator.share({ title: msg.subject, text: msg.body }).catch(function () { /* cancelled */ }); }));
+      row.push(h('a', { class: 'pfg-btn' + (canShare ? '' : ' pfg-btn-primary'), href: href, text: 'Create email' }), toggle);
       outEl.appendChild(h('div', { class: 'pfg-row' }, row));
       outEl.appendChild(shown);
     }
