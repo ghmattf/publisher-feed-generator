@@ -490,6 +490,13 @@ ok($('#pfg-f-npub').value === '' && /cannot connect to a signer/.test($('#c').te
     [...$$('#c button')].find(b => b.textContent === 'Save and publish').click(); await tick();
     ok($('.pfg-overlay') && /You need to add a release that you have worked on first\./.test($('.pfg-overlay').textContent) && created === 0, 'item 103: a new feed with no release shows the same pop-up and is not created');
     [...$('.pfg-overlay').querySelectorAll('button')].find(b => b.textContent === 'OK').click(); await tick(); }
+  // a release with no role cannot be saved (new or saved feed)
+  { let created = 0; const nm = withRel(w.PFGCore.emptyModel({ defaults: cfg.defaults })); nm.title = 'Fresh'; nm.description = 'd'; nm.ownerEmail = 'a@b.co'; nm.releases[0].rel = [];
+    w.document.querySelector('#c').innerHTML = '';
+    w.PFGEditor.render($('#c'), { cfg, model: nm, hosted: { id: null }, host: { createFeed: async () => { created++; return { id: 4, slug: 'fresh', status: 'published', url: 'https://phafe.com/x.xml' }; } }, hostingOn: true, importNotes: [], saveDraft() {}, clearDraft() {}, back() {}, h, btn, note, clear });
+    $('#pfg-f-slug').value = 'fresh'; $('#pfg-f-slug').dispatchEvent(new w.Event('input', { bubbles: true }));
+    [...$$('#c button')].find(b => b.textContent === 'Save and publish').click(); await tick();
+    ok(created === 0 && /has no role/.test($('#c').textContent), 'item 105: a release with no role blocks the save and says so'); }
   m0.releases = [{ feedGuid: '07adf84f-c1fa-47a7-a121-0fb544e859bd', feedUrl: 'https://phafe.com/x/a.xml', medium: 'music', title: 'A', feedImg: '', rel: ['label'], attrs: {} }];
   w.document.querySelector('#c').innerHTML = '';
   w.PFGEditor.render($('#c'), { cfg, model: m0, hosted: hd, host, hostingOn: true, importNotes: [], saveDraft() {}, clearDraft() {}, back() { backs++; }, h, btn, note, clear });

@@ -71,7 +71,7 @@
   function releaseStatusNote(note, status, info, where) {
     if (!info) return null;
     if (status === 'confirmed') return note('ok', 'Confirmed: this feed links back to yours' + (info.theirRel.length ? ' with the same roles.' : '.'));
-    if (status === 'rel-mismatch') return note('warn', 'This feed links back to yours, but with different roles (' + info.theirRel.join(' ') + '). Apps ignore the link until both sides list the same roles.');
+    if (status === 'rel-mismatch') return note('warn', 'This feed links back to yours, but ' + (info.theirRel.length ? 'with different roles (' + info.theirRel.join(' ') + ')' : 'without any roles') + '. Apps ignore the link until both sides list the same roles.');
     if (status === 'missing') return note('warn', 'This feed does not link back to yours yet. ' + where);
     return null;
   }
