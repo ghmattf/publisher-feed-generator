@@ -54,11 +54,11 @@
       return fetchFeedXml(cfg, info.artistUrl).then(function (ax) { return Core.channelTitle(ax, dom); }).catch(function () { return ''; }).then(function (t) { out.artist = t || info.person || ''; return out; });
     }, function () { return { status: 'unknown', info: null, xml: '', artist: '' }; });
   }
-  /** The green / red badge for a release: "2-way confirmed" or "Not confirmed" ('checking' and unknown are neutral). */
+  /** The badge for a release: green "2-way confirmed", amber "Partial" (links back with different roles), red "Not confirmed" ('checking' and unknown are neutral). */
   function releaseBadge(h, status) {
     if (status === 'confirmed') return h('span', { class: 'pfg-badge pfg-badge-ok', text: '2-way confirmed', title: 'The release feed links back to this feed with the same roles.' });
     if (status === 'missing') return h('span', { class: 'pfg-badge pfg-badge-bad', text: 'Not confirmed', title: 'The release feed does not link back to this feed yet.' });
-    if (status === 'rel-mismatch') return h('span', { class: 'pfg-badge pfg-badge-bad', text: 'Not confirmed', title: 'The release feed links back, but with different roles.' });
+    if (status === 'rel-mismatch') return h('span', { class: 'pfg-badge pfg-badge-warn', text: 'Partial', title: 'The release feed links back, but with different roles.' });
     if (status === 'checking') return h('span', { class: 'pfg-badge', text: 'Checking\u2026' });
     return h('span', { class: 'pfg-badge', text: 'Not checked', title: 'The release feed could not be read.' });
   }
