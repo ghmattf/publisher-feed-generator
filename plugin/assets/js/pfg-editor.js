@@ -88,11 +88,15 @@
   /** Share the details with the release owner: the device's share sheet when there is one, otherwise a new email. */
   function sendDetailsTo(feed, r, txt, artist, say) {
     var msg = detailsMessage(feed, r, txt, artist);
+    function viaEmail() { // no share sheet here (a computer): copy the message and open the email app
+      copyTextTo(h, msg.body, function () { say('The message was copied. Paste it into a message, or finish it in your email app.'); });
+      try { window.location.href = 'mailto:?subject=' + encodeURIComponent(msg.subject) + '&body=' + encodeURIComponent(msg.body); } catch (e) { /* the copy above still worked */ }
+    }
     if (typeof navigator !== 'undefined' && navigator.share) {
-      navigator.share({ title: msg.subject, text: msg.body }).catch(function (e) { if (e && e.name !== 'AbortError') say('Could not open the share sheet. Use "Show code", then "Copy text" instead.'); });
+      navigator.share({ title: msg.subject, text: msg.body }).catch(function (e) { if (e && e.name !== 'AbortError') viaEmail(); });
       return;
     }
-    try { window.location.href = 'mailto:?subject=' + encodeURIComponent(msg.subject) + '&body=' + encodeURIComponent(msg.body); } catch (e) { say('Could not open your email app. Use "Show code", then "Copy text" instead.'); }
+    viaEmail();
   }
   /**
    * What the My feed list shows under a release: the status note, "Send details to ..." and "Show code" (the text, the code and
@@ -197,7 +201,27 @@
       if (o.placeholder) input.setAttribute('placeholder', o.placeholder);
       var err = h('div', { class: 'pfg-error', id: id + '-err' });
       var hintEl = o.hint ? h('div', { class: 'pfg-hint', text: o.hint }) : null;
-      var kids = [h('label', { for: id, text: label }), input, hintEl, err];
+      // A picture field shows what the address points to, so a wrong link is obvious straight away.
+      var prevEl = null;
+      if (o.preview) {
+        var pimg = h('img', { class: 'pfg-pic-preview', alt: 'Preview of the profile pic', width: 96, height: 96 }), pmsg = h('div', { class: 'pfg-hint', role: 'status' });
+        prevEl = h('div', { class: 'pfg-pic-wrap' }, [pimg, pmsg]);
+        var ptimer = null;
+        var showPrev = function () {
+          var v = Core.line(input.value);
+          pmsg.textContent = ''; pimg.hidden = true; prevEl.hidden = !v;
+          if (!v) return;
+          if (!Core.isHttpsUrl(v)) { pmsg.textContent = 'Use a full https:// address to see a preview.'; return; }
+          pimg.onload = function () { pimg.hidden = false; pmsg.textContent = ''; };
+          pimg.onerror = function () { pimg.hidden = true; pmsg.textContent = 'This image could not be loaded. Check the address.'; };
+          pimg.src = v;
+        };
+        input.addEventListener('input', function () { clearTimeout(ptimer); ptimer = setTimeout(showPrev, 400); });
+        input.addEventListener('change', function () { clearTimeout(ptimer); showPrev(); });
+        input._pfgRefresh = showPrev;
+        showPrev();
+      }
+      var kids = [h('label', { for: id, text: label }), input, hintEl, prevEl, err];
       // Language: the hint comes first, then the chosen language in bold with a Change button; the
       // drop-down itself stays hidden until Change is pressed.
       var changeRow = null;
@@ -312,7 +336,7 @@
       field('Your name / Business name', 'title', { hint: 'Name of performer, engineer, studio, etc...', placeholder: 'Name/business being credited...', onchange: function () { autoSlug(); } }),
       field('Description', 'description', { textarea: true, wide: true, placeholder: 'Short bio' }),
       field('Website', 'link', { type: 'url', placeholder: 'https://' }),
-      field('Profile pic URL (square)', 'image', { type: 'url', placeholder: 'https://' }),
+      field('Profile pic URL (square)', 'image', { type: 'url', placeholder: 'https://', preview: true }),
       field('Language', 'language', { select: Core.LANGUAGES, keepUnknown: true, hint: 'The main language of your feed.', changeLabel: true }),
       field('Contact/Owner name', 'ownerName'),
       field('Contact/Owner email', 'ownerEmail', { type: 'email', hint: hosted ? 'Required for hosted feeds, so you can be reached about this feed.' : undefined }),
@@ -874,7 +898,7 @@
     function fillIfEmpty(path, value) {
       var f = fields[path], cur = getPath(m, path);
       if (!value || !f || (cur !== undefined && cur !== null && String(cur).trim() !== '')) return false;
-      setPath(m, path, value); f.input.value = value;
+      setPath(m, path, value); f.input.value = value; if (f.input._pfgRefresh) f.input._pfgRefresh();
       return true;
     }
     function prefillFromNostr() {
