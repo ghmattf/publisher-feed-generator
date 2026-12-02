@@ -27,3 +27,4 @@ Added 2026-11-13. Wording is the owner's. Completed items are removed from this 
 Findings from the owner-requested security review. Do not implement until the owner says so. Full write-up: docs/SECURITY-REVIEW.md. (Owner, 2026-11-27.)
 
 77. Low. The suspended-feeds folder relies on .htaccess (ignored by nginx); the HMAC-derived names are the real protection. Fix: say so in the docs and the admin screen, and offer an nginx snippet. Owner (2026-12-01): not a priority, the owner does not use nginx.
+97. A page that presents the publisher feed details nicely, for the industry professional to share or view themselves. (Owner, 2026-12-02.)
