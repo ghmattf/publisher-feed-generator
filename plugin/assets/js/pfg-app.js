@@ -345,7 +345,8 @@
     var rels = Array.isArray(f.releases) ? f.releases : [];
     if (!rels.length || !window.PFGEditor || !window.PFGEditor.checkRelease) return null;
     var list = h('div', { class: 'pfg-rel-list' });
-    rels.forEach(function (r) {
+    rels.forEach(function (r, idx) {
+      var actionsEl = h('div', { class: 'pfg-rel-extra' });
       var artistEl = h('span', { class: 'pfg-hint' });
       var badgeEl = h('span', { class: 'pfg-rel-badge' }, [window.PFGEditor.releaseBadge(h, 'checking')]);
       var main = h('div', { class: 'pfg-rel-main' }, [h('strong', { text: r.title || 'Untitled release' }), artistEl, h('div', { class: 'pfg-rel-roles', text: (r.rel || []).join(', ') })]);
@@ -353,9 +354,11 @@
         /^https:\/\//i.test(r.feedImg || '') ? h('img', { class: 'pfg-thumb', src: r.feedImg, alt: 'Cover art for ' + (r.title || 'this release'), width: 40, height: 40, loading: 'lazy', referrerpolicy: 'no-referrer', onerror: function () { this.hidden = true; } }) : null,
         main, badgeEl,
       ]));
+      list.appendChild(actionsEl);
       window.PFGEditor.checkRelease(cfg, r, f.guid, f.title).then(function (res) {
         clear(badgeEl); badgeEl.appendChild(window.PFGEditor.releaseBadge(h, res.status));
         if (res.artist) artistEl.textContent = ' \u00B7 ' + res.artist;
+        if (window.PFGEditor.releaseActions) actionsEl.appendChild(window.PFGEditor.releaseActions({ h: h, btn: btn, note: note }, { guid: f.guid, feedUrl: f.url, title: f.title }, r, res, idx));
       });
     });
     return list;
