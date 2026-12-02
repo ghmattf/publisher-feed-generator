@@ -23,6 +23,9 @@ const tick = () => new Promise(r => setTimeout(r, 20));
 
 ok($$('.pfg-card').length === 2, 'start screen shows two cards (hosted, For Artists)');
 ok(!$$('.pfg-card')[0].querySelector('h3') && !/Hosted feeds/.test($$('.pfg-card')[0].textContent) && $$('.pfg-card')[0].querySelector('button').textContent === 'Get started' && $$('.pfg-card')[0].querySelector('button').classList.contains('pfg-btn-primary') && $$('.pfg-card')[1].querySelector('h3').textContent === 'For Artists' && $$('.pfg-card')[1].querySelector('button').textContent === 'Invite collaborators' && !/self-host/i.test(w.document.body.textContent), 'Get started (purple) is first, "For Artists" is directly below it, and there is no self-host card (item 95)');
+// ---- item 96: a link styled as a button keeps its button colours (the plain link colour was winning: invisible text)
+{ const css = fs.readFileSync(P.replace('/js/', '/css/') + 'generator.css', 'utf8');
+  ok(/\.pfg-app a\.pfg-btn-primary\s*\{[^}]*color:\s*var\(--pfg-accent-text\)/.test(css) && /\.pfg-app a\.pfg-btn\s*\{[^}]*color:\s*var\(--pfg-text\)/.test(css), 'item 96: "Create email" (a link styled as a button) has readable text colours'); }
 // ---- item 66: For Artists -> invite a collaborator
 {
   w.fetch = async (url, opts) => ({ ok: true, status: 200, json: async () => ({ results: [{ guid: '07adf84f-c1fa-47a7-a121-0fb544e859bd', title: 'Night Songs', artist: 'Mia', image: 'https://i.example/n.png', feedUrl: 'https://phafe.com/x/n.xml', medium: 'music' }] }) });

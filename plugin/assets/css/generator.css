@@ -98,6 +98,9 @@ body.admin-bar .pfg-ftabs { top: var(--pfg-sticky-top, 32px); }
 .pfg-btn-danger { color: var(--pfg-bad); }
 .pfg-btn-small { min-height: 32px; padding: 4px 10px; font-size: .9em; }
 .pfg-btn[disabled] { opacity: .55; cursor: not-allowed; }
+/* A link that looks like a button (e.g. "Create email"): the plain link colour must not win over the button colours. */
+.pfg-app a.pfg-btn { display: inline-flex; align-items: center; text-decoration: none; color: var(--pfg-text); }
+.pfg-app a.pfg-btn-primary { color: var(--pfg-accent-text); }
 
 /* messages */
 .pfg-note { border-radius: 6px; padding: 10px 12px; margin: 0 0 12px; border: 1px solid var(--pfg-border); background: var(--pfg-bg); }
