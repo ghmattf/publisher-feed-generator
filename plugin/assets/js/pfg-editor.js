@@ -856,6 +856,30 @@
       document.body.appendChild(overlay);
       ok.focus();
     }
+    // A new feed is saved only once its contact address has been proved: a one-time code is emailed and typed in here.
+    var pendingCode = '';
+    function askEmailCode(email, firstError, cb) {
+      var overlay = h('div', { class: 'pfg-app pfg-overlay', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Check your email address' });
+      var msg = h('p', { role: 'status' }), err = h('p', { class: 'pfg-error', role: 'alert' });
+      var input = h('input', { type: 'text', id: 'pfg-email-code', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '6', placeholder: '6-digit code', 'aria-label': 'Code from your email' });
+      function onKey(ev) { if (ev.key === 'Escape') close(); }
+      function close() { if (overlay.parentNode) overlay.parentNode.removeChild(overlay); document.removeEventListener('keydown', onKey); }
+      document.addEventListener('keydown', onKey);
+      function sendCode() {
+        msg.textContent = 'Sending a code to ' + email + '\u2026'; err.textContent = '';
+        ctx.host.sendEmailCode(email).then(function () { msg.textContent = 'We emailed a 6-digit code to ' + email + '. Enter it to save your feed. It works once and expires in 15 minutes.'; input.focus(); })
+          .catch(function (e) { msg.textContent = ''; err.textContent = e.message; });
+      }
+      var go = btn('Save feed', 'pfg-btn-primary', function () {
+        var c = input.value.replace(/\s+/g, '');
+        if (!/^\d{6}$/.test(c)) { err.textContent = 'Enter the 6-digit code from the email.'; return; }
+        close(); cb(c);
+      });
+      var again = btn('Send a new code', 'pfg-btn-small', sendCode), cancel = btn('Cancel', 'pfg-btn-small', close);
+      overlay.appendChild(h('div', { class: 'pfg-modal' }, [h('h2', { text: 'Check your email address' }), msg, input, err, h('div', { class: 'pfg-row', style: 'margin-top:12px' }, [go, again, cancel])]));
+      document.body.appendChild(overlay);
+      if (firstError) { msg.textContent = 'Enter the code we emailed to ' + email + ', or ask for a new one.'; err.textContent = firstError; input.focus(); } else sendCode();
+    }
     function save() {
       if (saving) return;
       var r = clean();
@@ -869,8 +893,10 @@
       // A saved feed with no release in it is not much use: ask for one first (after any problems with the fields above).
       if (hosted && !m.releases.some(isPopulated)) { needRelease(); return; }
       if (hosted && hosted.dropped && hosted.dropped.length && !hosted.dropOk) { confirmDropped(function () { hosted.dropOk = true; save(); }); return; }
+      if (hosted && !hosted.id && !pendingCode && ctx.host.sendEmailCode) { askEmailCode(r.model.ownerEmail, '', function (c) { pendingCode = c; save(); }); return; }
       saving = true; saveBtn.disabled = true; dirty = false; setBanner('', 'Saving… your signer may ask you to confirm.'); // edits made while saving set it again
-      var p = hosted.id ? ctx.host.updateFeed(hosted.id, r.model) : ctx.host.createFeed(slug, r.model);
+      var p = hosted.id ? ctx.host.updateFeed(hosted.id, r.model) : ctx.host.createFeed(slug, r.model, pendingCode);
+      pendingCode = ''; // a code works once
       p.then(function (res) {
         hosted.id = res.id; hosted.slug = res.slug; hosted.status = res.status; hosted.url = res.url;
         hosted.dropped = []; hosted.dropOk = false; // the file now holds only what this plugin supports
@@ -879,6 +905,7 @@
         ctx.back(); // saved: back to My feed
       }).catch(function (e) {
         dirty = true; // not saved
+        if (e.code === 'pfg_email_code' || e.code === 'pfg_email_code_required') { askEmailCode(r.model.ownerEmail, e.message, function (c) { pendingCode = c; save(); }); return; }
         if (e.status === 409 && fields.slug) {
           slugMsg = 'That feed name is already taken. Please choose another.'; slugAuto = false;
           fields.slug.err.textContent = slugMsg; setBanner('bad', slugMsg); revealSlug();

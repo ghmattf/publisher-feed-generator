@@ -5,13 +5,14 @@ $B = 'https://phafe.com/wp-json/pfg/v1';
 function sign($sk, $url, $method, $nonce, $body = '', $ts = ''){ return json_decode(shell_exec('node ' . escapeshellarg(__DIR__ . '/sign.cjs') . ' ' . implode(' ', array_map('escapeshellarg', [$sk, $url, $method, $nonce, $body, $ts]))), true); }
 function nonce(){ return PFG_Auth::issue_nonce()['nonce']; }
 // route table mirrors register_routes
+PFG_Verify::$required = false; // the older tests create feeds without a code; the code tests below switch it on
 function call($method, $route, $body = null, $headers = []){
   PFG_Auth::$session = null;
   $req = new WP_REST_Request($method, '/pfg/v1' . $route, $body, $headers);
   $id = null; if (preg_match('#^/me/feeds/(\d+)(/move)?$#', $route, $m)) { $id = $m[1]; $req['id'] = $id; }
   $perm = in_array($route, ['/auth/nonce', '/auth/login'], true) ? 'perm_hosting' : (strpos($route, '/lookup/') === 0 ? 'perm_lookup' : 'perm_session');
   $p = PFG_Rest::$perm($req); if (is_wp_error($p)) return $p;
-  $map = ['POST /auth/nonce' => 'route_nonce', 'POST /auth/login' => 'route_login', 'POST /auth/logout' => 'route_logout', 'GET /me' => 'route_me', 'POST /lookup/feed' => 'route_lookup_feed', 'POST /lookup/search' => 'route_lookup_search', 'POST /lookup/guid' => 'route_lookup_guid', 'GET /me/feeds' => 'route_list', 'POST /me/feeds' => 'route_create', 'POST /me/upgrade' => 'route_upgrade'];
+  $map = ['POST /auth/nonce' => 'route_nonce', 'POST /auth/login' => 'route_login', 'POST /auth/logout' => 'route_logout', 'GET /me' => 'route_me', 'POST /lookup/feed' => 'route_lookup_feed', 'POST /lookup/search' => 'route_lookup_search', 'POST /lookup/guid' => 'route_lookup_guid', 'POST /me/feeds/email-code' => 'route_email_code', 'GET /me/feeds' => 'route_list', 'POST /me/feeds' => 'route_create', 'POST /me/upgrade' => 'route_upgrade'];
   $k = $method . ' ' . ($id ? '/me/feeds' : $route); 
   if ($id && substr($route, -5) === '/move') $h = 'route_move'; elseif ($id) $h = ['GET' => 'route_get', 'PUT' => 'route_update', 'DELETE' => 'route_delete'][$method]; else $h = $map[$k];
   return PFG_Rest::$h($req);
@@ -613,5 +614,46 @@ unset($_SERVER['HTTP_CF_CONNECTING_IP']); unset($_SERVER['REMOTE_ADDR']);
   ok(strpos($pg, 'data-src=') === false && strpos($pg, 'class="badge ok"') !== false && strpos($pg, 'class="badge warn"') !== false && strpos($pg, 'class="badge bad"') !== false && strpos($pg, '>by Acme<') !== false && strpos($pg, '>by Artist Feed Title<') !== false, 'item 106: once cached, the page itself shows the badges and " by <artist>"');
   ok(code($rr('nosuchfeed')) === 404, 'item 106: the releases route answers 404 for an unknown feed');
   $GLOBALS['__http'] = null;
+}
+
+// ---- TODO 111-114: contact email recorded, one-time code for a new feed, notice when the contact email changes
+{
+  $n = nonce(); $r = call('POST', '/auth/login', ['event' => sign($skA, "$B/auth/login", 'POST', $n)]); $tk = bin2hex(random_bytes(32));
+  $wpdb->query("UPDATE wp_pfg_sessions SET token_hash = '" . hash('sha256', $tk) . "' WHERE account_id = 1"); $_COOKIE['pfg_session'] = $tk; $H = ['X-PFG-CSRF' => data(call('GET', '/me'))['csrf']];
+  PFG_Verify::$required = true; $wpdb->query('DELETE FROM wp_pfg_feeds'); $wpdb->query('DELETE FROM wp_pfg_limits'); $GLOBALS['__tr'] = []; $GLOBALS['__mail'] = [];
+  // an account with a feed already would hit its limit; use a fresh feed name under the same account after deleting nothing: raise the limit
+  $mf = PFG_Settings::get('max_feeds_per_account');
+  $nopay = function ($o) { $f = feed($o); $f['value']['recipients'] = []; return $f; }; // an in-browser-key account cannot have payments
+  $mk2 = fn($slug, $email = 'new@example.org') => ['slug' => $slug, 'feed' => $nopay(['ownerEmail' => $email])];
+  $r = call('POST', '/me/feeds', $mk2('codefeed'), $H);
+  ok(code($r) === 403 && ($r->data['code'] ?? '') === 'pfg_email_code_required' || (is_wp_error($r) && $r->get_error_code() === 'pfg_email_code_required'), 'item 113: a new feed cannot be saved without a code');
+  $r = call('POST', '/me/feeds/email-code', ['email' => 'nonsense'], $H); ok(code($r) === 400, 'item 113: a code is not sent to something that is not an address');
+  $GLOBALS['__mail'] = []; $r = call('POST', '/me/feeds/email-code', ['email' => 'New@Example.org'], $H);
+  $m1 = $GLOBALS['__mail']; preg_match('/\b(\d{6})\b/', $m1[0]['body'] ?? '', $mm); $good = $mm[1] ?? '';
+  ok(code($r) === 200 && count($m1) === 1 && $m1[0]['to'] === 'new@example.org' && $good !== '' && strpos($m1[0]['subject'], $good) !== false, 'item 113: the code is emailed to the contact address');
+  $bad = $good === '000000' ? '111111' : '000000';
+  $r = call('POST', '/me/feeds', $mk2('codefeed') + ['emailCode' => $bad], $H); ok(code($r) === 403 && strpos(is_wp_error($r) ? $r->get_error_message() : '', 'not right') !== false, 'item 113: a wrong code is refused');
+  $r = call('POST', '/me/feeds', $mk2('codefeed', 'other@example.org') + ['emailCode' => $good], $H); ok(code($r) === 403, 'item 113: a code sent to one address does not work for another');
+  for ($i = 0; $i < 6; $i++) { $r = call('POST', '/me/feeds', $mk2('codefeed') + ['emailCode' => $bad], $H); }
+  $r = call('POST', '/me/feeds', $mk2('codefeed') + ['emailCode' => $good], $H); ok(code($r) === 403, 'item 113: after 5 wrong tries even the right code is refused');
+  $wpdb->query('DELETE FROM wp_pfg_limits'); $GLOBALS['__mail'] = []; call('POST', '/me/feeds/email-code', ['email' => 'new@example.org'], $H); preg_match('/\b(\d{6})\b/', $GLOBALS['__mail'][0]['body'], $mm); $good = $mm[1];
+  $GLOBALS['__mail'] = [];
+  $r = call('POST', '/me/feeds', $mk2('codefeed') + ['emailCode' => $good], $H); ok(code($r) === 201, 'item 113: the right code saves the feed');
+  $r2 = call('POST', '/me/feeds', $mk2('codefeed2') + ['emailCode' => $good], $H); ok(code($r2) === 403, 'item 113: a code works once');
+  $cid = (int) data($r)['id']; $row = $wpdb->get_row("SELECT owner_email, key_kind FROM wp_pfg_feeds WHERE id = $cid", ARRAY_A);
+  ok($row['owner_email'] === 'new@example.org' && $row['key_kind'] === 'signer', 'item 112: the contact email and the kind of key are recorded on the feed');
+  $wpdb->query("UPDATE wp_pfg_accounts SET kind = 'browser' WHERE id = 1"); $wpdb->query("UPDATE wp_pfg_feeds SET owner_email = '', key_kind = '' WHERE id = $cid");
+  ok($wpdb->get_row("SELECT owner_email FROM wp_pfg_feeds WHERE id = $cid", ARRAY_A)['owner_email'] === '', 'item 112: an old feed has nothing recorded until it is saved again');
+  $GLOBALS['__mail'] = []; $r = call('PUT', "/me/feeds/$cid", ['feed' => $nopay(['ownerEmail' => 'new@example.org'])], $H);
+  $row = $wpdb->get_row("SELECT owner_email, key_kind FROM wp_pfg_feeds WHERE id = $cid", ARRAY_A);
+  ok(code($r) === 200 && $row['owner_email'] === 'new@example.org' && $row['key_kind'] === 'browser', 'item 112: saving again fills it in (here an in-browser key)');
+  // contact email changed: both addresses are told, once each, with both addresses listed
+  $wpdb->query('DELETE FROM wp_pfg_limits'); $GLOBALS['__mail'] = [];
+  $r = call('PUT', "/me/feeds/$cid", ['feed' => $nopay(['ownerEmail' => 'changed@example.org'])], $H); $ms = $GLOBALS['__mail'];
+  $tos = array_map(fn($x) => $x['to'], $ms); sort($tos);
+  ok(code($r) === 200 && $tos === ['changed@example.org', 'new@example.org'] && strpos($ms[0]['subject'], 'was changed') !== false && strpos($ms[0]['body'], 'Old address: new@example.org') !== false && strpos($ms[0]['body'], 'New address: changed@example.org') !== false && strpos($ms[1]['body'], 'Old address: new@example.org') !== false, 'item 114: changing the contact email tells the old and the new address, listing both (and no separate "updated" email)');
+  $GLOBALS['__mail'] = []; $r = call('PUT', "/me/feeds/$cid", ['feed' => $nopay(['ownerEmail' => 'changed@example.org', 'description' => 'Same address, new text.'])], $H);
+  ok(code($r) === 200 && count($GLOBALS['__mail']) === 1 && $GLOBALS['__mail'][0]['to'] === 'changed@example.org' && strpos($GLOBALS['__mail'][0]['subject'], 'was changed') === false, 'item 114: a save that keeps the address sends the usual update email only');
+  PFG_Verify::$required = false; $wpdb->query("UPDATE wp_pfg_accounts SET kind = 'signer' WHERE id = 1");
 }
 echo $fails ? "\n$fails FAILURES\n" : "\nintegration tests passed\n"; exit($fails ? 1 : 0);

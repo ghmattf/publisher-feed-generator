@@ -107,6 +107,31 @@ class PFG_Notify {
 	/**
 	 * A feed was deleted: tell the contact address. Call with the feed row as it was BEFORE it was wiped.
 	 */
+	/** The one-time code for saving a new feed. */
+	public static function verification_code( $to, $code ) {
+		$site = self::site_name();
+		return self::send(
+			$to,
+			sprintf( '[%s] Your verification code: %s', $site, $code ),
+			"Your verification code is:\n\n    {$code}\n\nEnter it on the feed page to finish saving your publisher feed. It works once and expires in 15 minutes.\n\nIf you did not ask for this, you can ignore this email: nothing was saved.\n"
+		);
+	}
+
+	/** A feed's contact address was changed: tell the old and the new address, listing both. */
+	public static function owner_email_changed( $feed, $old, $new ) {
+		$site = self::site_name();
+		$body = "The contact email address of the publisher feed \"{$feed['slug']}\" on {$site} was changed.\n\n"
+			. 'Old address: ' . ( '' !== $old ? $old : '(none)' ) . "\nNew address: {$new}\nTime: " . gmdate( 'Y-m-d H:i' ) . " UTC\n\n"
+			. "Feed: " . PFG_Storage::feed_url( $feed['slug'] ) . "\n\nNotices about this feed now go to the new address.\n\n"
+			. "If you did not make this change, contact the site administrator straight away.\n";
+		$subject = sprintf( '[%s] The contact email of your publisher feed "%s" was changed', $site, $feed['slug'] );
+		$sent    = false;
+		foreach ( array_unique( array_filter( array( $old, $new ) ) ) as $to ) {
+			$sent = self::send( $to, $subject, $body ) || $sent;
+		}
+		return $sent;
+	}
+
 	public static function feed_deleted( $feed ) {
 		$to = self::model_email( $feed );
 		if ( '' === $to ) {

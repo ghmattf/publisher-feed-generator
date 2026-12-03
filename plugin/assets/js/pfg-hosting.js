@@ -551,7 +551,9 @@
     getSession: function () { return session; },
     listFeeds: function () { return api('GET', cfg.urls.feeds); },
     getFeed: function (id) { return api('GET', feedUrl(id)); },
-    createFeed: function (slug, feed) { return api('POST', cfg.urls.feeds, { slug: slug, feed: feed }); },
+    createFeed: function (slug, feed, emailCode) { var b = { slug: slug, feed: feed }; if (emailCode) b.emailCode = emailCode; return api('POST', cfg.urls.feeds, b); },
+    /** Email a one-time code to the contact address; a new feed is saved only with that code. */
+    sendEmailCode: function (email) { return api('POST', cfg.urls.emailCode, { email: email }); },
     updateFeed: function (id, feed) { return api('PUT', feedUrl(id), { feed: feed }); },
     deleteFeed: function (id) { return api('DELETE', feedUrl(id)); },
     // Tell apps this feed has moved (writes itunes:new-feed-url and publishes). Needs a fresh signature.

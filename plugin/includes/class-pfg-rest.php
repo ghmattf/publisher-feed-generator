@@ -102,6 +102,7 @@ class PFG_Rest {
 				array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'route_create' ), 'permission_callback' => $ses ),
 			)
 		);
+		register_rest_route( self::NS, '/me/feeds/email-code', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'route_email_code' ), 'permission_callback' => $ses ) );
 		register_rest_route( self::NS, '/me/feeds/(?P<id>\d+)/move', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'route_move' ), 'permission_callback' => $ses ) );
 		register_rest_route(
 			self::NS,
@@ -222,6 +223,7 @@ class PFG_Rest {
 				'lookupFeed'   => rest_url( self::NS . '/lookup/feed' ),
 				'lookupSearch' => rest_url( self::NS . '/lookup/search' ),
 				'lookupGuid'   => rest_url( self::NS . '/lookup/guid' ),
+				'emailCode'    => rest_url( self::NS . '/me/feeds/email-code' ),
 			),
 			'feedBaseUrl'            => PFG_Storage::base_url(),
 			'moreInfoUrl'            => (string) PFG_Settings::get( 'more_info_url' ),
@@ -399,6 +401,14 @@ class PFG_Rest {
 		return rest_ensure_response( $out );
 	}
 
+	/** Email a one-time code to a contact address, before a new feed with that address can be saved. */
+	public static function route_email_code( WP_REST_Request $r ) {
+		$s    = PFG_Auth::load_session();
+		$body = $r->get_json_params();
+		$sent = PFG_Verify::send( (int) $s['account_id'], is_array( $body ) && isset( $body['email'] ) && is_string( $body['email'] ) ? $body['email'] : '' );
+		return is_wp_error( $sent ) ? $sent : rest_ensure_response( array( 'sent' => true, 'minutes' => (int) ( PFG_Verify::TTL / 60 ) ) );
+	}
+
 	public static function route_create( WP_REST_Request $r ) {
 		$s  = PFG_Auth::load_session();
 		$rl = PFG_Auth::rate_limit( 'write', 30, 600, 'acct' . $s['account_id'] );
@@ -436,6 +446,13 @@ class PFG_Rest {
 		$lock = self::payments_lock( $s, $res['model'] );
 		if ( $lock ) {
 			return $lock;
+		}
+		// A new feed is only saved once its contact address has been proved with a one-time code.
+		if ( PFG_Verify::$required ) {
+			$vc = PFG_Verify::check( (int) $s['account_id'], isset( $res['model']['ownerEmail'] ) ? $res['model']['ownerEmail'] : '', isset( $body['emailCode'] ) ? $body['emailCode'] : '' );
+			if ( is_wp_error( $vc ) ) {
+				return $vc;
+			}
 		}
 		$res['model']['created'] = time(); // the server decides the creation date, whatever the browser sent.
 		$status = PFG_Settings::get( 'require_approval' ) ? 'pending' : 'published';
@@ -503,9 +520,14 @@ class PFG_Rest {
 			}
 		}
 		$res['model']['created'] = (int) $feed['created_at']; // never changes after creation.
+		$old_email = PFG_Storage::clean_email( isset( $old['ownerEmail'] ) ? $old['ownerEmail'] : '' );
+		$new_email = PFG_Storage::clean_email( isset( $res['model']['ownerEmail'] ) ? $res['model']['ownerEmail'] : '' );
+		$email_changed = '' !== $new_email && $old_email !== $new_email;
 		$xml = null;
 		if ( 'published' === $feed['status'] ) {
+			PFG_Notify::$quiet = $email_changed; // the change notice below replaces the generic "updated" email.
 			$xml = PFG_Storage::publish( $feed, $res['model'] );
+			PFG_Notify::$quiet = false;
 			if ( is_wp_error( $xml ) ) {
 				return $xml;
 			}
@@ -514,6 +536,9 @@ class PFG_Rest {
 		$row = PFG_Storage::get_feed( (int) $feed['id'] );
 		if ( PFG_Feed::payment_fingerprint( $old ) !== PFG_Feed::payment_fingerprint( $res['model'] ) ) {
 			PFG_Notify::payments_changed( $row, 'changed' );
+		}
+		if ( $email_changed ) {
+			PFG_Notify::owner_email_changed( $row, $old_email, $new_email );
 		}
 		return rest_ensure_response( array_merge( self::feed_summary( $row ), array( 'feed' => $res['model'], 'xml' => $xml ) ) );
 	}
@@ -594,6 +619,7 @@ class PFG_Rest {
 			return new WP_Error( 'pfg_upgrade', 'The account could not be moved.', array( 'status' => 500 ) );
 		}
 		$acc  = PFG_Storage::get_account( (int) $acc['id'] );
+		PFG_Storage::set_key_kind_for_account( (int) $acc['id'], 'signer' );
 		PFG_Notify::account_upgraded( (int) $acc['id'] );
 		$csrf = PFG_Auth::rotate_csrf( (int) $s['session_id'] );
 		return rest_ensure_response( self::session_payload( $acc, $csrf, (int) $s['expires'] ) );

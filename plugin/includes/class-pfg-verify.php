@@ -1,0 +1,76 @@
+<?php
+/**
+ * A one-time code sent to a feed's contact email before a new feed can be saved (TODO 113).
+ *
+ * The code is 6 digits, valid for 15 minutes, can be tried 5 times and is used once. It is stored only as a keyed
+ * hash, tied to the signed-in account and the address, so a code sent for one address or one account is no use for
+ * another. Sending is limited per account and per address.
+ *
+ * @package Publisher_Feed_Generator
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+class PFG_Verify {
+
+	const TTL       = 900;
+	const MAX_TRIES = 5;
+
+	/** Tests switch this off to create feeds without a code; it is always on in the plugin. */
+	public static $required = true;
+
+	private static function key( $account_id, $email ) {
+		return 'pfg_ec_' . hash_hmac( 'sha256', (int) $account_id . '|' . strtolower( $email ), wp_salt( 'auth' ) );
+	}
+
+	private static function hash( $code, $account_id, $email ) {
+		return hash_hmac( 'sha256', $code . '|' . (int) $account_id . '|' . strtolower( $email ), wp_salt( 'auth' ) );
+	}
+
+	/** Make and email a code. @return true|WP_Error */
+	public static function send( $account_id, $email ) {
+		$email = PFG_Storage::clean_email( $email );
+		if ( '' === $email ) {
+			return new WP_Error( 'pfg_bad_email', 'Enter a valid contact email address first.', array( 'status' => 400 ) );
+		}
+		foreach ( array( array( 'ecsend', 5, 'acct' . (int) $account_id ), array( 'ecsend', 5, 'to' . $email ) ) as $l ) {
+			$rl = PFG_Auth::rate_limit( $l[0], $l[1], HOUR_IN_SECONDS, $l[2] );
+			if ( is_wp_error( $rl ) ) {
+				return new WP_Error( 'pfg_rate', 'Too many codes have been sent. Please wait a while and try again.', array( 'status' => 429 ) );
+			}
+		}
+		$code = str_pad( (string) random_int( 0, 999999 ), 6, '0', STR_PAD_LEFT );
+		set_transient( self::key( $account_id, $email ), array( 'h' => self::hash( $code, $account_id, $email ), 'tries' => 0 ), self::TTL );
+		if ( ! PFG_Notify::verification_code( $email, $code ) ) {
+			return new WP_Error( 'pfg_mail', 'The email could not be sent. Please check the address and try again in a little while.', array( 'status' => 502 ) );
+		}
+		return true;
+	}
+
+	/** Check (and use up) a code. @return true|WP_Error */
+	public static function check( $account_id, $email, $code ) {
+		$email = PFG_Storage::clean_email( $email );
+		$code  = is_string( $code ) ? preg_replace( '/\s+/', '', $code ) : '';
+		if ( '' === $code ) {
+			return new WP_Error( 'pfg_email_code_required', 'We need to check your email address first. Enter the code we email to you.', array( 'status' => 403 ) );
+		}
+		$key = self::key( $account_id, $email );
+		$rec = '' === $email ? false : get_transient( $key );
+		if ( ! is_array( $rec ) || empty( $rec['h'] ) ) {
+			return new WP_Error( 'pfg_email_code', 'That code has expired or was sent to a different address. Ask for a new one.', array( 'status' => 403 ) );
+		}
+		if ( (int) $rec['tries'] >= self::MAX_TRIES ) {
+			delete_transient( $key );
+			return new WP_Error( 'pfg_email_code', 'Too many wrong tries. Ask for a new code.', array( 'status' => 403 ) );
+		}
+		if ( ! hash_equals( $rec['h'], self::hash( $code, $account_id, $email ) ) ) {
+			$rec['tries'] = (int) $rec['tries'] + 1;
+			set_transient( $key, $rec, self::TTL );
+			return new WP_Error( 'pfg_email_code', 'That code is not right. Check it and try again.', array( 'status' => 403 ) );
+		}
+		delete_transient( $key ); // used once.
+		return true;
+	}
+}
