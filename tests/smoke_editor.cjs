@@ -529,5 +529,18 @@ ok($('#pfg-f-npub').value === '' && /cannot connect to a signer/.test($('#c').te
   $('#pfg-email-code').value = '222222'; click('Save feed'); await tick();
   ok(created.join() === '111111,222222' && !$('#pfg-email-code'), 'item 113: the right code saves the feed');
 }
+// --- item 115: changing the contact email of a saved feed needs a code too
+{
+  let sent2 = 0, codes = [];
+  const hostU = { sendEmailCode: async () => { sent2++; return {}; }, updateFeed: async (id, feed, code) => { codes.push(code || ''); return { id, slug: 'x', status: 'published', url: 'https://phafe.com/x' }; } };
+  const mU = withRel(w.PFGCore.emptyModel({ defaults: cfg.defaults, platformApplied: cfg.platform })); mU.ownerEmail = 'old@example.com'; mU.title = 'T'; mU.description = 'D';
+  $('#c').innerHTML = ''; w.PFGEditor.render($('#c'), { cfg, model: mU, hosted: { id: 5, slug: 'x', status: 'published', url: 'https://phafe.com/x' }, host: hostU, hostingOn: true, importNotes: [], saveDraft() {}, clearDraft() {}, back() {}, needSignIn() {}, h, btn, note, clear });
+  await tick(); click('Save'); await tick();
+  ok(codes.length === 1 && codes[0] === '' && sent2 === 0 && !$('#pfg-email-code'), 'item 115: saving with the same contact email needs no code');
+  set('#pfg-f-ownerEmail', 'new@example.com'); await tick(); click('Save'); await tick();
+  ok(codes.length === 1 && sent2 === 1 && $('#pfg-email-code'), 'item 115: a changed contact email asks for a code before saving');
+  $('#pfg-email-code').value = '123456'; click('Save feed'); await tick();
+  ok(codes.join() === ',123456', 'item 115: the code is sent with the update');
+}
 console.log(fails ? fails + ' FAILURES' : 'editor smoke test passed'); process.exit(fails ? 1 : 0);
 })();

@@ -649,7 +649,10 @@ unset($_SERVER['HTTP_CF_CONNECTING_IP']); unset($_SERVER['REMOTE_ADDR']);
   ok(code($r) === 200 && $row['owner_email'] === 'new@example.org' && $row['key_kind'] === 'browser', 'item 112: saving again fills it in (here an in-browser key)');
   // contact email changed: both addresses are told, once each, with both addresses listed
   $wpdb->query('DELETE FROM wp_pfg_limits'); $GLOBALS['__mail'] = [];
-  $r = call('PUT', "/me/feeds/$cid", ['feed' => $nopay(['ownerEmail' => 'changed@example.org'])], $H); $ms = $GLOBALS['__mail'];
+  $r = call('PUT', "/me/feeds/$cid", ['feed' => $nopay(['ownerEmail' => 'changed@example.org'])], $H);
+  ok(code($r) === 403 && count($GLOBALS['__mail']) === 0 && $wpdb->get_row("SELECT owner_email FROM wp_pfg_feeds WHERE id = $cid", ARRAY_A)['owner_email'] === 'new@example.org', 'item 115: changing the contact email without a code is refused and nothing changes');
+  call('POST', '/me/feeds/email-code', ['email' => 'changed@example.org'], $H); preg_match('/\b(\d{6})\b/', $GLOBALS['__mail'][0]['body'], $mm); $good = $mm[1]; $GLOBALS['__mail'] = [];
+  $r = call('PUT', "/me/feeds/$cid", ['feed' => $nopay(['ownerEmail' => 'changed@example.org']), 'emailCode' => $good], $H); $ms = $GLOBALS['__mail'];
   $tos = array_map(fn($x) => $x['to'], $ms); sort($tos);
   ok(code($r) === 200 && $tos === ['changed@example.org', 'new@example.org'] && strpos($ms[0]['subject'], 'was changed') !== false && strpos($ms[0]['body'], 'Old address: new@example.org') !== false && strpos($ms[0]['body'], 'New address: changed@example.org') !== false && strpos($ms[1]['body'], 'Old address: new@example.org') !== false, 'item 114: changing the contact email tells the old and the new address, listing both (and no separate "updated" email)');
   $GLOBALS['__mail'] = []; $r = call('PUT', "/me/feeds/$cid", ['feed' => $nopay(['ownerEmail' => 'changed@example.org', 'description' => 'Same address, new text.'])], $H);
