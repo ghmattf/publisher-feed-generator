@@ -148,9 +148,9 @@ ok(!$$('button').some(b => b.textContent === 'New feed'), 'an account that alrea
   ok(rows[0].querySelector('.pfg-badge-ok') && rows[0].querySelector('.pfg-badge').textContent === '2-way confirmed', 'item 90: a confirmed release has the green badge');
   ok(rows[1].querySelector('.pfg-badge-bad') && rows[1].querySelector('.pfg-badge').textContent === 'Not confirmed' && !rows[1].querySelector('img'), 'item 90: an unconfirmed release has the red badge; a non-https image is not shown');
   ok(!rows[2].querySelector('.pfg-badge-ok') && !rows[2].querySelector('.pfg-badge-bad') && rows[2].querySelector('.pfg-badge').textContent === 'Not checked', 'item 90: a release feed that cannot be read is neutral');
-  { const vp = [...$$('.pfg-feed-card button')].find(b => b.textContent === 'View page'); let opened2 = null; const wo = w.open; w.open = (u, n, f) => { opened2 = [u, n, f]; return null; };
+  { const vp = [...$$('.pfg-feed-card button')].find(b => b.textContent === 'View my page'); let opened2 = null; const wo = w.open; w.open = (u, n, f) => { opened2 = [u, n, f]; return null; };
     vp.click(); w.open = wo;
-    ok(!$('.pfg-feed-title') && vp && !vp.disabled && opened2 && opened2[0] === 'https://phafe.com/pubfeed/acme/' && opened2[1] === '_blank' && /noopener/.test(opened2[2]), 'item 107: My feed has a "View page" button (not a title link) that opens the public page'); }
+    ok(!$('.pfg-feed-title') && vp && !vp.disabled && opened2 && opened2[0] === 'https://phafe.com/pubfeed/acme/' && opened2[1] === '_blank' && /noopener/.test(opened2[2]), 'item 107: My feed has a "View my page" button (not a title link) that opens the public page'); }
   ok(rows[3].querySelector('.pfg-badge-warn') && rows[3].querySelector('.pfg-badge').textContent === 'Partial' && !rows[3].querySelector('.pfg-badge-bad') && !rows[3].querySelector('.pfg-badge-ok'), 'item 101: a release that links back with different roles shows an amber "Partial" badge');
   { // item 101: Send details / Show code live on the My feed list
     const ex = rows.map(r => r.nextElementSibling);
