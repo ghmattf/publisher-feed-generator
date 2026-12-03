@@ -86,13 +86,19 @@
     };
   }
   /** Share the details with the release owner: the device's share sheet when there is one, otherwise a new email. */
-  function sendDetailsTo(feed, r, txt, artist, say) {
+  /** The share sheet suits a phone or tablet; on a computer the person expects an email to start. */
+  function canShareHere() {
+    if (typeof navigator === 'undefined' || !navigator.share) return false;
+    try { if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) return true; } catch (e) { /* ignore */ }
+    return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+  }
+  function sendDetailsTo(h, feed, r, txt, artist, say) {
     var msg = detailsMessage(feed, r, txt, artist);
     function viaEmail() { // no share sheet here (a computer): copy the message and open the email app
       copyTextTo(h, msg.body, function () { say('The message was copied. Paste it into a message, or finish it in your email app.'); });
       try { window.location.href = 'mailto:?subject=' + encodeURIComponent(msg.subject) + '&body=' + encodeURIComponent(msg.body); } catch (e) { /* the copy above still worked */ }
     }
-    if (typeof navigator !== 'undefined' && navigator.share) {
+    if (canShareHere()) {
       navigator.share({ title: msg.subject, text: msg.body }).catch(function (e) { if (e && e.name !== 'AbortError') viaEmail(); });
       return;
     }
@@ -124,7 +130,7 @@
     var artist = (res.artist || '').trim();
     var oops = h('span', { class: 'pfg-hint', role: 'status' });
     var b = btn('Copy text', 'pfg-btn-small', function () { copyTextTo(h, txt, function () { b.textContent = 'Copied'; setTimeout(function () { b.textContent = 'Copy text'; }, 1500); }); });
-    var send = btn('Send details to ' + (artist || 'the release owner'), 'pfg-btn-small pfg-btn-primary', function () { sendDetailsTo(feed, r, txt, artist, function (t) { oops.textContent = t; }); });
+    var send = btn('Send details to ' + (artist || 'the release owner'), 'pfg-btn-small pfg-btn-primary', function () { sendDetailsTo(h, feed, r, txt, artist, function (t) { oops.textContent = t; }); });
     var codeId = 'pfg-code-' + idx;
     var codeWrap = h('div', { id: codeId, hidden: true }, [h('div', { class: 'pfg-label', text: 'Text for the release owner to add to their feed' }), h('pre', { class: 'pfg-snippet', text: txt }), h('div', { class: 'pfg-row' }, [b])]);
     var codeBtn = btn('Show code', 'pfg-btn-small', function () {

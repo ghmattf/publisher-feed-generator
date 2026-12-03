@@ -351,7 +351,7 @@
       var actionsEl = h('div', { class: 'pfg-rel-extra' });
       var artistEl = h('span', { class: 'pfg-hint' });
       var badgeEl = h('span', { class: 'pfg-rel-badge' }, [window.PFGEditor.releaseBadge(h, 'checking')]);
-      var main = h('div', { class: 'pfg-rel-main' }, [h('strong', { text: r.title || 'Untitled release' }), artistEl, h('div', { class: 'pfg-rel-roles', text: (r.rel || []).join(', ') })]);
+      var main = h('div', { class: 'pfg-rel-main' }, [h('strong', { text: r.title || 'Untitled release' }), artistEl, h('div', { class: 'pfg-rel-roles', text: (r.rel || []).length ? 'Roles: ' + r.rel.join(', ') : '' })]);
       list.appendChild(h('div', { class: 'pfg-rel-row' }, [
         /^https:\/\//i.test(r.feedImg || '') ? h('img', { class: 'pfg-thumb', src: r.feedImg, alt: 'Cover art for ' + (r.title || 'this release'), width: 40, height: 40, loading: 'lazy', referrerpolicy: 'no-referrer', onerror: function () { this.hidden = true; } }) : null,
         main, badgeEl,
@@ -399,10 +399,11 @@
           ]),
           f.movedTo ? h('div', { class: 'pfg-hint', text: 'Moved to ' + f.movedTo + ' on ' + new Date(f.movedAt * 1000).toISOString().slice(0, 10) }) : null,
           h('div', { class: 'pfg-row' }, [
-            btn('Edit', 'pfg-btn-small', function () { editHosted(f); }),
             btn('View my page', 'pfg-btn-small', function () { window.open(f.pageUrl, '_blank', 'noopener'); }, live && f.pageUrl ? {} : { disabled: true, title: 'Not public yet' }),
+            btn('Edit', 'pfg-btn-small', function () { editHosted(f); }),
             btn('Feed URL', 'pfg-btn-small', function () { openFeedUrl(f); }, live ? {} : { disabled: true, title: 'Not public yet' }),
             btn('Move feed', 'pfg-btn-small', function () { openMove(f); }),
+            h('span', { class: 'pfg-spacer' }),
             btn('Delete', 'pfg-btn-small pfg-btn-danger', function () { deleteHosted(f); }),
           ]),
           releaseList(f),
