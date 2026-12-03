@@ -145,6 +145,7 @@
   function render(container, ctx) {
     var h = ctx.h, btn = ctx.btn, note = ctx.note, clear = ctx.clear, cfg = ctx.cfg;
     var hosted = ctx.hosted; // null (anonymous) or { id|null, slug, status, url }
+    var savedEmail = String((ctx.model && ctx.model.ownerEmail) || '').trim().toLowerCase(); // the contact address as last saved
     var m = JSON.parse(JSON.stringify(ctx.model));
     m.releases = m.releases || [];
     m.persons = m.persons || [];
@@ -893,11 +894,13 @@
       // A saved feed with no release in it is not much use: ask for one first (after any problems with the fields above).
       if (hosted && !m.releases.some(isPopulated)) { needRelease(); return; }
       if (hosted && hosted.dropped && hosted.dropped.length && !hosted.dropOk) { confirmDropped(function () { hosted.dropOk = true; save(); }); return; }
-      if (hosted && !hosted.id && !pendingCode && ctx.host.sendEmailCode) { askEmailCode(r.model.ownerEmail, '', function (c) { pendingCode = c; save(); }); return; }
+      var newEmail = String(r.model.ownerEmail || '').trim().toLowerCase();
+      if (hosted && !pendingCode && ctx.host.sendEmailCode && (!hosted.id || (newEmail && newEmail !== savedEmail))) { askEmailCode(r.model.ownerEmail, '', function (c) { pendingCode = c; save(); }); return; }
       saving = true; saveBtn.disabled = true; dirty = false; setBanner('', 'Saving… your signer may ask you to confirm.'); // edits made while saving set it again
-      var p = hosted.id ? ctx.host.updateFeed(hosted.id, r.model) : ctx.host.createFeed(slug, r.model, pendingCode);
+      var p = hosted.id ? ctx.host.updateFeed(hosted.id, r.model, pendingCode) : ctx.host.createFeed(slug, r.model, pendingCode);
       pendingCode = ''; // a code works once
       p.then(function (res) {
+        savedEmail = String(r.model.ownerEmail || '').trim().toLowerCase();
         hosted.id = res.id; hosted.slug = res.slug; hosted.status = res.status; hosted.url = res.url;
         hosted.dropped = []; hosted.dropOk = false; // the file now holds only what this plugin supports
         saveBtn.textContent = 'Save';

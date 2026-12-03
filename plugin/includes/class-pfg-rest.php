@@ -523,6 +523,12 @@ class PFG_Rest {
 		$old_email = PFG_Storage::clean_email( isset( $old['ownerEmail'] ) ? $old['ownerEmail'] : '' );
 		$new_email = PFG_Storage::clean_email( isset( $res['model']['ownerEmail'] ) ? $res['model']['ownerEmail'] : '' );
 		$email_changed = '' !== $new_email && $old_email !== $new_email;
+		if ( $email_changed && PFG_Verify::$required ) { // a new contact address must be proved with an emailed code.
+			$ck = PFG_Verify::check( (int) $s['account_id'], $new_email, isset( $body['emailCode'] ) ? $body['emailCode'] : '' );
+			if ( is_wp_error( $ck ) ) {
+				return $ck;
+			}
+		}
 		$xml = null;
 		if ( 'published' === $feed['status'] ) {
 			PFG_Notify::$quiet = $email_changed; // the change notice below replaces the generic "updated" email.
