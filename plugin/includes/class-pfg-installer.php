@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 class PFG_Installer {
 
 	const DB_VERSION_OPTION = 'pfg_db_version';
-	const DB_VERSION        = '5';
+	const DB_VERSION        = '6';
 
 	/**
 	 * Table name helper.
@@ -114,10 +114,13 @@ class PFG_Installer {
 				created_at int(10) unsigned NOT NULL,
 				updated_at int(10) unsigned NOT NULL,
 				moved_at int(10) unsigned NOT NULL DEFAULT 0,
+				owner_email varchar(190) NOT NULL DEFAULT '',
+				key_kind varchar(16) NOT NULL DEFAULT '',
 				PRIMARY KEY  (id),
 				UNIQUE KEY slug (slug),
 				UNIQUE KEY guid (guid),
 				KEY account_id (account_id),
+				KEY owner_email (owner_email),
 				KEY status (status)
 			) {$charset};"
 		);

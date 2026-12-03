@@ -33,6 +33,7 @@ require_once PFG_DIR . 'includes/class-pfg-notify.php';
 require_once PFG_DIR . 'includes/class-pfg-rest.php';
 require_once PFG_DIR . 'includes/class-pfg-shortcode.php';
 require_once PFG_DIR . 'includes/class-pfg-page.php';
+require_once PFG_DIR . 'includes/class-pfg-verify.php';
 require_once PFG_DIR . 'includes/class-pfg-admin.php';
 
 register_activation_hook( __FILE__, array( 'PFG_Installer', 'activate' ) );

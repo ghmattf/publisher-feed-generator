@@ -512,5 +512,22 @@ ok($('#pfg-f-npub').value === '' && /cannot connect to a signer/.test($('#c').te
   ok(upd === 1 && backs === 1 && !$('.pfg-overlay') && !/Published at/.test($('#c').textContent), 'item 102: with a release, Save saves and returns to My feed (no "Published at" message)');
   ok(w.PFGCore.lint({ image: '', link: '', npub: '' }).includes('Add a Profile pic so apps can display it.') && !w.PFGCore.lint({ image: '' }).some(x => /feed image/.test(x)), 'item 102: the missing-image advice says "Add a Profile pic so apps can display it."');
 }
+// --- items 112-114: a new hosted feed needs the emailed code
+{
+  let sentTo = [], created = [], fail = true;
+  const hostC = { sendEmailCode: async (e) => { sentTo.push(e); return {}; }, createFeed: async (slug, feed, code) => { created.push(code); if (fail && code === '111111') { const e = new Error('That code is not right.'); e.code = 'pfg_email_code'; throw e; } return { id: 11, slug, status: 'published', url: cfg.feedBaseUrl + slug + '.xml' }; } };
+  const m = withRel(w.PFGCore.emptyModel({ defaults: cfg.defaults, platformApplied: cfg.platform }));
+  $('#c').innerHTML = ''; w.PFGEditor.render($('#c'), { cfg, model: m, hosted: { id: null }, host: hostC, hostingOn: true, importNotes: [], saveDraft() {}, clearDraft() {}, back() {}, needSignIn() {}, h, btn, note, clear });
+  await tick();
+  set('#pfg-f-slug', 'code-test'); set('#pfg-f-title', 'Code Test'); set('#pfg-f-description', 'D'); set('#pfg-f-ownerEmail', 'Own@Example.com'); await tick();
+  click('Save and publish'); await tick();
+  ok(created.length === 0 && sentTo.length === 1 && $('#pfg-email-code'), 'item 113: saving a new feed asks for an emailed code first and saves nothing yet');
+  $('#pfg-email-code').value = '12'; click('Save feed'); await tick();
+  ok(created.length === 0 && /6-digit/.test($('.pfg-overlay').textContent), 'item 113: a short code is not sent');
+  $('#pfg-email-code').value = '111111'; click('Save feed'); await tick();
+  ok(created.join() === '111111' && $('#pfg-email-code') && /not right/.test($('.pfg-overlay').textContent), 'item 113: the code goes with the save; a wrong code reopens the box with the message');
+  $('#pfg-email-code').value = '222222'; click('Save feed'); await tick();
+  ok(created.join() === '111111,222222' && !$('#pfg-email-code'), 'item 113: the right code saves the feed');
+}
 console.log(fails ? fails + ' FAILURES' : 'editor smoke test passed'); process.exit(fails ? 1 : 0);
 })();

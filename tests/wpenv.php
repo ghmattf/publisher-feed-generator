@@ -29,6 +29,7 @@ function add_action(){} function add_filter(){} function add_shortcode(){} funct
 $GLOBALS['__opts'] = []; $GLOBALS['__tr'] = [];
 function get_option($k, $d = false){ return $GLOBALS['__opts'][$k] ?? $d; } function update_option($k, $v){ $GLOBALS['__opts'][$k] = $v; return true; } function delete_option($k){ unset($GLOBALS['__opts'][$k]); }
 function get_transient($k){ return $GLOBALS['__tr'][$k] ?? false; } function set_transient($k, $v){ $GLOBALS['__tr'][$k] = $v; return true; }
+function delete_transient($k){ unset($GLOBALS['__tr'][$k]); return true; }
 $UP = sys_get_temp_dir() . '/pfg_uploads_' . getmypid(); if (is_dir($UP)) { exec('rm -rf ' . escapeshellarg($UP)); } @mkdir($UP, 0755, true); $GLOBALS['__up'] = $UP; // clean every run: a leftover from an earlier process with the same pid would make feed names get numbered
 function wp_get_upload_dir(){ return ['basedir' => $GLOBALS['__up'], 'baseurl' => 'https://phafe.com/wp-content/uploads', 'path' => $GLOBALS['__up'], 'url' => 'https://phafe.com/wp-content/uploads', 'error' => false]; }
 if(!defined('WP_CONTENT_DIR')) define('WP_CONTENT_DIR', $GLOBALS['__up'] . '/wp-content');
@@ -43,7 +44,7 @@ class FakeWpdb {
       'accounts' => 'id INTEGER PRIMARY KEY AUTOINCREMENT, pubkey TEXT UNIQUE NOT NULL, status TEXT NOT NULL DEFAULT "active", kind TEXT NOT NULL DEFAULT "signer", created_at INT NOT NULL, last_login INT NOT NULL DEFAULT 0',
       'sessions' => 'id INTEGER PRIMARY KEY AUTOINCREMENT, token_hash TEXT UNIQUE NOT NULL, csrf_hash TEXT NOT NULL, account_id INT NOT NULL, created_at INT NOT NULL, expires INT NOT NULL',
       'nonces' => 'nonce_hash TEXT PRIMARY KEY, expires INT NOT NULL',
-      'feeds' => 'id INTEGER PRIMARY KEY AUTOINCREMENT, account_id INT NOT NULL, slug TEXT UNIQUE NOT NULL, guid TEXT UNIQUE NOT NULL, title TEXT NOT NULL DEFAULT "", status TEXT NOT NULL DEFAULT "pending", data TEXT NOT NULL, created_at INT NOT NULL, updated_at INT NOT NULL, moved_at INT NOT NULL DEFAULT 0',
+      'feeds' => 'id INTEGER PRIMARY KEY AUTOINCREMENT, account_id INT NOT NULL, slug TEXT UNIQUE NOT NULL, guid TEXT UNIQUE NOT NULL, title TEXT NOT NULL DEFAULT "", status TEXT NOT NULL DEFAULT "pending", data TEXT NOT NULL, created_at INT NOT NULL, updated_at INT NOT NULL, moved_at INT NOT NULL DEFAULT 0, owner_email TEXT NOT NULL DEFAULT "", key_kind TEXT NOT NULL DEFAULT ""',
       'limits' => 'bk TEXT PRIMARY KEY, hits INT NOT NULL DEFAULT 0, expires INT NOT NULL',
     ] as $t => $cols) $this->pdo->exec("CREATE TABLE wp_pfg_$t ($cols)"); }
   function get_charset_collate(){ return ''; }
@@ -59,6 +60,7 @@ class FakeWpdb {
 }
 $wpdb = new FakeWpdb();
 $GLOBALS['__http'] = null; $GLOBALS['__httplog'] = [];
+function wp_salt($s = 'auth'){ return 'test-salt-' . $s; }
 function home_url($p = ''){ return 'https://phafe.com' . $p; } function site_url(){ return 'https://phafe.com'; }
 $GLOBALS['__mail'] = [];
 function wp_mail($to, $subject, $body){ $GLOBALS['__mail'][] = ['to' => $to, 'subject' => $subject, 'body' => $body]; return true; }
@@ -69,5 +71,5 @@ if (!defined('HOUR_IN_SECONDS')) define('HOUR_IN_SECONDS', 3600);
 function __http($kind, $url, $a){ $GLOBALS['__httplog'][] = [$kind, $url, $a]; $f = $GLOBALS['__http']; return $f ? $f($url, $a) : new WP_Error('x', 'no http'); }
 function wp_safe_remote_get($u, $a = []){ return __http('safe', $u, $a); } function wp_remote_get($u, $a = []){ return __http('plain', $u, $a); }
 function wp_remote_retrieve_response_code($r){ return $r['code'] ?? 0; } function wp_remote_retrieve_body($r){ return $r['body'] ?? ''; }
-foreach (['settings','installer','nostr','feed','xml','storage','auth','lookup','notify','rest','page'] as $c) require PFG_DIR . "includes/class-pfg-$c.php";
+foreach (['settings','installer','nostr','feed','xml','storage','auth','lookup','notify','rest','page','verify'] as $c) require PFG_DIR . "includes/class-pfg-$c.php";
 function pfg_hosting_available(){ return extension_loaded('gmp') && PFG_Settings::get('hosting_enabled'); }

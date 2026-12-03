@@ -412,7 +412,7 @@ class PFG_Storage {
 		global $wpdb;
 		$f = PFG_Installer::table( 'feeds' );
 		$a = PFG_Installer::table( 'accounts' );
-		return $wpdb->get_results( "SELECT f.id, f.slug, f.guid, f.title, f.status, f.created_at, f.updated_at, f.moved_at, f.data, f.account_id, a.pubkey, a.status AS account_status FROM {$f} f LEFT JOIN {$a} a ON a.id = f.account_id ORDER BY f.id DESC LIMIT 500", ARRAY_A ); // phpcs:ignore
+		return $wpdb->get_results( "SELECT f.id, f.slug, f.guid, f.title, f.status, f.created_at, f.updated_at, f.moved_at, f.owner_email, f.key_kind, f.data, f.account_id, a.pubkey, a.status AS account_status FROM {$f} f LEFT JOIN {$a} a ON a.id = f.account_id ORDER BY f.id DESC LIMIT 500", ARRAY_A ); // phpcs:ignore
 	}
 
 	/** Record that a feed was moved to a new address (the time it was moved). */
@@ -447,25 +447,49 @@ class PFG_Storage {
 				'data'       => wp_json_encode( $model ),
 				'created_at' => $now,
 				'updated_at' => $now,
+				'owner_email' => self::clean_email( isset( $model['ownerEmail'] ) ? $model['ownerEmail'] : '' ),
+				'key_kind'   => self::account_kind( (int) $account_id ),
 			),
-			array( '%d', '%s', '%s', '%s', '%s', '%s', '%d', '%d' )
+			array( '%d', '%s', '%s', '%s', '%s', '%s', '%d', '%d', '%s', '%s' )
 		);
 		return $ok ? (int) $wpdb->insert_id : 0;
 	}
 
+	/** A contact address for the admin list and for finding a feed by its owner: lower case, or '' if it is not an address. */
+	public static function clean_email( $e ) {
+		$e = strtolower( trim( (string) $e ) );
+		return strlen( $e ) <= 190 && preg_match( '/^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$/', $e ) ? $e : '';
+	}
+
+	/** 'browser' (a key kept in the browser), 'signer' (a signer app or extension) or '' when the account is not known. */
+	public static function account_kind( $account_id ) {
+		$acc = $account_id ? self::get_account( (int) $account_id ) : null;
+		return $acc && ! empty( $acc['kind'] ) ? (string) $acc['kind'] : '';
+	}
+
+	/** Saving a feed records its contact address and the kind of key its account uses (old feeds fill in when re-saved). */
 	public static function update_feed_data( $id, $model ) {
 		global $wpdb;
+		$row = self::get_feed( (int) $id );
 		return false !== $wpdb->update(
 			PFG_Installer::table( 'feeds' ),
 			array(
-				'title'      => mb_substr( $model['title'], 0, 200 ),
-				'data'       => wp_json_encode( $model ),
-				'updated_at' => time(),
+				'title'       => mb_substr( $model['title'], 0, 200 ),
+				'data'        => wp_json_encode( $model ),
+				'updated_at'  => time(),
+				'owner_email' => self::clean_email( isset( $model['ownerEmail'] ) ? $model['ownerEmail'] : '' ),
+				'key_kind'    => self::account_kind( $row ? (int) $row['account_id'] : 0 ),
 			),
 			array( 'id' => (int) $id ),
-			array( '%s', '%s', '%d' ),
+			array( '%s', '%s', '%d', '%s', '%s' ),
 			array( '%d' )
 		);
+	}
+
+	/** An account's key kind changed (browser key upgraded to a signer): feeds that already record it follow. */
+	public static function set_key_kind_for_account( $account_id, $kind ) {
+		global $wpdb;
+		$wpdb->query( $wpdb->prepare( 'UPDATE ' . PFG_Installer::table( 'feeds' ) . " SET key_kind = %s WHERE account_id = %d AND key_kind <> ''", $kind, (int) $account_id ) ); // phpcs:ignore
 	}
 
 	public static function set_feed_status( $id, $status ) {
