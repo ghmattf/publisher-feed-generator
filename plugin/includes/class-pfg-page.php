@@ -377,7 +377,7 @@ class PFG_Page {
 		}
 		$b .= '<div class="wrap hero-in">';
 		$b .= $image ? '<img class="cover" src="' . esc_url( $image ) . '" alt="Profile picture of ' . esc_attr( $title ) . '" width="176" height="176">' : '<div class="cover ph" aria-hidden="true">' . esc_html( self::initial( $title ) ) . '</div>';
-		$b .= '<div class="hero-text"><p class="kicker">Publisher feed</p><h1>' . esc_html( $title ) . '</h1>';
+		$b .= '<div class="hero-text"><p class="kicker">Publisher feed for</p><h1>' . esc_html( $title ) . '</h1>';
 		if ( '' !== $author && $author !== $title ) {
 			$b .= '<p class="by">' . esc_html( $author ) . '</p>';
 		}
@@ -410,10 +410,10 @@ class PFG_Page {
 				$chk   = is_array( $checks ) && isset( $checks[ $g ] ) ? $checks[ $g ] : array( 'status' => 'unknown', 'artist' => '' );
 				$link  = home_url( '/musiclink/?album=' . rawurlencode( $g ) );
 				$b    .= '<li class="rel" data-guid="' . esc_attr( $g ) . '">';
-				$b    .= '<a class="artlink" href="' . esc_url( $link ) . '" aria-label="' . esc_attr( $rt ) . '">';
+				$b    .= '<a class="artlink" href="' . esc_url( $link ) . '" target="_blank" rel="noopener" aria-label="' . esc_attr( $rt ) . '">';
 				$b    .= $img ? '<img class="art" loading="lazy" src="' . esc_url( $img ) . '" alt="Cover art for ' . esc_attr( $rt ) . '" width="300" height="300">' : '<div class="art ph" aria-hidden="true">' . esc_html( self::initial( $rt ) ) . '</div>';
 				$b    .= '</a>';
-				$b    .= '<a class="rt" href="' . esc_url( $link ) . '"><span class="rt-t">' . esc_html( $rt ) . '</span><span class="rt-by">' . ( '' !== $chk['artist'] ? ' by ' . esc_html( $chk['artist'] ) : '' ) . '</span></a>';
+				$b    .= '<a class="rt" href="' . esc_url( $link ) . '" target="_blank" rel="noopener"><span class="rt-t">' . esc_html( $rt ) . '</span><span class="rt-by">' . ( '' !== $chk['artist'] ? 'by ' . esc_html( $chk['artist'] ) : '' ) . '</span></a>';
 				$b    .= '<div class="stat">' . ( $pending ? '<span class="badge wait">Checking…</span>' : self::badge( $chk['status'] ) ) . '</div>';
 				if ( ! empty( $r['rel'] ) && is_array( $r['rel'] ) ) {
 					$b .= '<div class="chips">';
@@ -437,12 +437,7 @@ class PFG_Page {
 			}
 			$b .= '</ul></section>';
 		}
-		$b .= '<section class="card feedbox"><h2>Feed address</h2><p class="muted">Add this to a podcast or music app, or give it to anyone who needs to link to this publisher.</p>';
-		$b .= '<div class="addr"><code>' . esc_html( $xml ) . '</code></div><div class="actions"><button class="btn" type="button" data-copy="' . esc_attr( $xml ) . '">Copy feed address</button><a class="btn" href="' . esc_url( $xml ) . '" rel="noopener">Open feed</a></div>';
-		if ( ! empty( $feed['guid'] ) ) {
-			$b .= '<p class="muted small">Feed GUID: <code>' . esc_html( $feed['guid'] ) . '</code></p>';
-		}
-		$b .= '</section></main>';
+		$b .= '</main>';
 		return self::shell( $title, $head, $b );
 	}
 
@@ -466,7 +461,7 @@ if(R&&R.getAttribute('data-src')&&window.fetch){
 var L={confirmed:['ok','2-way confirmed'],'rel-mismatch':['warn','Partial'],missing:['bad','Not confirmed']};
 fetch(R.getAttribute('data-src'),{credentials:'omit'}).then(function(r){return r.json();}).then(function(j){var c=(j&&j.releases)||{};
 [].forEach.call(R.querySelectorAll('.rel'),function(li){var x=c[li.getAttribute('data-guid')]||{},st=li.querySelector('.stat'),by=li.querySelector('.rt-by');
-if(by&&x.artist){by.textContent=' by '+x.artist;}
+if(by&&x.artist){by.textContent='by '+x.artist;}
 var l=L[x.status];st.textContent='';if(l){var b=d.createElement('span');b.className='badge '+l[0];b.textContent=l[1];st.appendChild(b);}});
 }).catch(function(){[].forEach.call(R.querySelectorAll('.stat'),function(e){e.textContent='';});});}
 })();
@@ -503,7 +498,7 @@ h2{font-size:1.15rem;margin-bottom:12px}.count{font-weight:600;font-size:.85rem;
 .notice{background:var(--chip);color:var(--chipfg);border-radius:14px;padding:14px 18px;overflow-wrap:anywhere}
 .grid{list-style:none;margin:0;padding:0;display:grid;gap:18px;grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}
 .rel{min-width:0}.artlink{display:block;border-radius:14px}.artlink:focus-visible,.rt:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
-.rt{display:block;color:inherit;text-decoration:none}.rt:hover .rt-t{text-decoration:underline}.rt-by{font-weight:500;color:var(--muted)}
+.rt{display:block;color:inherit;text-decoration:none}.rt:hover .rt-t{text-decoration:underline}.rt-by{display:block;font-weight:500;color:var(--muted)}
 .stat{margin-top:8px;min-height:0}.stat:empty{display:none}
 .badge{display:inline-block;border-radius:999px;padding:3px 10px;font-size:.76rem;font-weight:700}.badge.ok{background:#dff5e8;color:#0b6b3a}.badge.warn{background:#fff0d1;color:#8a5a00}.badge.bad{background:#fde3e3;color:#a32020}.badge.wait{background:var(--chip);color:var(--muted);font-weight:600}.art{display:block;width:100%;height:auto;aspect-ratio:1/1;object-fit:cover;border-radius:14px;background:var(--line);box-shadow:var(--shadow)}
 .art.ph{font-size:3rem}.rt{margin-top:10px;font-weight:650;line-height:1.25;overflow-wrap:anywhere}

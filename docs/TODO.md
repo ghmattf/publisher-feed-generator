@@ -30,4 +30,3 @@ Findings from the owner-requested security review. Do not implement until the ow
 
 
 
-108. (Owner 2026-12-03) (1) Invite link (?credit=GUID&roles=...): if the release is already in the feed, do not show the "Congratulations!" message. (2) My feed: button text "View my page". (3) Public page: "Publisher feed for"; remove the Feed address section; "by <artist>" on a new line; musiclink links open in a new tab.

@@ -62,11 +62,13 @@
   /* ---------------- credit invitation (?credit=<feed GUID>) ---------------- */
   var credit = null; // {guid, pending, title, artist, image, feedUrl, medium}; pending until Music Index has answered
   var creditShown = true, creditWatchers = [];
+  var knownReleaseGuids = {}; // release feed GUIDs already in the signed-in person's feed
   var creditEl = h('div');
   root.insertBefore(creditEl, kindEl); // above the "signed in with a key kept in this browser" reminder
   function renderCredit() {
     clear(creditEl);
     if (!credit || !creditShown) return;
+    if (knownReleaseGuids[String(credit.guid || '').toLowerCase()]) return; // already added: nothing to congratulate
     var detail = credit.pending ? 'Someone wants to credit you.' : (credit.artist || 'Someone') + ' wants to credit you for your work on ' + credit.title + '.';
     creditEl.appendChild(note('ok', h('div', { class: 'pfg-row' }, [
       h('div', {}, [h('strong', { text: 'Congratulations!' }), h('br'), h('span', { text: detail })]),
@@ -368,6 +370,8 @@
   function feedsBox() {
     var wrap = h('div', { class: 'pfg-feeds' }, [h('h2', { text: 'My feed' }), h('p', { text: 'Loading…' })]);
     Host.listFeeds().then(function (feeds) {
+      feeds.forEach(function (f) { (f.releases || []).forEach(function (r) { if (r && r.feedGuid) knownReleaseGuids[String(r.feedGuid).toLowerCase()] = true; }); });
+      renderCredit();
       var jump = autoNewFeed && !feeds.length && !draftStore.load();
       autoNewFeed = false;
       if (jump) { // no feeds and no draft to resume: go straight to creating the first feed
@@ -396,7 +400,7 @@
           f.movedTo ? h('div', { class: 'pfg-hint', text: 'Moved to ' + f.movedTo + ' on ' + new Date(f.movedAt * 1000).toISOString().slice(0, 10) }) : null,
           h('div', { class: 'pfg-row' }, [
             btn('Edit', 'pfg-btn-small', function () { editHosted(f); }),
-            btn('View page', 'pfg-btn-small', function () { window.open(f.pageUrl, '_blank', 'noopener'); }, live && f.pageUrl ? {} : { disabled: true, title: 'Not public yet' }),
+            btn('View my page', 'pfg-btn-small', function () { window.open(f.pageUrl, '_blank', 'noopener'); }, live && f.pageUrl ? {} : { disabled: true, title: 'Not public yet' }),
             btn('Feed URL', 'pfg-btn-small', function () { openFeedUrl(f); }, live ? {} : { disabled: true, title: 'Not public yet' }),
             btn('Move feed', 'pfg-btn-small', function () { openMove(f); }),
             btn('Delete', 'pfg-btn-small pfg-btn-danger', function () { deleteHosted(f); }),
