@@ -152,6 +152,9 @@ ok(!$$('button').some(b => b.textContent === 'New feed'), 'an account that alrea
     vp.click(); w.open = wo;
     ok(!$('.pfg-feed-title') && vp && !vp.disabled && opened2 && opened2[0] === 'https://phafe.com/pubfeed/acme/' && opened2[1] === '_blank' && /noopener/.test(opened2[2]), 'item 107: My feed has a "View my page" button (not a title link) that opens the public page'); }
   ok(rows[3].querySelector('.pfg-badge-warn') && rows[3].querySelector('.pfg-badge').textContent === 'Partial' && !rows[3].querySelector('.pfg-badge-bad') && !rows[3].querySelector('.pfg-badge-ok'), 'item 101: a release that links back with different roles shows an amber "Partial" badge');
+  { const card = $('.pfg-feed-card'); const names = [...card.querySelectorAll(':scope > .pfg-row > button, :scope > .pfg-row > span')].map(e => e.textContent || (e.className.includes('pfg-spacer') ? '|' : ''));
+    ok(names.indexOf('View my page') < names.indexOf('Edit') && names.indexOf('|') === names.indexOf('Delete') - 1 && names.indexOf('Delete') === names.length - 1, 'item 109: View my page comes before Edit and Delete is pushed to the right'); }
+  ok(/Roles: producer/.test(rows[1].textContent), 'item 109: a release shows "Roles: <roles>"');
   { // item 101: Send details / Show code live on the My feed list
     const ex = rows.map(r => r.nextElementSibling);
     const bt = e => [...e.querySelectorAll('button')].map(b => b.textContent);
@@ -165,6 +168,11 @@ ok(!$$('button').some(b => b.textContent === 'New feed'), 'an account that alrea
     const codeWrap = ex[1].querySelector('[id^="pfg-code-"]'); const sb = [...ex[1].querySelectorAll('button')].find(b => /Show code|Hide code/.test(b.textContent));
     ok(codeWrap.hidden && /feedGuid="a9ce0ee9/.test(codeWrap.querySelector('pre').textContent) && /feedUrl="https:\/\/phafe\.com\/acme\.xml"/.test(codeWrap.querySelector('pre').textContent), 'item 101: the owner text and code are hidden at first and hold this feed\'s GUID and address');
     sb.click(); ok(!codeWrap.hidden && sb.textContent === 'Hide code' && sb.getAttribute('aria-expanded') === 'true', 'item 101: Show code reveals them'); sb.click(); ok(codeWrap.hidden && sb.textContent === 'Show code', 'item 101: Hide code hides them again');
+    // on a computer (share exists but the pointer is not touch) the message is copied and an email starts, not the share sheet
+    { let sh = 0; Object.defineProperty(w.navigator, 'share', { configurable: true, value: () => { sh++; return Promise.resolve(); } }); w.matchMedia = () => ({ matches: false });
+      [...ex[1].querySelectorAll('button')].find(b => /^Send details/.test(b.textContent)).click(); await tick();
+      ok(sh === 0 && /The message was copied/.test(ex[1].textContent), 'item 109: on a computer "Send details" starts an email (message copied), not the share sheet'); delete w.navigator.share; }
+    w.matchMedia = () => ({ matches: true });
     let shared = null; Object.defineProperty(w.navigator, 'share', { configurable: true, value: (d) => { shared = d; return Promise.resolve(); } });
     [...ex[1].querySelectorAll('button')].find(b => /^Send details/.test(b.textContent)).click(); await tick();
     ok(shared && /Please link back to Acme/.test(shared.title) && /<podcast:remoteItem/.test(shared.text) && /producer/.test(shared.text), 'item 101: Send details shares the message with the code'); delete w.navigator.share;

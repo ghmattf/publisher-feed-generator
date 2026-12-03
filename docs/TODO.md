@@ -31,5 +31,4 @@ Findings from the owner-requested security review. Do not implement until the ow
 
 
 
-109. (Owner 2026-12-03) My feed screen: (1) "Send details to..." should open an email on a computer (share sheet only on phones/tablets); (2) "View my page" button before "Edit"; (3) "Delete" button right-justified; (4) the roles of a release shown as "Roles: <roles>".
 110. Process for adopting a feed (owner 2026-12-03): require Nostr login, ask for the feed owner's email and send a one-time code; add a "Can't access my account" section to the Get started screen. TODO only, not started.
