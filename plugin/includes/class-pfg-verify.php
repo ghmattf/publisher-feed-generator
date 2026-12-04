@@ -18,6 +18,13 @@ class PFG_Verify {
 	const TTL       = 900;
 	const MAX_TRIES = 5;
 
+	/* How many codes may be sent. Accounts cost nothing to make, so the per-address and whole-site caps matter most. */
+	const PER_ACCOUNT_HOUR = 5;
+	const PER_EMAIL_HOUR   = 5;
+	const PER_IP_HOUR      = 10;
+	const PER_IP_DAY       = 20;
+	const SITE_DAY         = 100;
+
 	/** Tests switch this off to create feeds without a code; it is always on in the plugin. */
 	public static $required = true;
 
@@ -35,8 +42,16 @@ class PFG_Verify {
 		if ( '' === $email ) {
 			return new WP_Error( 'pfg_bad_email', 'Enter a valid contact email address first.', array( 'status' => 400 ) );
 		}
-		foreach ( array( array( 'ecsend', 5, 'acct' . (int) $account_id ), array( 'ecsend', 5, 'to' . $email ) ) as $l ) {
-			$rl = PFG_Auth::rate_limit( $l[0], $l[1], HOUR_IN_SECONDS, $l[2] );
+		$ip     = PFG_Auth::ip_bucket( PFG_Auth::client_ip() );
+		$limits = array( // in this order: a refused request must not use up the allowance of an address or of the site.
+			array( 'ecsend_ip', self::PER_IP_HOUR, HOUR_IN_SECONDS, 'ip' . $ip ),
+			array( 'ecsend_ipday', self::PER_IP_DAY, DAY_IN_SECONDS, 'ip' . $ip ),
+			array( 'ecsend', self::PER_ACCOUNT_HOUR, HOUR_IN_SECONDS, 'acct' . (int) $account_id ),
+			array( 'ecsend', self::PER_EMAIL_HOUR, HOUR_IN_SECONDS, 'to' . $email ),
+			array( 'ecsend_site', self::SITE_DAY, DAY_IN_SECONDS, 'site' ),
+		);
+		foreach ( $limits as $l ) {
+			$rl = PFG_Auth::rate_limit( $l[0], $l[1], $l[2], $l[3] );
 			if ( is_wp_error( $rl ) ) {
 				return new WP_Error( 'pfg_rate', 'Too many codes have been sent. Please wait a while and try again.', array( 'status' => 429 ) );
 			}

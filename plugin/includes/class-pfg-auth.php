@@ -78,6 +78,21 @@ class PFG_Auth {
 	}
 
 	/**
+	 * What per-address limits count against: an IPv4 address as it is, an IPv6 address by its /64 network (one
+	 * subscriber usually holds the whole /64, so single addresses cost nothing to change).
+	 */
+	public static function ip_bucket( $ip ) {
+		$b = @inet_pton( (string) $ip );
+		if ( false === $b || 16 !== strlen( $b ) ) {
+			return (string) $ip;
+		}
+		if ( str_repeat( "\0", 10 ) . "\xff\xff" === substr( $b, 0, 12 ) ) {
+			return inet_ntop( substr( $b, 12 ) ); // an IPv4 address written as IPv6.
+		}
+		return inet_ntop( substr( $b, 0, 8 ) . str_repeat( "\0", 8 ) ) . '/64';
+	}
+
+	/**
 	 * Fixed-window rate limit. Returns true when allowed, a WP_Error when not.
 	 *
 	 * The count lives in its own table (one row per bucket and caller) and every change is a
@@ -86,7 +101,7 @@ class PFG_Auth {
 	 */
 	public static function rate_limit( $bucket, $max, $window, $who = null ) {
 		global $wpdb;
-		$who  = null === $who ? self::client_ip() : $who;
+		$who  = null === $who ? self::ip_bucket( self::client_ip() ) : $who;
 		$key  = substr( hash( 'sha256', $bucket . '|' . $who ), 0, 32 );
 		$t    = PFG_Installer::table( 'limits' );
 		$now  = time();
@@ -215,6 +230,17 @@ class PFG_Auth {
 			'csrf'    => $csrf,
 			'expires' => $expires,
 		);
+	}
+
+	/**
+	 * End every session of an account and start one new one for this request (used when the account's key changes).
+	 *
+	 * @return array array( account, csrf, expires )
+	 */
+	public static function restart_sessions( $account_id ) {
+		self::destroy_account_sessions( (int) $account_id );
+		self::$session = null;
+		return self::create_session( PFG_Storage::get_account( (int) $account_id ) );
 	}
 
 	private static function set_cookie( $value, $expires ) {

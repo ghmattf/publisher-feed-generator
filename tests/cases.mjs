@@ -68,6 +68,7 @@ add('long fields', { ...base(), title: 'T'.repeat(201), author: 'A'.repeat(201),
 add('unicode length', { ...base(), title: '🎵'.repeat(200) }, hosted);
 add('language case', { ...base(), language: 'EN-AU' }, hosted);
 add('url with spaces', { ...base(), link: 'https://phafe.com/a b' }, hosted);
+['x@a,b.example', 'x;y@a.example', 'a@b_c.example', 'a@-b.example', 'a@b..example', 'jöe@example.com', 'a'.repeat(186) + '@b.co', 'a'.repeat(185) + '@b.co', 'First.Last+tag@sub.example-site.co'].forEach((e, i) => add('hosted contact email ' + i, { ...base(), ownerEmail: e }, hosted));
 add('url with creds', { ...base(), link: 'https://user:pw@phafe.com/' }, hosted);
 add('http website and image allowed', { ...base(), link: 'http://phafe.com', image: 'http://phafe.com/img/phafe.png' }, hosted);
 add('http uppercase scheme', { ...base(), guid: G3, feedUrl: 'https://example.com/pub.xml', value: { ...base().value, recipients: [{ name: 'Phafe', address: 'phafe@getalby.com', split: 100, type: 'lnaddress' }] }, link: 'HTTP://phafe.com/Path', image: 'HTTPS://phafe.com/a.png' }, anon);
