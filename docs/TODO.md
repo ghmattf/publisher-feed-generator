@@ -36,7 +36,6 @@ Findings from the owner-requested security review. Do not implement until the ow
 
 ## New (2026-12-05)
 
-116. Fix A (security check 2026-12-04). (Owner, 2026-12-05.)
 117. Fix B (security check 2026-12-04). (Owner, 2026-12-05.)
 118. Fix C (security check 2026-12-04). (Owner, 2026-12-05.)
 119. Fix D (security check 2026-12-04). (Owner, 2026-12-05.)
