@@ -705,7 +705,6 @@
     /* receiving payment (below Releases, 2026-11-24) */
     var lockNote = h('div', { class: 'pfg-note' }, [
       'Payments are not supported when you sign in with a key kept in this browser. To set up payments, use a signer app or a browser extension.',
-      ' ', ctx.showKeyReminder ? h('a', { href: '#', class: 'pfg-more', text: 'More...', onclick: function (ev) { ev.preventDefault(); ctx.showKeyReminder(); } }) : null,
     ]);
     var payments = ctx.paymentsLocked ? section('Receiving payment', false, [lockNote]) : section('Receiving payment', false, [
       h('p', { class: 'pfg-hint', text: 'Optional. Who receives value (streaming sats and boosts) sent to this feed. If you add anyone, the splits must add up to the total shown.' }),

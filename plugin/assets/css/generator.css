@@ -178,10 +178,6 @@ body.admin-bar .pfg-ftabs { top: var(--pfg-sticky-top, 32px); }
 .pfg-dropped-detail { max-height: 40vh; overflow: auto; margin-top: 10px; }
 .pfg-dropped-detail pre { white-space: pre-wrap; word-break: break-all; margin: 4px 0 10px; }
 
-/* Brief green flash (twice) to point at a message */
-@keyframes pfg-flash { 0%, 100% { background: var(--pfg-warn-bg); } 25%, 75% { background: var(--pfg-ok-bg); box-shadow: 0 0 0 2px var(--pfg-ok); } 50% { background: var(--pfg-warn-bg); box-shadow: none; } }
-.pfg-app .pfg-note.pfg-flash { animation: pfg-flash 0.75s ease-in-out 2; }
-
 /* Small arrow to fold a release, like the arrow of the sections */
 .pfg-app .pfg-arrow { background: none; border: 0; padding: 0 6px; font-size: 1em; line-height: 1; cursor: pointer; color: inherit; min-width: 1.4em; }
 .pfg-app .pfg-fold-title { cursor: pointer; }

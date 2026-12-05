@@ -379,9 +379,8 @@ getBtn().click(); await tick();
 ok($('#pfg-f-npub').value === '' && /cannot connect to a signer/.test($('#c').textContent), 'no signer available: helpful message instead of a dead button');
 {
   const host3 = { getSession: () => ({ kind: 'browser', pubkey: 'ab', npub: 'npub1x' }) };
-  { let shown = 0; $('#c').innerHTML = ''; w.PFGEditor.render($('#c'), { cfg, model: withRel(w.PFGCore.emptyModel({ defaults: cfg.defaults })), hosted: { id: null }, host: host3, hostingOn: true, paymentsLocked: true, showKeyReminder: () => shown++, importNotes: [], saveDraft() {}, clearDraft() {}, back() {}, needSignIn() {}, h, btn, note, clear });
-    const more = [...$$('#c a')].find(a => a.textContent === 'More...'); more.dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true }));
-    ok(!!more && shown === 1 && ![...$$('#c a')].some(a => a.textContent === 'More information'), 'payments note: "More..." link asks the page to show the key reminder'); }
+  { $('#c').innerHTML = ''; w.PFGEditor.render($('#c'), { cfg, model: withRel(w.PFGCore.emptyModel({ defaults: cfg.defaults })), hosted: { id: null }, host: host3, hostingOn: true, paymentsLocked: true, importNotes: [], saveDraft() {}, clearDraft() {}, back() {}, needSignIn() {}, h, btn, note, clear });
+    ok(/Payments are not supported/.test($('#c').textContent) && ![...$$('#c a')].some(a => a.textContent === 'More...'), 'TODO 123: the payments note has no "More..." link'); }
 }
 // --- releases: existing ones start collapsed, only one is open at a time, the open one is scrolled to
 {

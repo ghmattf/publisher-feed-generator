@@ -204,9 +204,11 @@ ok($$('button').find(b => b.textContent === 'Upgrade my sign-in').closest('.pfg-
 ok($('.pfg-who').textContent === 'Signed in with local browser key' && !/npub1/.test($('.pfg-bar').textContent), 'item 93: a browser-key sign-in says "Signed in with local browser key", not an npub');
 await tick(); await tick(); w.PFGHosting.getFeed = async () => ({ id: 7, feed: {}, xml: '' }); click('Edit'); await tick(); await tick(); delete w.PFGHosting.getFeed;
 ok(opened.hosted && opened.hosted.id && !$$('button').some(b => b.textContent === 'Upgrade my sign-in') && !/account tied to your browser\. Create a FREE account/.test(w.document.body.textContent), 'TODO 121: the Edit feed screen shows no upgrade message');
-ok(opened.showKeyReminder === null, 'TODO 121: and the payments note gets no "More..." link to it');
 opened.back(); await tick(); await tick();
 ok($$('button').some(b => b.textContent === 'Upgrade my sign-in'), 'TODO 121: back on My feed the message is shown again');
+{ const keep = listed; listed = []; opened.back(); await tick(); await tick(); click('New feed');
+  ok(opened.hosted && opened.hosted.id === null && !$$('button').some(b => b.textContent === 'Upgrade my sign-in') && !/account tied to your browser\. Create a FREE account/.test(w.document.body.textContent), 'TODO 123: the New feed screen shows no upgrade message');
+  listed = keep; opened.back(); await tick(); await tick(); }
 click('Upgrade my sign-in'); ok($('.pfg-overlay') && /Upgrade your sign-in/.test($('.pfg-overlay h2').textContent) && !tabNames().includes('Create account') && !tabNames().includes('This browser'), 'upgrade window offers only signer app / extension tabs');
 click('Sign in with extension'); await tick(); await tick();
 ok(w.PFGHosting.upgraded === 1 && !$('.pfg-overlay') && /Your account now uses your signer/.test(w.document.body.textContent) && !$$('button').some(b => b.textContent === 'Upgrade my sign-in'), 'upgrade: window closes, success message shown, reminder gone');

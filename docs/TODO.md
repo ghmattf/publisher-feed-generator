@@ -18,8 +18,6 @@ Added 2026-11-13. Wording is the owner's. Completed items are removed from this 
 
 ## New (2026-11-24)
 
-123. "I don't want the "upgrade my sign-in" message to be shown in the Edit Feed screen." i don't want it on the New feed screen either. (Owner, 2026-12-05.)
-
 
 
 ## Security review (2026-11-27)
