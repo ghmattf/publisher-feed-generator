@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Publisher Feed Generator
  * Description:       Lets labels, studios, engineers, hosts and artists generate Podcasting 2.0 publisher feeds (podcast:medium "publisher"). Feeds can be exported and self-hosted, or hosted here with Nostr remote-signer (NIP-46) login. Use the [publisher_feed_generator] shortcode.
- * Version:           0.9.10
+ * Version:           0.9.11
  * Requires at least: 5.8
  * Requires PHP:      7.4
  * Author:            Phafe
