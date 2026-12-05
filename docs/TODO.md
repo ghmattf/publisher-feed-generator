@@ -18,6 +18,8 @@ Added 2026-11-13. Wording is the owner's. Completed items are removed from this 
 
 ## New (2026-11-24)
 
+124. "i noticed some screen are not formatted at all well for a phone screen. test this and recommend changes" (Owner, 2026-12-05.) Recommend only; do not change the screens until the owner says so.
+
 
 
 ## Security review (2026-11-27)
