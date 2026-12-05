@@ -660,7 +660,7 @@
           h('div', { hidden: !pop }, [helpEl]),
         ]);
         var item = h('div', { class: 'pfg-item' }, [
-          h('div', { class: 'pfg-item-head' }, [
+          h('div', { class: 'pfg-item-head pfg-rel-head' }, [
             foldBtn,
             /^https:\/\//i.test(r.feedImg || '') ? h('img', { class: 'pfg-thumb', src: r.feedImg, alt: 'Cover art for ' + (r.title || 'this release'), width: 40, height: 40, loading: 'lazy', referrerpolicy: 'no-referrer', onerror: function () { this.hidden = true; } }) : null,
             titleEl,

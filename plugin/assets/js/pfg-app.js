@@ -387,7 +387,7 @@
             h('span', { class: 'pfg-badge ' + (live ? 'pfg-badge-ok' : 'pfg-badge-warn'), text: f.status }),
           ]),
           f.movedTo ? h('div', { class: 'pfg-hint', text: 'Moved to ' + f.movedTo + ' on ' + new Date(f.movedAt * 1000).toISOString().slice(0, 10) }) : null,
-          h('div', { class: 'pfg-row' }, [
+          h('div', { class: 'pfg-row pfg-feed-actions' }, [
             btn('View my page', 'pfg-btn-small', function () { window.open(f.pageUrl, '_blank', 'noopener'); }, live && f.pageUrl ? {} : { disabled: true, title: 'Not public yet' }),
             btn('Edit', 'pfg-btn-small', function () { editHosted(f); }),
             btn('Feed URL', 'pfg-btn-small', function () { openFeedUrl(f); }, live ? {} : { disabled: true, title: 'Not public yet' }),
