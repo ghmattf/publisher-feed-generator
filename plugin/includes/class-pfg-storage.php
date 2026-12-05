@@ -458,7 +458,7 @@ class PFG_Storage {
 	/** A contact address for the admin list and for finding a feed by its owner: lower case, or '' if it is not an address. */
 	public static function clean_email( $e ) {
 		$e = strtolower( trim( (string) $e ) );
-		return strlen( $e ) <= 190 && preg_match( '/^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$/', $e ) ? $e : '';
+		return PFG_Feed::is_email_address( $e ) ? $e : '';
 	}
 
 	/** 'browser' (a key kept in the browser), 'signer' (a signer app or extension) or '' when the account is not known. */

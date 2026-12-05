@@ -19,13 +19,13 @@ A WordPress plugin for phafe.com. One page (shortcode) where labels, studios, en
 ## Rules that must not be broken
 1. **PHP and JS must produce byte-identical XML** and the same validation messages. Change `class-pfg-feed.php`/`class-pfg-xml.php` and `pfg-core.js` together; `tests/run-all.sh` has a parity check.
 2. The server **never holds private keys**. Login and sensitive actions are NIP-98 signed events with a server-issued single-use nonce.
-3. Payment-recipient changes and feed deletion need a **fresh signature** (HTTP 428 flow). Normal edits use the session.
+3. Payment-recipient changes, funding-link changes and feed deletion need a **fresh signature** (HTTP 428 flow). Normal edits use the session.
 4. Hosted output is stricter than anonymous output: unknown attributes and preserved extra XML are dropped; only anonymous exports round-trip unknown content.
 5. "Support the developers" recipients (Phafe.com, musicindex.org, Podcastindex.org by default) are set in Settings. Creators may change only each one's split (0 to 99, 0 = leave out), in both modes. Names, addresses and types stay under the site's control: the server ignores any other address. Changing a support split needs a fresh NIP-98 signature (HTTP 428) like any payment change.
 6. Anything fetched from a user-supplied URL goes through `wp_safe_remote_get` (https only, size/redirect limits). Never use plain `wp_remote_get` for user URLs.
 7. Wrap `localStorage`/`sessionStorage` use in try/catch.
 8. Do not add features listed as out of scope in `docs/DECISIONS.md` without asking the owner.
-9. **Never bump the major version number (for example to 1.0.0) without the owner's explicit approval.** Current version is 0.9.9; use minor/patch bumps. Keep `Version:` and `PFG_VERSION` in `plugin/publisher-feed-generator.php` and `Stable tag` in `plugin/readme.txt` in step.
+9. **Never bump the major version number (for example to 1.0.0) without the owner's explicit approval.** Current version is 0.9.10; use minor/patch bumps. Keep `Version:` and `PFG_VERSION` in `plugin/publisher-feed-generator.php` and `Stable tag` in `plugin/readme.txt` in step.
 10. Releases are created by `.github/workflows/release.yml` when main has a plugin version with no release yet. Sessions cannot create releases or tags directly; bump the version in a PR and merge it.
 11. Completed items are deleted from docs/TODO.md (not ticked off).
 12. **Every owner request goes into docs/TODO.md first, before any work on it starts** (one entry per item, in the owner's wording). Then work on it, and delete the entries when done (rule 11). Requests that are only questions need no entry.

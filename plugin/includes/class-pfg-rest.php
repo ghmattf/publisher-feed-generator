@@ -5,7 +5,7 @@
  * Auth model: the browser signs a NIP-98 (kind 27235) event with the user's
  * Nostr remote signer. The event carries a single-use server nonce. A verified
  * login creates a cookie session (HttpOnly, SameSite=Strict) plus a CSRF token.
- * Changing payment recipients or deleting a feed needs a fresh signature
+ * Changing payment recipients or the funding link, or deleting a feed, needs a fresh signature
  * (X-PFG-Auth header) even inside a session.
  *
  * @package Publisher_Feed_Generator
@@ -477,7 +477,7 @@ class PFG_Rest {
 			}
 		}
 		$row = PFG_Storage::get_feed( $id );
-		if ( ! empty( $res['model']['value']['recipients'] ) ) {
+		if ( ! empty( $res['model']['value']['recipients'] ) || ! empty( $res['model']['funding']['url'] ) ) {
 			PFG_Notify::payments_changed( $row, 'set' );
 		}
 		$out = rest_ensure_response( array_merge( self::feed_summary( $row ), array( 'feed' => $res['model'], 'xml' => $xml ) ) );
@@ -520,9 +520,12 @@ class PFG_Rest {
 			}
 		}
 		$res['model']['created'] = (int) $feed['created_at']; // never changes after creation.
-		$old_email = PFG_Storage::clean_email( isset( $old['ownerEmail'] ) ? $old['ownerEmail'] : '' );
-		$new_email = PFG_Storage::clean_email( isset( $res['model']['ownerEmail'] ) ? $res['model']['ownerEmail'] : '' );
-		$email_changed = '' !== $new_email && $old_email !== $new_email;
+		// Compare what is stored with what is being saved, so no change can slip past unchecked. The old address is only
+		// written to if it is a single valid address.
+		$old_raw       = strtolower( trim( isset( $old['ownerEmail'] ) ? (string) $old['ownerEmail'] : '' ) );
+		$new_email     = strtolower( isset( $res['model']['ownerEmail'] ) ? $res['model']['ownerEmail'] : '' );
+		$old_email     = '' !== $old_raw && is_email( $old_raw ) ? $old_raw : '';
+		$email_changed = $old_raw !== $new_email;
 		if ( $email_changed && PFG_Verify::$required ) { // a new contact address must be proved with an emailed code.
 			$ck = PFG_Verify::check( (int) $s['account_id'], $new_email, isset( $body['emailCode'] ) ? $body['emailCode'] : '' );
 			if ( is_wp_error( $ck ) ) {
@@ -627,8 +630,9 @@ class PFG_Rest {
 		$acc  = PFG_Storage::get_account( (int) $acc['id'] );
 		PFG_Storage::set_key_kind_for_account( (int) $acc['id'], 'signer' );
 		PFG_Notify::account_upgraded( (int) $acc['id'] );
-		$csrf = PFG_Auth::rotate_csrf( (int) $s['session_id'] );
-		return rest_ensure_response( self::session_payload( $acc, $csrf, (int) $s['expires'] ) );
+		// Anyone still signed in from before the move is signed out; this browser gets a new session.
+		$new_session = PFG_Auth::restart_sessions( (int) $acc['id'] );
+		return rest_ensure_response( self::session_payload( $acc, $new_session['csrf'], $new_session['expires'] ) );
 	}
 
 	/**

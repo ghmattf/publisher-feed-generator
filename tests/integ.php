@@ -455,6 +455,10 @@ $mg = $GLOBALS['__mail'];
 ok(count($mg) === 1 && $mg[0]['to'] === 'acme@example.com' && strpos($mg[0]['subject'], 'key for your feed account was upgraded') !== false, 'email: the contact address of the account\'s feeds is told when its key is upgraded');
 ok(count(data($ru)['feeds']) === 1 && data($ru)['feeds'][0]['slug'] === 'no-money', 'feeds stay with the account (same slug, GUID and URL)');
 ok((int) $wpdb->get_var("SELECT COUNT(*) FROM wp_pfg_accounts WHERE pubkey = '$pubN'") === 1 && (int) $wpdb->get_var("SELECT COUNT(*) FROM wp_pfg_accounts WHERE pubkey = '$pubC'") === 0, 'one account per key after the move (the old key has none)');
+ok(code(call('GET', '/me')) === 401, 'upgrade: the session cookie from before the move no longer works');
+ok((int) $wpdb->get_var("SELECT COUNT(*) FROM wp_pfg_sessions WHERE account_id = " . (int) $accC['id']) === 1, 'upgrade: the account is left with exactly one new session (any other signed-in browser is signed out)');
+ok(PFG_Auth::check_csrf(['csrf_hash' => $wpdb->get_var("SELECT csrf_hash FROM wp_pfg_sessions WHERE account_id = " . (int) $accC['id'])], data($ru)['csrf']), 'upgrade: the response carries the CSRF token of the new session');
+$wpdb->query("UPDATE wp_pfg_sessions SET token_hash = '" . hash('sha256', $tokC) . "' WHERE account_id = " . (int) $accC['id']); // stands in for the new cookie
 $HC = ['X-PFG-CSRF' => data(call('GET', '/me'))['csrf']];
 ok(code(call('POST', '/me/feeds', ['slug' => 'now-paid', 'feed' => feed()], $HC)) === 201, 'payments unlocked after the upgrade');
 // feed names: reserved or used names are bumped to the next free one, checking the real folder as well as the list
@@ -658,5 +662,45 @@ unset($_SERVER['HTTP_CF_CONNECTING_IP']); unset($_SERVER['REMOTE_ADDR']);
   $GLOBALS['__mail'] = []; $r = call('PUT', "/me/feeds/$cid", ['feed' => $nopay(['ownerEmail' => 'changed@example.org', 'description' => 'Same address, new text.'])], $H);
   ok(code($r) === 200 && count($GLOBALS['__mail']) === 1 && $GLOBALS['__mail'][0]['to'] === 'changed@example.org' && strpos($GLOBALS['__mail'][0]['subject'], 'was changed') === false, 'item 114: a save that keeps the address sends the usual update email only');
   PFG_Verify::$required = false; $wpdb->query("UPDATE wp_pfg_accounts SET kind = 'signer' WHERE id = 1");
+}
+// ---- security fixes (TODO 117-120)
+{
+  $wpdb->query('DELETE FROM wp_pfg_feeds'); $wpdb->query('DELETE FROM wp_pfg_limits'); $GLOBALS['__tr'] = [];
+  $wpdb->query('DELETE FROM wp_pfg_sessions');
+  $n = nonce(); call('POST', '/auth/login', ['event' => sign($skA, "$B/auth/login", 'POST', $n)]); $tk = bin2hex(random_bytes(32));
+  $wpdb->query("UPDATE wp_pfg_sessions SET token_hash = '" . hash('sha256', $tk) . "' WHERE account_id = 1"); $_COOKIE['pfg_session'] = $tk; PFG_Auth::$session = null; $H = ['X-PFG-CSRF' => data(call('GET', '/me'))['csrf']];
+  PFG_Verify::$required = false;
+  $r = call('POST', '/me/feeds', ['slug' => 'secfix', 'feed' => feed()], $H); $sid = (int) data($r)['id'];
+  PFG_Verify::$required = true;
+  // contact address: nothing that cannot be verified is accepted
+  foreach (['x@a,b.example', 'x;y@a.example', str_repeat('a', 60) . '@' . str_repeat('b', 60) . '.' . str_repeat('c', 61) . '.example', 'a@b_c.example', 'a@-b.example', 'a@b..example'] as $em) {
+    $GLOBALS['__mail'] = []; $r = call('PUT', "/me/feeds/$sid", ['feed' => feed(['ownerEmail' => $em])], $H);
+    ok(code($r) === 422 && !$GLOBALS['__mail'], 'TODO 117: contact address refused: ' . substr($em, 0, 30));
+  }
+  $wpdb->query("UPDATE wp_pfg_feeds SET data = replace(data, 'acme@example.com', 'x@a,b.example') WHERE id = $sid"); // saved by an earlier version
+  $r = call('PUT', "/me/feeds/$sid", ['feed' => feed()], $H); ok(code($r) === 403, 'TODO 117: replacing a bad stored address still needs a code');
+  $GLOBALS['__mail'] = []; call('POST', '/me/feeds/email-code', ['email' => 'acme@example.com'], $H); preg_match('/\b(\d{6})\b/', $GLOBALS['__mail'][0]['body'], $mm); $GLOBALS['__mail'] = [];
+  $r = call('PUT', "/me/feeds/$sid", ['feed' => feed(), 'emailCode' => $mm[1]], $H);
+  ok(code($r) === 200 && array_column($GLOBALS['__mail'], 'to') === ['acme@example.com'], 'TODO 117: the bad old address is never written to');
+  // funding link: a fresh signature, and the admin is told
+  delete_option('pfg_payment_notices'); $wpdb->query('DELETE FROM wp_pfg_limits');
+  $nf = feed(['funding' => ['url' => 'https://acme.example/support', 'text' => 'Support']]); $u = "$B/me/feeds/$sid";
+  $r = call('PUT', "/me/feeds/$sid", ['feed' => $nf], $H); ok(code($r) === 428, 'TODO 119: adding a funding link needs a fresh signature');
+  $b = json_encode(['feed' => $nf]);
+  $r = call('PUT', "/me/feeds/$sid", $b, $H + ['X-PFG-Auth' => base64_encode(json_encode(sign($skA, $u, 'PUT', nonce(), $b)))]);
+  ok(code($r) === 200 && count(PFG_Notify::pending_notices()) === 1, 'TODO 119: with the signature it is saved and the admin notice records it');
+  ok(code(call('PUT', "/me/feeds/$sid", ['feed' => $nf], $H)) === 200, 'TODO 119: an unchanged funding link saves without signing again');
+  $t = $nf; $t['funding']['text'] = 'Pay here'; ok(code(call('PUT', "/me/feeds/$sid", ['feed' => $t], $H)) === 428, 'TODO 119: changing only its text needs a signature');
+  ok(code(call('PUT', "/me/feeds/$sid", ['feed' => feed()], $H)) === 428, 'TODO 119: removing it needs a signature');
+  // verification codes: limits per address of the sender and for the whole site
+  $acc = 5000; $send = function ($ip) use (&$acc) { $_SERVER['REMOTE_ADDR'] = $ip; $acc++; return PFG_Verify::send($acc, "p$acc@example.org") === true; };
+  $count = function ($k, $ip) use ($send) { $n = 0; for ($i = 0; $i < $k; $i++) if ($send(is_callable($ip) ? $ip($i) : $ip)) $n++; return $n; };
+  $reset = function () use ($wpdb) { $wpdb->query('DELETE FROM wp_pfg_limits'); };
+  $reset(); ok($count(30, '198.51.100.7') === PFG_Verify::PER_IP_HOUR, 'TODO 120: one IP address is limited however many accounts it uses');
+  $wpdb->query("DELETE FROM wp_pfg_limits WHERE expires < " . (time() + 7200)); ok($count(30, '198.51.100.7') === PFG_Verify::PER_IP_DAY - PFG_Verify::PER_IP_HOUR, 'TODO 120: and has a daily limit');
+  $reset(); ok($count(30, fn($i) => '2001:db8:1:2::' . dechex($i + 1)) === PFG_Verify::PER_IP_HOUR, 'TODO 120: IPv6 addresses in one /64 share a limit');
+  ok(PFG_Auth::ip_bucket('::ffff:198.51.100.7') === '198.51.100.7' && PFG_Auth::ip_bucket('2001:db8:1:2::9') !== PFG_Auth::ip_bucket('2001:db8:1:3::9'), 'TODO 120: mapped IPv4 stays per address; other /64s are separate');
+  $reset(); ok($count(150, fn($i) => "203.0.$i.1") === PFG_Verify::SITE_DAY, 'TODO 120: the whole site has a daily limit');
+  unset($_SERVER['REMOTE_ADDR']); $reset(); PFG_Verify::$required = false;
 }
 echo $fails ? "\n$fails FAILURES\n" : "\nintegration tests passed\n"; exit($fails ? 1 : 0);

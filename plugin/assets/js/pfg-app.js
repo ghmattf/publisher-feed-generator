@@ -112,7 +112,7 @@
     }
     barEl.appendChild(actions);
     clear(kindEl);
-    if (s && s.kind === 'browser') {
+    if (s && s.kind === 'browser' && !(view === 'editor' && editingFeed)) { // not on the Edit feed screen
       kindEl.appendChild(note('warn', [
         h('div', {}, [
           'You are using an account tied to your browser. Create a FREE account to avoid losing access. You can do this later. ',
@@ -147,6 +147,7 @@
 
   /* ---------------- start screen ---------------- */
   var view = 'start';
+  var editingFeed = false; // the editor is open on a feed that is already saved
   function showStart(keepBanner) {
     view = 'start';
     if (keepBanner !== true) setBanner();
@@ -315,6 +316,7 @@
     var wrap = h('div');
     creditWatchers = [];
     view = 'editor';
+    editingFeed = !!(opts.hosted && opts.hosted.id);
     mount(wrap);
     window.PFGEditor.render(wrap, {
       cfg: cfg,
@@ -332,7 +334,7 @@
       // A key kept in this browser cannot set up payments (the server enforces this too).
       paymentsLocked: !!(opts.hosted && hostingOn && Host.getSession() && Host.getSession().kind === 'browser'),
       moreInfoUrl: cfg.moreInfoUrl || '',
-      showKeyReminder: flashKeyReminder,
+      showKeyReminder: editingFeed ? null : flashKeyReminder, // no reminder to point to on Edit feed
       getCredit: function () { return credit && !credit.pending ? credit : null; },
       creditInFeed: function () { if (creditShown) { creditShown = false; renderCredit(); } },
       onCredit: function (f) { creditWatchers.push(f); },

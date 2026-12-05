@@ -107,6 +107,14 @@ class PFG_Feed {
 		return is_array( $p ) && ! empty( $p['host'] ) && empty( $p['user'] ) && empty( $p['pass'] );
 	}
 
+	/**
+	 * A contact address the plugin can verify and send to: one plain name@domain address, at most 190 characters
+	 * (mirrored by isEmailAddress() in pfg-core.js). Deliberately no looser than WordPress's is_email().
+	 */
+	public static function is_email_address( $e ) {
+		return strlen( $e ) <= 190 && (bool) preg_match( '#^[A-Za-z0-9!\#$%*+/=?^_`{|}~.-]+@(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z0-9][A-Za-z0-9-]*[A-Za-z0-9]$#D', $e );
+	}
+
 	public static function is_uuid( $s ) {
 		return (bool) preg_match( '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $s );
 	}
@@ -209,7 +217,7 @@ class PFG_Feed {
 		}
 		if ( $opts['hosted'] && '' === $m['ownerEmail'] ) {
 			self::err( $errors, 'ownerEmail', 'Feed contact email is required.' );
-		} elseif ( '' !== $m['ownerEmail'] && ( self::len( $m['ownerEmail'] ) > 200 || ! preg_match( '/^[^\s@<>&"\']+@[^\s@<>&"\']+\.[^\s@<>&"\']+$/', $m['ownerEmail'] ) ) ) {
+		} elseif ( '' !== $m['ownerEmail'] && ( $opts['hosted'] ? ! self::is_email_address( $m['ownerEmail'] ) : ( self::len( $m['ownerEmail'] ) > 200 || ! preg_match( '/^[^\s@<>&"\']+@[^\s@<>&"\']+\.[^\s@<>&"\']+$/', $m['ownerEmail'] ) ) ) ) {
 			self::err( $errors, 'ownerEmail', 'Feed contact email is not valid.' );
 		}
 
@@ -571,6 +579,8 @@ class PFG_Feed {
 					isset( $v['suggested'] ) ? $v['suggested'] : '',
 					isset( $v['recipients'] ) ? $v['recipients'] : array(),
 					isset( $model['support'] ) ? $model['support'] : array(), // support splits redirect value too
+					isset( $model['funding']['url'] ) ? $model['funding']['url'] : '', // so does the funding link
+					isset( $model['funding']['text'] ) ? $model['funding']['text'] : '',
 				)
 			)
 		);
