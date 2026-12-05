@@ -18,9 +18,7 @@ Added 2026-11-13. Wording is the owner's. Completed items are removed from this 
 
 ## New (2026-11-24)
 
-127. "fix the letter" (the initial on a release with no cover art on the public page sits top-left and underlined). (Owner, 2026-12-05.)
-
-124. "i noticed some screen are not formatted at all well for a phone screen. test this and recommend changes" (Owner, 2026-12-05.) Recommend only; do not change the screens until the owner says so. Tested 2026-12-05 at 320 and 375px; recommended, awaiting go: (1) release and recipient headings wrap, title keeps its own width; (2) support-share rows stack the % box under the name; (3) public page letter placeholder centred, not underlined; (4) .pfg-grid columns minmax(min(240px,100%),1fr) so fields stay inside their cards; (5) editor tabs on one row; (6) "Open in signer app" link on the QR tab; (7) 44px tap targets on touch screens; (8) My feed: even button grid, no 50px indent under releases.
+124. "i noticed some screen are not formatted at all well for a phone screen. test this and recommend changes" (Owner, 2026-12-05.) Recommend only; do not change the screens until the owner says so. Tested 2026-12-05 at 320 and 375px; recommended, awaiting go: (1) release and recipient headings wrap, title keeps its own width; (2) support-share rows stack the % box under the name; (3) done (TODO 127); (4) .pfg-grid columns minmax(min(240px,100%),1fr) so fields stay inside their cards; (5) editor tabs on one row; (6) "Open in signer app" link on the QR tab; (7) 44px tap targets on touch screens; (8) My feed: even button grid, no 50px indent under releases.
 
 
 
