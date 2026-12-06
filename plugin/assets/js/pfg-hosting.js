@@ -164,7 +164,16 @@
     });
     var ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
     var cancelled = false;
-    var done = N.BunkerSigner.fromURI(sk, uri, { pool: pool, onauth: onauth }, ac ? ac.signal : 300000)
+    // The signer library only says "subscription closed" when every relay has closed our request, and drops the
+    // reason each relay gave. Keep those reasons so the error can name the relays and why they refused.
+    var closeReasons = null;
+    var diagPool = Object.create(pool);
+    diagPool.subscribe = function (rl, filter, params) {
+      var p2 = Object.assign({}, params), prev = params && params.onclose;
+      p2.onclose = function (r) { closeReasons = r; if (prev) return prev.apply(this, arguments); };
+      return pool.subscribe(rl, filter, p2);
+    };
+    var done = N.BunkerSigner.fromURI(sk, uri, { pool: diagPool, onauth: onauth }, ac ? ac.signal : 300000)
       .then(function (s) {
         if (cancelled) { try { s.close(); } catch (e) { /* ignore */ } throw new Error('Cancelled.'); }
         signer = s;
@@ -178,7 +187,11 @@
       .catch(function (e) {
         pending = null;
         if (cancelled) throw new Error('Cancelled.');
-        throw new Error('The signer did not connect: ' + (e && e.message ? e.message : e));
+        var detail = '';
+        if (closeReasons && closeReasons.length) {
+          detail = ' Relays: ' + closeReasons.map(function (c) { return c ? String(c.url).replace(/^wss?:\/\//, '') + ' (' + (c.reason || 'closed') + ')' : '?'; }).join(', ') + '.';
+        }
+        throw new Error('The signer did not connect: ' + (e && e.message ? e.message : e) + detail);
       });
     var attempt = {
       uri: uri,
