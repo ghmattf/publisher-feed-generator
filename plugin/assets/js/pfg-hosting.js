@@ -41,7 +41,8 @@
   function init(config) {
     cfg = config;
     if (!N) return false;
-    pool = new N.SimplePool();
+    // The library's default of 3 s per relay is too short on slow or distant connections (all relays then fail at once).
+    pool = new N.SimplePool({ maxWaitForConnection: 15000 });
     return true;
   }
 
@@ -164,7 +165,26 @@
     });
     var ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
     var cancelled = false;
-    var done = N.BunkerSigner.fromURI(sk, uri, { pool: pool, onauth: onauth }, ac ? ac.signal : 300000)
+    // The signer library only says "subscription closed" when every relay has closed our request, and drops the
+    // reason each relay gave. Keep those reasons so the error can name the relays and why they refused.
+    var closeReasons = null;
+    var diagPool = Object.create(pool);
+    diagPool.subscribe = function (rl, filter, params) {
+      var p2 = Object.assign({}, params), prev = params && params.onclose;
+      p2.onclose = function (r) { closeReasons = r; if (prev) return prev.apply(this, arguments); };
+      return pool.subscribe(rl, filter, p2);
+    };
+    // If every relay fails (a slow network, a relay blip), nothing is listening for the signer's reply while the QR
+    // code is still on screen. So listen again until the signer answers, the person cancels, or 5 minutes pass.
+    var started = Date.now(), retryMs = (cfg && cfg.retryMs) || 1500;
+    function listen() {
+      return N.BunkerSigner.fromURI(sk, uri, { pool: diagPool, onauth: onauth }, ac ? ac.signal : 300000).catch(function (e) {
+        var again = !cancelled && /subscription closed/i.test(String(e && e.message ? e.message : e)) && Date.now() - started < 300000;
+        if (!again) throw e;
+        return new Promise(function (r) { setTimeout(r, retryMs); }).then(function () { return cancelled ? Promise.reject(new Error('Cancelled.')) : listen(); });
+      });
+    }
+    var done = listen()
       .then(function (s) {
         if (cancelled) { try { s.close(); } catch (e) { /* ignore */ } throw new Error('Cancelled.'); }
         signer = s;
@@ -178,7 +198,11 @@
       .catch(function (e) {
         pending = null;
         if (cancelled) throw new Error('Cancelled.');
-        throw new Error('The signer did not connect: ' + (e && e.message ? e.message : e));
+        var detail = '';
+        if (closeReasons && closeReasons.length) {
+          detail = ' Relays: ' + closeReasons.map(function (c) { return c ? String(c.url).replace(/^wss?:\/\//, '') + ' (' + (c.reason || 'closed') + ')' : '?'; }).join(', ') + '.';
+        }
+        throw new Error('The signer did not connect: ' + (e && e.message ? e.message : e) + detail);
       });
     var attempt = {
       uri: uri,

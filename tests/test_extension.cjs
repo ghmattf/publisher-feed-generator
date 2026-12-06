@@ -80,9 +80,23 @@ err = null; try { await H.startNostrConnect().done; } catch (e) { err = e; }
 ok(err && /connected but did not share your public key/.test(err.message), 'QR: signer that connects but never answers get_public_key gives a clear timeout error');
 ok(msgs.includes('skipSwitch=undefined') && msgs.some(m => /Your signer connected/.test(m)), 'QR: progress message after the signer connects; switch_relays is NOT skipped (lets the signer move us to relays it can reach)');
 w.PFGNostr.BunkerSigner = { fromURI: async () => ({ getPublicKey: async () => 'c'.repeat(64), close() {}, bp: { pubkey: 'd'.repeat(64), relays: [] } }) };
-H.init({ urls, relays: ['wss://a.x', 'wss://b.x', 'wss://c.x', 'wss://d.x', 'wss://e.x', 'wss://f.x'], signerTimeoutMs: 60 }); H.startNostrConnect().cancel();
+H.init({ urls, relays: ['wss://a.x', 'wss://b.x', 'wss://c.x', 'wss://d.x', 'wss://e.x', 'wss://f.x'], signerTimeoutMs: 60 }); { const a = H.startNostrConnect(); a.done.catch(() => {}); a.cancel(); }
 ok(lastUri && lastUri.relays.length === 5 && lastUri.relays[3] === 'wss://d.x', 'QR: the first 5 settings relays go into the code (a relay added 4th is no longer left out)');
 ok(await H.startNostrConnect().done === 'c'.repeat(64), 'QR: normal connection still resolves with the public key');
+
+// ---- QR: when every relay closes the request, the error names each relay and its reason
+w.PFGNostr.SimplePool = class { subscribe(rl, f, params) { setTimeout(() => params.onclose([{ url: 'wss://a.x', reason: 'auth-required: nope' }, { url: 'wss://b.x', reason: 'connection failed' }]), 0); return { close() {} }; } };
+H.init({ urls, relays: ['wss://a.x', 'wss://b.x'], signerTimeoutMs: 60 });
+w.PFGNostr.BunkerSigner = { fromURI: (sk, uri, params) => new Promise((res, rej) => params.pool.subscribe(['wss://a.x'], {}, { onclose: () => rej(new Error('subscription closed before connection was established.')) })) };
+err = null; try { await H.startNostrConnect().done; } catch (e) { err = e; }
+ok(err && /subscription closed/.test(err.message) && /a\.x \(auth-required: nope\)/.test(err.message) && /b\.x \(connection failed\)/.test(err.message), 'QR: a failed connection names each relay and the reason it gave');
+
+// ---- QR: relays all failing once does not end the attempt; it listens again and then connects
+H.init({ urls, relays: ['wss://a.x'], signerTimeoutMs: 60, retryMs: 5 }); let tries = 0;
+w.PFGNostr.BunkerSigner = { fromURI: async () => { tries++; if (tries < 3) throw new Error('subscription closed before connection was established.'); return { getPublicKey: async () => 'e'.repeat(64), close() {}, bp: { pubkey: 'd'.repeat(64), relays: [] } }; } };
+ok(await H.startNostrConnect().done === 'e'.repeat(64) && tries === 3, 'QR: a failed first listen is retried until the signer connects');
+tries = -99; { const a = H.startNostrConnect(); a.done.catch(() => {}); setTimeout(() => a.cancel(), 20); err = null; try { await a.done; } catch (e) { err = e; } }
+ok(err && /Cancelled/.test(err.message), 'QR: cancelling stops the retries');
 
 console.log(fails ? fails + ' FAILURES' : 'extension tests passed'); process.exit(fails ? 1 : 0);
 })();

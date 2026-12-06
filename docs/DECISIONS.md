@@ -1,6 +1,6 @@
 # Decisions, assumptions and open items
 
-Status: plugin v0.6.0 feature-complete for the agreed scope; all automated checks pass (`tests/run-all.sh`). The owner has tested it on a real WordPress site, with real signer apps and against the live Music Index API, including searching by feed address (all OK, 2026-11-13).
+Status: plugin v0.9.12. All automated checks pass (`tests/run-all.sh`); they do not run a real WordPress site, a real signer app or the live Music Index API. The owner has tested earlier versions on a real WordPress site, with real signer apps and against the live Music Index API (2026-11-13); changes since then (phone layout, Amber QR connection) are not yet tested on a real phone or with a real signer.
 
 ## Product decisions (stated by the owner)
 - Versioning: the plugin is at **0.6.0** (0.5.3 on 2026-11-14; 0.5.2 on 2026-11-14; 0.5.1 on 2026-11-14; 0.5.0 on 2026-11-14; 0.4.2 on 2026-11-14; 0.3.0 on 2026-11-13; 0.2.0 was decided 2026-11-12, replacing an earlier 1.0.0 string that was never tagged or released). Major version changes (including moving to 1.0.0) need the owner's explicit approval. Features and fixes before that are minor/patch bumps (0.3.0, 0.2.1).
@@ -128,7 +128,7 @@ HttpOnly SameSite=Strict session cookie `pfg_session`; CSRF header `X-PFG-CSRF`;
 
 ## Open items
 - Owner's to-do list: see docs/TODO.md.
-- GitHub: Claude's sessions could not write to this repo (the GitHub App was not accepted by the session). The owner created issues manually.
+- GitHub: sessions can push branches, open and merge pull requests and trigger releases with `gh api` (REST; `gh` GraphQL commands are blocked). Re-tested 2026-12-05 with release 0.9.11. Issues #1 to #3 are the owner's and have not been checked against the code.
 - Not yet done: the Nostr profile lookup against live relays (assumption 6, unless already covered by the owner's testing); other extensions such as nos2x; wider browser look-over of the UI.
 - Ideas not requested: a "change feed" action on filled-in releases; showing hosted-feed moderation status to the owner.
 
@@ -172,3 +172,4 @@ URL import of whole feeds; importing into hosting; cross-feed approval flows; no
 73. (Owner request 2026-12-05, TODO 125.) On the public feed page each release under "Valueverse Releases" has its own full-width row, on all screen sizes: cover art on the left; title, artist, confirmation badge and roles beside it. (Replaced by 74.)
 74. (Owner request 2026-12-05, TODO 126; replaces 73.) The public feed page keeps its original release grid on computers. Only on a small portrait screen (up to 640px wide, portrait) does each release under "Valueverse Releases" have its own row, cover art on the left.
 75. (Owner request 2026-12-05, TODO 128.) Phone styling for the app: up to 600px wide, release headings put buttons and badge under the title, developer-share boxes sit under the name, editor tabs stay on one row, My feed buttons form two columns (Delete full width) and release actions are not indented. On touch screens small buttons, role tags and the fold arrow are at least 44px. Form columns shrink to fit narrow cards. The computer layout is unchanged.
+76. (Owner request 2026-12-06, TODO 129.) QR and bunker sign-in connect to signer relays more patiently. The signer library waited only 3 s per relay and, when every relay missed that, ended the QR attempt for good while the code was still on screen (owner's error: all four relays "connection timed out"). The relay pool now waits 15 s per relay, the QR attempt listens again after a failure until the signer answers, the person cancels or 5 minutes pass, and the error names each relay and the reason it gave. Not tested with a real signer or real relays; if it still times out at 15 s the cause is the network between the browser and the relays. TODO 129 stays open until the owner confirms.
