@@ -112,25 +112,15 @@
     }
     barEl.appendChild(actions);
     clear(kindEl);
-    if (s && s.kind === 'browser' && !(view === 'editor' && editingFeed)) { // not on the Edit feed screen
+    if (s && s.kind === 'browser' && view !== 'editor') { // not on the New feed or Edit feed screens
       kindEl.appendChild(note('warn', [
         h('div', {}, [
           'You are using an account tied to your browser. Create a FREE account to avoid losing access. You can do this later. ',
           moreInfoLink(),
         ]),
-        h('div', { class: 'pfg-row', style: 'margin-top:10px;justify-content:center' }, [btn('Upgrade my sign-in', 'pfg-btn-primary', function () { openLogin(view === 'editor' ? null : showHostedList, { upgrade: true }); })]),
+        h('div', { class: 'pfg-row', style: 'margin-top:10px;justify-content:center' }, [btn('Upgrade my sign-in', 'pfg-btn-primary', function () { openLogin(showHostedList, { upgrade: true }); })]),
       ]));
     }
-  }
-  /** Scroll to the in-browser-key reminder and flash its background green twice. */
-  function flashKeyReminder() {
-    var box = kindEl.querySelector('.pfg-note');
-    if (!box) return;
-    if (box.scrollIntoView) box.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    box.classList.remove('pfg-flash');
-    void box.offsetWidth; // restart the animation if it is clicked again
-    box.classList.add('pfg-flash');
-    setTimeout(function () { box.classList.remove('pfg-flash'); }, 1500);
   }
   function moreInfoLink() {
     return cfg.moreInfoUrl ? h('a', { href: cfg.moreInfoUrl, target: '_blank', rel: 'noopener', text: 'More information' }) : null;
@@ -147,7 +137,6 @@
 
   /* ---------------- start screen ---------------- */
   var view = 'start';
-  var editingFeed = false; // the editor is open on a feed that is already saved
   function showStart(keepBanner) {
     view = 'start';
     if (keepBanner !== true) setBanner();
@@ -316,7 +305,6 @@
     var wrap = h('div');
     creditWatchers = [];
     view = 'editor';
-    editingFeed = !!(opts.hosted && opts.hosted.id);
     mount(wrap);
     window.PFGEditor.render(wrap, {
       cfg: cfg,
@@ -334,7 +322,6 @@
       // A key kept in this browser cannot set up payments (the server enforces this too).
       paymentsLocked: !!(opts.hosted && hostingOn && Host.getSession() && Host.getSession().kind === 'browser'),
       moreInfoUrl: cfg.moreInfoUrl || '',
-      showKeyReminder: editingFeed ? null : flashKeyReminder, // no reminder to point to on Edit feed
       getCredit: function () { return credit && !credit.pending ? credit : null; },
       creditInFeed: function () { if (creditShown) { creditShown = false; renderCredit(); } },
       onCredit: function (f) { creditWatchers.push(f); },
@@ -400,7 +387,7 @@
             h('span', { class: 'pfg-badge ' + (live ? 'pfg-badge-ok' : 'pfg-badge-warn'), text: f.status }),
           ]),
           f.movedTo ? h('div', { class: 'pfg-hint', text: 'Moved to ' + f.movedTo + ' on ' + new Date(f.movedAt * 1000).toISOString().slice(0, 10) }) : null,
-          h('div', { class: 'pfg-row' }, [
+          h('div', { class: 'pfg-row pfg-feed-actions' }, [
             btn('View my page', 'pfg-btn-small', function () { window.open(f.pageUrl, '_blank', 'noopener'); }, live && f.pageUrl ? {} : { disabled: true, title: 'Not public yet' }),
             btn('Edit', 'pfg-btn-small', function () { editHosted(f); }),
             btn('Feed URL', 'pfg-btn-small', function () { openFeedUrl(f); }, live ? {} : { disabled: true, title: 'Not public yet' }),

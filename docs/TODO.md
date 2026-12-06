@@ -18,6 +18,8 @@ Added 2026-11-13. Wording is the owner's. Completed items are removed from this 
 
 ## New (2026-11-24)
 
+124. "i noticed some screen are not formatted at all well for a phone screen. test this and recommend changes" (Owner, 2026-12-05.) Styling changes done (127, 128). Still to decide: an "Open in signer app" link on the Scan QR code tab, for people whose signer app is on the same phone (needs testing with a real signer).
+
 
 
 ## Security review (2026-11-27)
@@ -33,3 +35,5 @@ Findings from the owner-requested security review. Do not implement until the ow
 
 110. Process for adopting a feed (owner 2026-12-03). PLAN: (a) Entry: the "Can't access my account" section on Get started, after signing in with Nostr (a feed is adopted into the signed-in Nostr account, never into a browser-only account). (b) One feed per account: if the account already has a feed, say so ("delete your existing feed, or sign in with different credentials") and do not go further. (c) Ask for the feed owner's email. If no feed has that contact email, do NOT send a code; say the address is not known. (d) Otherwise email a one-time code (6 digits, 15 minutes, 5 tries, sending limited per account and per address, nothing in the reply that confirms which feeds exist until the code is right). (e) After the correct code, list every feed with that email and let the person pick one. (f) Adopting moves the feed to the account (new owner key), signed with a fresh NIP-98 signature, then emails the old contact address and the account owner to say it happened (and the feed keeps its address, GUID and file). Depends on 112 (owner email recorded on each feed) so only feeds saved after that change can be found; older feeds are adopted by an admin until they are re-saved. Not built yet.
 111. Investigate a short description for each credit on a publisher link (owner 2026-12-03), e.g. rel="musician" plus "Lead guitar on tracks 2 and 4": the attribute name (note / description), where it is written (our feed's remoteItem, the release feed's publisher link, the invite link), length and escaping, how it appears on the public page, whether to propose it to the Podcasting 2.0 namespace, and that apps ignore unknown attributes (our import already keeps them). Investigation only.
+
+129. QR / bunker sign-in with Amber fails with "The signer did not connect: subscription closed before connection was established." Find the cause. (Owner, 2026-12-06.) First step (done in test build): the error names the relays and why. Result 2026-12-06: all four relays 'connection timed out' (the library waits only 3 s per relay and then gives up for good). Second step (in test build, to confirm with the owner): 15 s connection wait, and the QR listens again until the signer answers. If it still times out at 15 s, the owner's network is blocking or slowing WebSockets to the relays.

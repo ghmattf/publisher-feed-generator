@@ -551,6 +551,9 @@ unset($_SERVER['HTTP_CF_CONNECTING_IP']); unset($_SERVER['REMOTE_ADDR']);
 
 // ---- item 97: the public page of a feed
 {
+  ok(strpos(file_get_contents(__DIR__ . '/../plugin/includes/class-pfg-page.php'), '.art.ph{display:flex;font-size:3rem}') !== false, 'TODO 127: the initial of a release with no art is centred');
+  $css = file_get_contents(__DIR__ . '/../plugin/includes/class-pfg-page.php');
+  ok(strpos($css, 'grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}') !== false && strpos($css, '@media (max-width:640px) and (orientation:portrait){.grid{grid-template-columns:minmax(0,1fr)}') !== false, 'TODO 126: releases keep the original grid, one per row only on small portrait screens');
   $mk = function ($slug, $status, $over = []) use ($wpdb) {
     $m = array_merge(['title' => 'Acme <b>Records</b>', 'author' => 'A & B', 'description' => "Line one <script>alert(1)</script>\n\nSecond paragraph", 'image' => 'https://img.example/a.jpg', 'link' => 'https://acme.example/', 'ownerEmail' => 'secret@acme.example', 'npub' => 'npub1secretkeyvalue', 'newFeedUrl' => '', 'funding' => ['url' => 'https://pay.example/x', 'text' => 'Tip us'],
       'persons' => [['name' => 'Jo Mix', 'role' => 'engineer', 'href' => 'https://jo.example/', 'img' => '', 'group' => '']],

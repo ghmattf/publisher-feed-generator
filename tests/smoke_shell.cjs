@@ -24,6 +24,10 @@ const tick = () => new Promise(r => setTimeout(r, 20));
 ok($$('.pfg-card').length === 2, 'start screen shows two cards (hosted, For Artists)');
 ok($$('.pfg-card')[1].querySelector('p').textContent === 'Invite the engineer, producer, musician, the studio or other collaborators to be credited on your release.', 'item 99: the For Artists card text');
 ok(!$$('.pfg-card')[0].querySelector('h3') && !/Hosted feeds/.test($$('.pfg-card')[0].textContent) && $$('.pfg-card')[0].querySelector('button').textContent === 'Get started' && $$('.pfg-card')[0].querySelector('button').classList.contains('pfg-btn-primary') && $$('.pfg-card')[1].querySelector('h3').textContent === 'For Artists' && $$('.pfg-card')[1].querySelector('button').textContent === 'Invite collaborators' && !/self-host/i.test(w.document.body.textContent), 'Get started (purple) is first, "For Artists" is directly below it, and there is no self-host card (item 95)');
+// ---- TODO 128: phone styling
+{ const css = fs.readFileSync(P.replace('/js/', '/css/') + 'generator.css', 'utf8');
+  ok(/minmax\(min\(240px, 100%\), 1fr\)/.test(css) && /\.pfg-rel-head::after/.test(css) && /\.pfg-app \.pfg-feed-actions \{ display: grid/.test(css) && /@media \(pointer: coarse\)/.test(css), 'TODO 128: phone styling rules are present');
+  ok(/pfg-item-head pfg-rel-head/.test(fs.readFileSync(P + 'pfg-editor.js', 'utf8')) && /pfg-row pfg-feed-actions/.test(fs.readFileSync(P + 'pfg-app.js', 'utf8')), 'TODO 128: release headings and My feed buttons carry their classes'); }
 // ---- item 96: a link styled as a button keeps its button colours (the plain link colour was winning: invisible text)
 { const css = fs.readFileSync(P.replace('/js/', '/css/') + 'generator.css', 'utf8');
   ok(/\.pfg-app a\.pfg-btn-primary\s*\{[^}]*color:\s*var\(--pfg-accent-text\)/.test(css) && /\.pfg-app a\.pfg-btn\s*\{[^}]*color:\s*var\(--pfg-text\)/.test(css), 'item 96: "Create email" (a link styled as a button) has readable text colours'); }
@@ -204,9 +208,11 @@ ok($$('button').find(b => b.textContent === 'Upgrade my sign-in').closest('.pfg-
 ok($('.pfg-who').textContent === 'Signed in with local browser key' && !/npub1/.test($('.pfg-bar').textContent), 'item 93: a browser-key sign-in says "Signed in with local browser key", not an npub');
 await tick(); await tick(); w.PFGHosting.getFeed = async () => ({ id: 7, feed: {}, xml: '' }); click('Edit'); await tick(); await tick(); delete w.PFGHosting.getFeed;
 ok(opened.hosted && opened.hosted.id && !$$('button').some(b => b.textContent === 'Upgrade my sign-in') && !/account tied to your browser\. Create a FREE account/.test(w.document.body.textContent), 'TODO 121: the Edit feed screen shows no upgrade message');
-ok(opened.showKeyReminder === null, 'TODO 121: and the payments note gets no "More..." link to it');
 opened.back(); await tick(); await tick();
 ok($$('button').some(b => b.textContent === 'Upgrade my sign-in'), 'TODO 121: back on My feed the message is shown again');
+{ const keep = listed; listed = []; opened.back(); await tick(); await tick(); click('New feed');
+  ok(opened.hosted && opened.hosted.id === null && !$$('button').some(b => b.textContent === 'Upgrade my sign-in') && !/account tied to your browser\. Create a FREE account/.test(w.document.body.textContent), 'TODO 123: the New feed screen shows no upgrade message');
+  listed = keep; opened.back(); await tick(); await tick(); }
 click('Upgrade my sign-in'); ok($('.pfg-overlay') && /Upgrade your sign-in/.test($('.pfg-overlay h2').textContent) && !tabNames().includes('Create account') && !tabNames().includes('This browser'), 'upgrade window offers only signer app / extension tabs');
 click('Sign in with extension'); await tick(); await tick();
 ok(w.PFGHosting.upgraded === 1 && !$('.pfg-overlay') && /Your account now uses your signer/.test(w.document.body.textContent) && !$$('button').some(b => b.textContent === 'Upgrade my sign-in'), 'upgrade: window closes, success message shown, reminder gone');
