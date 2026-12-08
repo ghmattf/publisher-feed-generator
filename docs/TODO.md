@@ -38,3 +38,8 @@ Findings from the owner-requested security review. Do not implement until the ow
 
 129. QR / bunker sign-in with Amber fails with "The signer did not connect: subscription closed before connection was established." Find the cause. (Owner, 2026-12-06.) First step (done in test build): the error names the relays and why. Result 2026-12-06: all four relays 'connection timed out' (the library waits only 3 s per relay and then gives up for good). Second step (in test build, to confirm with the owner): 15 s connection wait, and the QR listens again until the signer answers. If it still times out at 15 s, the owner's network is blocking or slowing WebSockets to the relays.
 130. Old branches: about 160 branches (mostly finished work, already merged into main) are still on GitHub and sessions cannot delete them (the GitHub proxy blocks branch deletion). Owner to delete them on GitHub (Branches page), and turn on "Automatically delete head branches" in the repository settings so future ones clear themselves. (Owner, 2026-12-06.)
+
+
+## New (2026-12-09)
+
+131. "do a security audit on the plugin" (Owner, 2026-12-09.)
