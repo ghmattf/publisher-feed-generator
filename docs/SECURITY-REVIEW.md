@@ -1,5 +1,7 @@
 # Security review: Publisher Feed Generator 0.9.2
 
+A later audit of 0.9.12 is in `docs/SECURITY-REVIEW-2026-12-09.md`.
+
 Date: 2026-11-27. Requested by the owner. Read-only code review; no code was changed and nothing was run against a live site. Severity is the reviewer's judgment. Each finding has a TODO item (numbers in brackets). Status 2026-11-29: 68 and 74 are implemented (DECISIONS 38 and 37 — the review's Content-Security-Policy suggestion was declined by the owner); the rest are not.
 
 ## Scope

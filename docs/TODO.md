@@ -42,4 +42,16 @@ Findings from the owner-requested security review. Do not implement until the ow
 
 ## New (2026-12-09)
 
-131. "do a security audit on the plugin" (Owner, 2026-12-09.)
+Findings from the owner-requested security audit of 0.9.12. Do not implement until the owner says so. Full write-up: docs/SECURITY-REVIEW-2026-12-09.md. (Owner, 2026-12-09.)
+
+132. Medium (availability). The public release-check route (GET /pfg/v1/page/{slug}/releases) can hold a PHP worker for about 30 seconds: it reads up to 30 release feeds with an 8-second timeout each under a 25-second budget (class-pfg-page.php compute_checks), it is unauthenticated and limited only to 60 requests per 5 minutes per IP, and there is no lock, so N simultaneous requests for the same slug do the same work N times. If every fetch fails the result is cached for only 5 minutes, so a feed with unreachable release feeds repeats the full run every 5 minutes on any visit. Fix: a much shorter budget, two or three fetches per request with the browser asking again, background computation, or a per-slug in-flight lock.
+
+133. Low. The whole site shares one daily pool of 100 email verification codes (PFG_Verify::SITE_DAY, counted against the fixed key "site"). Accounts are free and the limits in front of that pool are only 10 codes per hour and 20 per day per IP, so about five IP addresses (or five IPv6 /64s) can use up the site's 100 and stop every new feed being saved until the window rolls over; ordinary traffic draws on the same pool. Fix: raise the site cap a long way (the per-account and per-IP limits are the real control), or give it a reserve no single account or address can reach.
+
+134. Low. Two XML parse paths skip the DOCTYPE/ENTITY guard used everywhere else: PFG_Storage::adopt_from_url (class-pfg-storage.php:610) and PFG_Storage::feed_website (:653) call loadXML with LIBXML_NONET but do not refuse <!DOCTYPE or <!ENTITY first, unlike PFG_Page::channel_of (:103) and the JS importer (pfg-core.js:679). Both parse files already on this server and libxml2 2.9+ does not substitute entities by default, so the exposure is small. Fix: apply the same pre-check in both places.
+
+135. Low. The payments lock for in-browser keys does not cover the "Support the developers" split: class-pfg-rest.php payments_lock() only looks at value.recipients and funding.url, so a browser-key account can still change or zero those splits. No money can be moved to an attacker (support_rows() only ever returns the site's configured names, addresses and types) and a fresh signature is still required, because payment_fingerprint() includes support. Decide whether to add support to the lock or to say in the code that leaving it out is deliberate.
+
+136. Informational. The public feed page sends only Content-Type, Cache-Control and Referrer-Policy (class-pfg-page.php:59-61): no X-Content-Type-Options: nosniff and no frame protection (X-Frame-Options or frame-ancestors), both free. A Content-Security-Policy was declined for the generator page (DECISIONS 38) and is not proposed again. Separately, max-age=300 means a page suspended or deleted just after being cached can stay in a shared cache for up to 5 minutes.
+
+137. Informational. GET /pfg/v1/config serves the site's settings to anyone (relays, support recipients, "more information" link, account and feed limits). Nothing in it is secret and the editor needs it, but anything added to PFG_Rest::client_config() in future should be treated as public.
