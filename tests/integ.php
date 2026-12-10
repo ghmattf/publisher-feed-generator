@@ -248,6 +248,15 @@ ok(is_wp_error(PFG_Storage::adopt_from_url('https://phafe.com/wp-content/uploads
 @mkdir($GLOBALS['__up'] . '/rssfeed/music/not_pub', 0777, true);
 file_put_contents($GLOBALS['__up'] . '/rssfeed/music/not_pub/not_pub.xml', str_replace('publisher', 'music', $oldx));
 ok(is_wp_error(PFG_Storage::adopt_from_url('https://phafe.com/wp-content/uploads/rssfeed/music/not_pub/not_pub.xml', 1)), 'adopt: a feed that is not a publisher feed is refused');
+@mkdir($GLOBALS['__up'] . '/rssfeed/music/doc_pub', 0777, true);
+file_put_contents($GLOBALS['__up'] . '/rssfeed/music/doc_pub/doc_pub.xml', '<!DOCTYPE rss [<!ENTITY x "y">]>' . $oldx);
+ok(is_wp_error(PFG_Storage::adopt_from_url('https://phafe.com/wp-content/uploads/rssfeed/music/doc_pub/doc_pub.xml', 1)), 'adopt: a file with a DOCTYPE or entity declaration is refused (security review 2026-12-09, finding 3)');
+$oldfeed = $wpdb->get_row("SELECT * FROM wp_pfg_feeds WHERE slug='old_pub'", ARRAY_A);
+file_put_contents($GLOBALS['__up'] . '/rssfeed/music/old_pub/old_pub.xml', str_replace('</channel>', '<link>https://old.example/</link></channel>', $oldx));
+ok(PFG_Storage::feed_website($oldfeed) === 'https://old.example/', 'feed_website: reads the channel link from the file');
+file_put_contents($GLOBALS['__up'] . '/rssfeed/music/old_pub/old_pub.xml', '<!DOCTYPE rss [<!ENTITY x "y">]>' . str_replace('</channel>', '<link>https://old.example/</link></channel>', $oldx));
+ok(PFG_Storage::feed_website($oldfeed) === '', 'feed_website: a file with a DOCTYPE or entity declaration is refused (security review 2026-12-09, finding 3)');
+file_put_contents($GLOBALS['__up'] . '/rssfeed/music/old_pub/old_pub.xml', $oldx);
 $wpdb->query("UPDATE wp_pfg_feeds SET status='deleted' WHERE slug='old_pub'");
 
 // ---- payments optional

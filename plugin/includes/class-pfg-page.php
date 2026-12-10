@@ -59,6 +59,8 @@ class PFG_Page {
 		header( 'Content-Type: text/html; charset=utf-8' );
 		header( 200 === $r['code'] ? 'Cache-Control: public, max-age=300' : 'Cache-Control: no-store' );
 		header( 'Referrer-Policy: strict-origin-when-cross-origin' );
+		header( 'X-Content-Type-Options: nosniff' );
+		header( 'X-Frame-Options: SAMEORIGIN' );
 		echo $r['html']; // phpcs:ignore WordPress.Security.EscapeOutput -- escaped when built.
 		exit;
 	}

@@ -605,6 +605,9 @@ class PFG_Storage {
 			return new WP_Error( 'pfg_adopt', 'That file is larger than 1 MB.' );
 		}
 		$xml = file_get_contents( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		if ( preg_match( '/<!DOCTYPE|<!ENTITY/i', (string) $xml ) ) {
+			return new WP_Error( 'pfg_adopt', 'That file contains a DOCTYPE or entity declaration, which is not allowed.' );
+		}
 		$doc = new DOMDocument();
 		$prev = libxml_use_internal_errors( true );
 		$ok   = $xml && $doc->loadXML( $xml, LIBXML_NONET );
@@ -645,7 +648,7 @@ class PFG_Storage {
 			return $m['link'];
 		}
 		$xml = self::read_file( $feed['slug'] );
-		if ( '' === $xml || strlen( $xml ) > 2097152 ) {
+		if ( '' === $xml || strlen( $xml ) > 2097152 || preg_match( '/<!DOCTYPE|<!ENTITY/i', $xml ) ) {
 			return '';
 		}
 		$doc  = new DOMDocument();

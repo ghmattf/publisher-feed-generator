@@ -16,6 +16,8 @@ No critical or high finding, and nothing that lets an unauthenticated visitor re
 
 The 2026-11-27 review was re-checked against this code: nothing has regressed. 69 (CORS), 70 (feed relay), 71 (nonce before signature), 74 (atomic limiter), 75 (feed count race), 76 (temp files) and 78 (search amplification) are confirmed implemented; 67, 68, 72, 73 and 77 remain exactly as recorded there (open or accepted).
 
+Follow-up (2026-12-10): the owner picked findings 3 and 5 only. Both are fixed; findings 1, 2, 4 and 6 stay open in `docs/TODO.md` as 132, 133, 135 and 137.
+
 ## New findings
 
 ### Medium (availability)
@@ -67,7 +69,7 @@ Feed *editing* is unaffected; only new feeds and contact-email changes need a co
 
 Fix options: raise `SITE_DAY` a long way (the per-account and per-IP limits are the real control), or give the site cap a reserve that one account/IP cannot reach.
 
-**3. Two XML parse paths skip the DOCTYPE/ENTITY guard used everywhere else.** (TODO 134)
+**3. Two XML parse paths skip the DOCTYPE/ENTITY guard used everywhere else.** (TODO 134 — fixed 2026-12-10)
 
 ```php
 // class-pfg-storage.php:610 (adopt_from_url) and :653 (feed_website)
@@ -77,6 +79,8 @@ $ok   = $xml && $doc->loadXML( $xml, LIBXML_NONET );
 Both reject oversized input and use `LIBXML_NONET`, but neither refuses `<!DOCTYPE` / `<!ENTITY` first, unlike `PFG_Page::channel_of()` (`class-pfg-page.php:103`) and the JS importer (`pfg-core.js:679`), which both check explicitly.
 
 The exposure is small: `adopt_from_url` parses a file the administrator pointed at inside this site's uploads folder, `feed_website` parses a file the plugin itself wrote, and PHP's libxml2 (2.9+) neither substitutes entities by default nor fetches them with `LIBXML_NONET`. It is a consistency gap rather than a live hole. Fix: apply the same pre-check in both places.
+
+*Fixed 2026-12-10:* both paths now refuse `<!DOCTYPE` / `<!ENTITY` before `loadXML`, worded like `channel_of()`. Tests added in `tests/integ.php` ("a file with a DOCTYPE or entity declaration is refused", both paths).
 
 **4. The payments lock for in-browser keys does not cover the support split.** (TODO 135)
 
@@ -93,7 +97,7 @@ Decide whether to include `$model['support']` in the lock; if not, it is worth s
 
 ### Informational
 
-**5. The public feed page sends only two response headers.** (TODO 136)
+**5. The public feed page sends only two response headers.** (TODO 136 — fixed 2026-12-10)
 
 ```php
 // class-pfg-page.php:59-61
@@ -103,6 +107,8 @@ header( 'Referrer-Policy: strict-origin-when-cross-origin' );
 ```
 
 There is no `X-Content-Type-Options: nosniff` and no frame protection (`X-Frame-Options` / `frame-ancestors`), both free. A Content-Security-Policy was declined by the owner for the generator page (DECISIONS 38) and is not proposed again here. Separately, `max-age=300` means a feed page suspended or deleted just after being cached can stay visible in a shared cache for up to five minutes.
+
+*Fixed 2026-12-10:* `X-Content-Type-Options: nosniff` and `X-Frame-Options: SAMEORIGIN` are now sent on the public page. `max-age=300` was deliberately left as it is (the owner's call); no CSP was added.
 
 **6. `/config` publishes the site's settings to anyone.** (TODO 137)
 
@@ -135,3 +141,5 @@ Two behaviours that look like findings but are deliberate, and are recorded here
 ## Verification
 
 `bash tests/run-all.sh` on commit `e712171` (code identical to `9310c52`, v0.9.12) finished with `ALL CHECKS PASSED`. That suite runs the real PHP classes against SQLite with real Nostr signatures and the JS in jsdom. It does **not** run a real WordPress, a real signer app or the live Music Index API, and nothing here was verified against a live site.
+
+The 2026-12-10 fix for findings 3 and 5 was checked the same way (`ALL CHECKS PASSED`, offline), including two new tests for the DOCTYPE/ENTITY guard.
