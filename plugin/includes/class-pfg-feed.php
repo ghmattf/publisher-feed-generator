@@ -511,6 +511,28 @@ class PFG_Feed {
 				$tokens = array_slice( $tokens, 0, 8 );
 			}
 			$row['rel'] = $tokens;
+			if ( $is_person ) {
+				// The roles the person is credited as on this release (kept for the credit text sent to the release owner; not written to the feed).
+				$roles = self::get( $r, 'roles' );
+				$row['roles'] = array();
+				foreach ( is_array( $roles ) ? $roles : array() as $t ) {
+					$t = strtolower( self::line( $t ) );
+					if ( '' === $t ) {
+						continue;
+					}
+					if ( ! preg_match( '/^[a-z0-9][a-z0-9 &\'-]{0,39}$/', $t ) ) {
+						self::err( $errors, $p . '.roles', 'Roles may only use letters, numbers, spaces, "&", "\'" and "-".' );
+						continue;
+					}
+					if ( ! in_array( $t, $row['roles'], true ) ) {
+						$row['roles'][] = $t;
+					}
+				}
+				if ( count( $row['roles'] ) > 8 ) {
+					self::err( $errors, $p . '.roles', 'At most 8 roles per release.' );
+					$row['roles'] = array_slice( $row['roles'], 0, 8 );
+				}
+			}
 			if ( ! $is_person && 0 === count( $tokens ) ) {
 				self::err( $errors, $p . '.rel', 'Release ' . ( (int) $i + 1 ) . ' has no role. Add one (for example "label" or "producer") so both feeds can confirm the link.' );
 			}

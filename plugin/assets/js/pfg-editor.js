@@ -90,6 +90,14 @@
   /** The message sent to the release owner: who is asking, and the text their feed needs. */
   function detailsMessage(feed, r, txt, artist) {
     var rel = (r.rel || []).join(', ');
+    if (feed.kind === 'person') {
+      var roles = (r.roles || []).join(', ');
+      return {
+        subject: 'Please credit ' + (feed.title || 'me') + (r.title ? ' on "' + r.title + '"' : ''),
+        body: 'Hello' + (artist ? ' ' + artist : '') + ',\n\nCould you credit ' + (feed.title || 'me') + (roles ? ' (' + roles + ')' : '') + ' on ' + (r.title ? '"' + r.title + '"' : 'your release')
+          + '? Please add this to your release feed:\n\n' + txt + '\n\nThanks!',
+      };
+    }
     return {
       subject: 'Please link back to ' + (feed.title || 'my publisher feed') + (r.title ? ' from "' + r.title + '"' : ''),
       body: 'Hello' + (artist ? ' ' + artist : '') + ',\n\n'
@@ -137,9 +145,10 @@
         badgeEl.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); } });
       }
     }
-    if (res.status === 'confirmed' || isP) return box; // nothing left to send (a person feed's credit text comes in a later step)
+    if (res.status === 'confirmed') return box; // nothing left to send
     if (!feed.guid) return box;
-    var txt = Core.snippetFor({ guid: feed.guid, feedUrl: feed.feedUrl, title: feed.title }, r.rel);
+    if (isP && !(r.roles || []).length) { box.appendChild(h('p', { class: 'pfg-hint', text: 'Choose your role on this release in the editor, and the text for its owner appears here.' })); return box; }
+    var txt = isP ? Core.personCreditSnippet(feed, r.roles, feed.groupOf) : Core.snippetFor({ guid: feed.guid, feedUrl: feed.feedUrl, title: feed.title }, r.rel);
     var artist = (res.artist || '').trim();
     var oops = h('span', { class: 'pfg-hint', role: 'status' });
     var b = btn('Copy text', 'pfg-btn-small', function () { copyTextTo(h, txt, function () { b.textContent = 'Copied'; setTimeout(function () { b.textContent = 'Copy text'; }, 1500); }); });
@@ -508,6 +517,23 @@
       if (groups.other.length) { wrap.appendChild(h('div', { class: 'pfg-subhead', text: 'Other roles' })); wrap.appendChild(chipBox(groups.other, 'Other roles')); }
       return wrap;
     }
+    /** Person feeds: the roles you are credited as on this release (the credit text for its owner is built from these). */
+    function personRoleChips(r) {
+      if (!Array.isArray(r.roles)) r.roles = [];
+      var all = (cfg.personRoles || []).map(function (x) { return x.role; });
+      r.roles.forEach(function (t) { if (all.indexOf(t) < 0) all.push(t); });
+      var box = h('div', { class: 'pfg-chips', role: 'group', 'aria-label': 'Your roles on this release' });
+      all.forEach(function (t) {
+        var c = h('button', { type: 'button', class: 'pfg-chip', 'aria-pressed': r.roles.indexOf(t) >= 0 ? 'true' : 'false', text: t });
+        c.addEventListener('click', function () {
+          var ix = r.roles.indexOf(t);
+          if (ix >= 0) r.roles.splice(ix, 1); else r.roles.push(t);
+          c.setAttribute('aria-pressed', ix >= 0 ? 'false' : 'true'); changed();
+        });
+        box.appendChild(c);
+      });
+      return box;
+    }
     function statusNote(r) { var st = ui.get(r) || {}; return releaseStatusNote(note, st.status, st.info, isPerson ? 'Ask its owner to add you to their release feed.' : 'Use the release list on My feed to send its owner the details.', isPerson ? 'person' : ''); }
     function refreshReleaseHelp(r) {
       var el = r._helpEl; if (!el) return;
@@ -672,6 +698,7 @@
           ]),
           h('div', { hidden: !pop }, [h('div', { class: 'pfg-row' }, [removeBtn, detailsToggle]), detailsGrid]),
           isPerson ? null : h('div', { class: 'pfg-field', hidden: !pop }, [h('span', { class: 'pfg-label', text: 'Your role on this release' }), roleChips(r), h('div', { class: 'pfg-hint', text: 'Pick every role that applies. The release feed must list the same roles.' }), h('div', { class: 'pfg-error', id: 'pfg-rel-err-' + i })]),
+          isPerson ? h('div', { class: 'pfg-field', hidden: !pop }, [h('span', { class: 'pfg-label', text: 'Your role on this release' }), personRoleChips(r), h('div', { class: 'pfg-hint', text: 'Pick every role that applies. Nothing about roles is written to your feed: the release owner adds you to their feed, and My feed gives you the text to send them.' }), h('div', { class: 'pfg-error', id: 'pfg-rel-err-' + i })]) : null,
           h('div', { hidden: !pop }, [helpEl]),
         ]);
         var item = h('div', { class: 'pfg-item' }, [
@@ -688,6 +715,7 @@
         item._expand = function () { openOnly(r); };
         setFold(openRel !== r);
         fields[base + '.rel'] = { wrap: item, err: item.querySelector('#pfg-rel-err-' + i) };
+        fields[base + '.roles'] = fields[base + '.rel'];
         releasesEl.appendChild(item);
         refreshReleaseHelp(r);
         if (autoRead.has(r)) { autoRead.delete(r); readFeed(r.feedUrl); }

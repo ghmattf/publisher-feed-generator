@@ -552,6 +552,16 @@
       });
       if (tokens.length > 8) { err(p + '.rel', 'At most 8 roles per release.'); tokens = tokens.slice(0, 8); }
       row.rel = tokens;
+      if (isPerson) { // the roles the person is credited as on this release (kept for the credit text sent to the release owner; not written to the feed)
+        var roles = get(r, 'roles'); row.roles = [];
+        (Array.isArray(roles) ? roles : []).forEach(function (t) {
+          t = line(t).toLowerCase();
+          if (t === '') return;
+          if (!/^[a-z0-9][a-z0-9 &'-]{0,39}$/.test(t)) { err(p + '.roles', 'Roles may only use letters, numbers, spaces, "&", "\'" and "-".'); return; }
+          if (row.roles.indexOf(t) < 0) row.roles.push(t);
+        });
+        if (row.roles.length > 8) { err(p + '.roles', 'At most 8 roles per release.'); row.roles = row.roles.slice(0, 8); }
+      }
       if (!isPerson && tokens.length === 0) err(p + '.rel', 'Release ' + (i + 1) + ' has no role. Add one (for example "label" or "producer") so both feeds can confirm the link.');
       if (opts.allowAttrs) {
         var extra = get(r, 'attrs');
@@ -910,11 +920,29 @@
     return '<podcast:publisher>\n    <podcast:remoteItem' + a + ' />\n</podcast:publisher>';
   }
 
+  /**
+   * The text a release owner adds to their release feed to credit a person: one podcast:person per role, always with role and
+   * group, the person's website (href), picture (img) and this person feed's guid and address.
+   * @param {object} p {guid, feedUrl, title, link, image}; roles: lower-case role names; groupOf: role -> group (default 'cast')
+   */
+  function personCreditSnippet(p, roles, groupOf) {
+    var list = (roles && roles.length) ? roles : [''];
+    return list.map(function (role) {
+      var a = '';
+      if (role) a += ' role="' + escAttr(role) + '" group="' + escAttr((groupOf && groupOf[role]) || 'cast') + '"';
+      if (isHttpsUrl(p.link || '')) a += ' href="' + escAttr(p.link) + '"';
+      if (isHttpsUrl(p.image || '')) a += ' img="' + escAttr(p.image) + '"';
+      a += ' feedGuid="' + escAttr(p.guid) + '"';
+      if (p.feedUrl) a += ' feedUrl="' + escAttr(p.feedUrl) + '"';
+      return '<podcast:person' + a + '>' + escText(p.title) + '</podcast:person>';
+    }).join('\n');
+  }
+
   return {
     NS_PODCAST: NS_PODCAST, NS_ITUNES: NS_ITUNES, NS_ATOM: NS_ATOM, MEDIUMS: MEDIUMS, BUILTIN_RELS: BUILTIN_RELS,
     uuid5: uuid5, guidForUrl: guidForUrl, randomGuid: randomGuid, npubEncode: npubEncode, npubDecode: npubDecode,
     emptyModel: emptyModel, emptyRecipient: emptyRecipient, platformTotal: platformTotal,
-    normalize: normalize, lint: lint, buildXml: buildXml, parseXml: parseXml, inspectReleaseFeed: inspectReleaseFeed, inspectPersonCredit: inspectPersonCredit, channelTitle: channelTitle, snippetFor: snippetFor,
+    normalize: normalize, lint: lint, buildXml: buildXml, parseXml: parseXml, inspectReleaseFeed: inspectReleaseFeed, inspectPersonCredit: inspectPersonCredit, personCreditSnippet: personCreditSnippet, channelTitle: channelTitle, snippetFor: snippetFor,
     line: line, text: text, isHttpsUrl: isHttpsUrl, isHttpUrl: isHttpUrl, profileToFields: profileToFields, supportRows: supportRows, activePlatform: activePlatform, ensureSupport: ensureSupport, liftSupport: liftSupport, slugify: slugify, splitRoles: splitRoles, OTHER_RELS: OTHER_RELS, CATEGORIES: CATEGORIES, LANGUAGES: LANGUAGES, isUuid: isUuid, len: len,
   };
 });

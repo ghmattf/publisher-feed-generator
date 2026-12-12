@@ -357,6 +357,7 @@
 
   /* ---------------- hosted list ---------------- */
   /** The releases of a feed: cover art, title and artist, roles, and whether the release's own feed links back. */
+  function groupOfRoles() { var g = {}; (cfg.personRoles || []).forEach(function (x) { g[x.role] = x.group; }); return g; }
   function releaseList(f) {
     var rels = Array.isArray(f.releases) ? f.releases : [];
     if (!rels.length || !window.PFGEditor || !window.PFGEditor.checkRelease) return null;
@@ -366,7 +367,7 @@
       var artistEl = h('span', { class: 'pfg-hint' });
       var isP = f.kind === 'person';
       var badgeEl = h('span', { class: 'pfg-rel-badge' }, [window.PFGEditor.releaseBadge(h, 'checking')]);
-      var main = h('div', { class: 'pfg-rel-main' }, [h('strong', { text: r.title || 'Untitled release' }), artistEl, h('div', { class: 'pfg-rel-roles', text: (r.rel || []).length ? 'Roles: ' + r.rel.join(', ') : '' })]);
+      var main = h('div', { class: 'pfg-rel-main' }, [h('strong', { text: r.title || 'Untitled release' }), artistEl, h('div', { class: 'pfg-rel-roles', text: (f.kind === 'person' ? (r.roles || []) : (r.rel || [])).length ? 'Roles: ' + (f.kind === 'person' ? r.roles : r.rel).join(', ') : '' })]);
       list.appendChild(h('div', { class: 'pfg-rel-row' }, [
         /^https:\/\//i.test(r.feedImg || '') ? h('img', { class: 'pfg-thumb', src: r.feedImg, alt: 'Cover art for ' + (r.title || 'this release'), width: 40, height: 40, loading: 'lazy', referrerpolicy: 'no-referrer', onerror: function () { this.hidden = true; } }) : null,
         main, badgeEl,
@@ -375,7 +376,7 @@
       window.PFGEditor.checkRelease(cfg, r, f.guid, f.title, isP ? { url: f.url } : null).then(function (res) {
         clear(badgeEl); badgeEl.appendChild(window.PFGEditor.releaseBadge(h, res.status, isP ? 'person' : ''));
         if (res.artist) artistEl.textContent = ' \u00B7 ' + res.artist;
-        if (window.PFGEditor.releaseActions) actionsEl.appendChild(window.PFGEditor.releaseActions({ h: h, btn: btn, note: note }, { guid: f.guid, feedUrl: f.url, title: f.title, kind: f.kind }, r, res, idx, badgeEl));
+        if (window.PFGEditor.releaseActions) actionsEl.appendChild(window.PFGEditor.releaseActions({ h: h, btn: btn, note: note }, { guid: f.guid, feedUrl: f.url, title: f.title, kind: f.kind, link: f.link, image: f.image, groupOf: groupOfRoles() }, r, res, idx, badgeEl));
       });
     });
     return list;

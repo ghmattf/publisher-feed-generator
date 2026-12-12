@@ -99,7 +99,7 @@ ok($mine && $mine['movedTo'] === 'https://new.example.com/acme.xml' && $mine['mo
 ok(array_key_exists('releases', $mine) && is_array($mine['releases']), 'item 90: the feed list carries each feed\'s releases');
 $ru = call('PUT', '/me/feeds/' . $f['id'], ['feed' => feed(['releases' => [['feedGuid' => '07adf84f-c1fa-47a7-a121-0fb544e859bd', 'feedUrl' => 'https://x.example/a.xml', 'title' => 'Night Songs', 'feedImg' => 'https://x.example/a.png', 'medium' => 'music', 'rel' => ['label', 'studio']]]])], $H);
 $lst = data(call('GET', '/me/feeds')); $mine = array_values(array_filter($lst, fn($x) => $x['id'] == $f['id']))[0] ?? null;
-ok(code($ru) === 200 && count($mine['releases']) === 1 && $mine['releases'][0] === ['feedGuid' => '07adf84f-c1fa-47a7-a121-0fb544e859bd', 'feedUrl' => 'https://x.example/a.xml', 'title' => 'Night Songs', 'feedImg' => 'https://x.example/a.png', 'rel' => ['label', 'studio']], 'item 90: a release in the list has its GUID, feed address, title, cover image and roles');
+ok(code($ru) === 200 && count($mine['releases']) === 1 && $mine['releases'][0] === ['feedGuid' => '07adf84f-c1fa-47a7-a121-0fb544e859bd', 'feedUrl' => 'https://x.example/a.xml', 'title' => 'Night Songs', 'feedImg' => 'https://x.example/a.png', 'rel' => ['label', 'studio'], 'roles' => []], 'item 90: a release in the list has its GUID, feed address, title, cover image and roles');
 $ru = call('PUT', '/me/feeds/' . $f['id'], ['feed' => feed()], $H);
 // ready to delete: only after KeepMoved days
 ok(PFG_Settings::get('keep_moved_days') === 28 && count(PFG_Storage::moved_ready_to_delete()) === 0, 'KeepMoved defaults to 28 days; a feed moved just now is not ready to delete');
@@ -119,6 +119,10 @@ ok(PFG_Rest::client_config()['personFeeds'] === false, 'person feeds setting: th
   $rp = PFG_Feed::normalize($base + ['kind' => 'person', 'links' => ['https://a.example', 'https://a.example', 'http://b.example', ''], 'releases' => [['feedGuid' => '07adf84f-c1fa-47a7-a121-0fb544e859bd', 'feedUrl' => 'https://x.example/f.xml', 'rel' => ['label', 'bad token!']]]]);
   $ep = array_column($rp['errors'], 'message', 'path');
   ok($rp['model']['links'] === ['https://a.example'] && isset($ep['links.2']) && !isset($ep['releases.0.rel']) && $rp['model']['releases'][0]['rel'] === array(), 'person feed: links are https only and repeats are dropped; releases carry no roles and need none');
+  $rr = PFG_Feed::normalize($base + ['kind' => 'person', 'releases' => [['feedGuid' => '07adf84f-c1fa-47a7-a121-0fb544e859bd', 'feedUrl' => 'https://x.example/f.xml', 'roles' => ['Mixing Engineer', 'mixing engineer', 'producer']]]]);
+  $xr = PFG_Xml::build($rr['model'], [], 1794000000);
+  ok($rr['model']['releases'][0]['roles'] === ['mixing engineer', 'producer'] && strpos($xr, 'mixing') === false && strpos($xr, 'rel=') === false, 'person feed: the roles picked for a release are kept (lower case, repeats dropped) but never written to the feed');
+  ok(!isset(PFG_Feed::normalize($base + ['releases' => [['feedGuid' => '07adf84f-c1fa-47a7-a121-0fb544e859bd', 'feedUrl' => 'https://x.example/f.xml', 'rel' => ['label'], 'roles' => ['producer']]]])['model']['releases'][0]['roles']), 'publisher feed: release roles are not kept');
   $xp = PFG_Xml::build($rp['model'] + [], [], 1794000000);
   ok(strpos($xp, '<podcast:medium>person</podcast:medium>') !== false && strpos($xp, '<atom:link rel="me" href="https://a.example" />') !== false && strpos($xp, ' rel="label"') === false && strpos(PFG_Xml::build(PFG_Feed::normalize($base)['model'], [], 1794000000), '<podcast:medium>publisher</podcast:medium>') !== false, 'person feed XML: medium person, rel=me links, no roles; a publisher feed still says publisher'); }
 // person roles (TODO 131, chunk 1)

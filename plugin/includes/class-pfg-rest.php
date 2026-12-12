@@ -312,9 +312,13 @@ class PFG_Rest {
 		$moved_to = '';
 		$releases = array();
 		$kind     = 'publisher';
+		$link     = '';
+		$image    = '';
 		if ( ! empty( $row['data'] ) ) {
 			$dm       = json_decode( $row['data'], true );
 			$kind     = is_array( $dm ) && isset( $dm['kind'] ) && 'person' === $dm['kind'] ? 'person' : 'publisher';
+			$link     = is_array( $dm ) && isset( $dm['link'] ) ? (string) $dm['link'] : '';
+			$image    = is_array( $dm ) && isset( $dm['image'] ) ? (string) $dm['image'] : '';
 			$moved_to = is_array( $dm ) && ! empty( $dm['newFeedUrl'] ) && ! empty( $row['moved_at'] ) ? (string) $dm['newFeedUrl'] : '';
 			// The releases, in short, for the My feeds list (the page checks each one's link back).
 			foreach ( is_array( $dm ) && ! empty( $dm['releases'] ) && is_array( $dm['releases'] ) ? $dm['releases'] : array() as $rel ) {
@@ -327,12 +331,15 @@ class PFG_Rest {
 					'title'    => isset( $rel['title'] ) ? (string) $rel['title'] : '',
 					'feedImg'  => isset( $rel['feedImg'] ) ? (string) $rel['feedImg'] : '',
 					'rel'      => isset( $rel['rel'] ) && is_array( $rel['rel'] ) ? array_values( array_map( 'strval', $rel['rel'] ) ) : array(),
+					'roles'    => isset( $rel['roles'] ) && is_array( $rel['roles'] ) ? array_values( array_map( 'strval', $rel['roles'] ) ) : array(),
 				);
 			}
 		}
 		return array(
 			'releases'  => $releases,
 			'kind'      => $kind,
+			'link'      => $link,
+			'image'     => $image,
 			'movedAt'   => (int) ( isset( $row['moved_at'] ) ? $row['moved_at'] : 0 ),
 			'movedTo'   => $moved_to,
 			'id'        => (int) $row['id'],
