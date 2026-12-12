@@ -332,7 +332,7 @@ class PFG_Admin {
 						<th scope="row">Ask who the feed is for</th>
 						<td>
 							<label><input type="checkbox" name="<?php echo esc_attr( self::field_name( 'person_feeds' ) ); ?>" value="1" <?php checked( ! empty( $s['person_feeds'] ) ); ?> /> New feed first asks whether the feed is for an individual or for an artist, band, label, studio or other company.</label>
-							<p class="description">Work in progress: choosing "An individual" currently shows "Person feeds are not available yet." Leave this off on a live site until person feeds are finished.</p>
+							<p class="description">Work in progress: person feeds can be created and edited, but confirmation badges, the credit text for release owners, the public page and import are not done yet. Leave this off on a live site until they are. When on, a company feed shows only company roles in its role picker.</p>
 						</td>
 					</tr>
 				</table>

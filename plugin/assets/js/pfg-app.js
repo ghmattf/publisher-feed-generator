@@ -188,18 +188,16 @@
     var wrap = h('div', { class: 'pfg-kind' });
     wrap.appendChild(h('div', { class: 'pfg-row' }, [btn('Back', 'pfg-btn-small', function () { showStart(); })]));
     wrap.appendChild(h('h2', { text: 'Who is this feed for?' }));
-    var msg = h('div', { 'aria-live': 'polite' });
     wrap.appendChild(h('div', { class: 'pfg-cards' }, [
       h('div', { class: 'pfg-card' }, [
         h('p', { class: 'pfg-card-lead', text: 'A person credited on releases: engineer, producer, songwriter, musician, mixer, cover artist.' }),
-        btn('An individual', 'pfg-btn-primary', function () { clear(msg); msg.appendChild(note('warn', 'Person feeds are not available yet.')); }),
+        btn('An individual', 'pfg-btn-primary', function () { var pm = Core.emptyModel({ defaults: cfg.defaults }); pm.kind = 'person'; openEditor({ model: pm, hosted: { id: null } }); }),
       ]),
       h('div', { class: 'pfg-card' }, [
         h('p', { class: 'pfg-card-lead', text: 'An artist or band, or a label, studio, network or other company. Lists the releases you are involved in, with your roles.' }),
         btn('An artist, band, label, studio or other company', 'pfg-btn-primary', function () { openEditor({ model: Core.emptyModel({ defaults: cfg.defaults }), hosted: { id: null } }); }),
       ]),
     ]));
-    wrap.appendChild(msg);
     mount(wrap);
   }
 

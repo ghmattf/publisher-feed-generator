@@ -43,6 +43,9 @@ class PFG_Xml {
 		if ( '' !== $m['feedUrl'] ) {
 			$o[] = $i8 . '<atom:link href="' . self::esc_attr( $m['feedUrl'] ) . '" rel="self" type="application/rss+xml" />';
 		}
+		foreach ( (array) ( isset( $m['links'] ) ? $m['links'] : array() ) as $lk ) {
+			$o[] = $i8 . '<atom:link rel="me" href="' . self::esc_attr( $lk ) . '" />';
+		}
 		if ( ! empty( $m['newFeedUrl'] ) ) {
 			$o[] = $i8 . '<itunes:new-feed-url>' . self::esc_text( $m['newFeedUrl'] ) . '</itunes:new-feed-url>';
 		}
@@ -80,7 +83,7 @@ class PFG_Xml {
 			$o[] = $i8 . '</image>';
 			$o[] = $i8 . '<itunes:image href="' . self::esc_attr( $m['image'] ) . '" />';
 		}
-		$o[] = $i8 . '<podcast:medium>publisher</podcast:medium>';
+		$o[] = $i8 . '<podcast:medium>' . ( isset( $m['kind'] ) && 'person' === $m['kind'] ? 'person' : 'publisher' ) . '</podcast:medium>';
 		if ( $m['explicit'] ) {
 			$o[] = $i8 . '<itunes:explicit>true</itunes:explicit>'; // Apple's tag, not part of the Podcast namespace: only kept when a feed already has it.
 		}

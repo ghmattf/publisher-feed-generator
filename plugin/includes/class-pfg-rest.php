@@ -231,6 +231,7 @@ class PFG_Rest {
 			'relays'                 => array_values( (array) PFG_Settings::get( 'relays' ) ),
 			'personRoles'            => PFG_Settings::person_roles(),
 			'personFeeds'            => (bool) PFG_Settings::get( 'person_feeds' ),
+			'companyRelTokens'       => array_values( array_unique( array_merge( PFG_Feed::company_rel_tokens(), array_filter( explode( ' ', (string) PFG_Settings::get( 'extra_rel_tokens' ) ) ) ) ) ),
 			'platform'               => array_values( PFG_Settings::platform_recipients() ),
 			'defaults'               => array(
 				'suggested' => (string) PFG_Settings::get( 'default_suggested' ),

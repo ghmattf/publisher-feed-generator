@@ -25,7 +25,9 @@ listed = [];
 click('Get started'); click('Paste bunker link'); $('#pfg-bunker').value = 'bunker://abc'; click('Connect'); await tick(); await tick();
 ok(!opened && /Who is this feed for\?/.test(w.document.body.textContent) && $$('button').some(b => b.textContent === 'An individual') && $$('button').some(b => b.textContent === 'An artist, band, label, studio or other company'), 'person feeds on: signing in with no feeds asks who the feed is for before opening any editor');
 click('An individual'); await tick();
-ok(!opened && /Person feeds are not available yet\./.test(w.document.body.textContent), 'choosing "An individual" says person feeds are not available yet (chunk 2 stub) and opens no editor');
+ok(opened && opened.hosted && opened.hosted.id === null && opened.model.kind === 'person', 'choosing "An individual" opens the editor with a person feed');
+opened.back(); await tick(); await tick(); opened = null;
+if (!/Who is this feed for\?/.test(w.document.body.textContent)) { click('New feed'); }
 click('An artist, band, label, studio or other company');
 ok(opened && opened.hosted && opened.hosted.id === null && opened.model.kind === 'publisher', 'choosing the company option opens the usual hosted editor with a publisher feed');
 opened.back(); await tick(); await tick();

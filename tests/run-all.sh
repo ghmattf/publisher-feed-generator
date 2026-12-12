@@ -15,6 +15,7 @@ step "Upgrade browser-key account to a signer" node test_upgrade.cjs
 step "Editor helpers (feed name, roles, support splits)" node test_editor_features.cjs
 step "App shell (jsdom)" node smoke_shell.cjs
 step "Who is this feed for? (jsdom)" node test_kind_chooser.cjs
+step "Person feed editor (jsdom)" node test_person_editor.cjs
 step "Invite banner (jsdom)" node test_credit_banner.cjs
 step "Editor (jsdom)" node smoke_editor.cjs
 step "REST/auth/storage integration (real PHP, sqlite, real signatures)" php integ.php

@@ -115,7 +115,12 @@ ok(PFG_Rest::client_config()['personFeeds'] === false, 'person feeds setting: th
   $r0 = PFG_Feed::normalize($base); $r1 = PFG_Feed::normalize($base + ['kind' => 'publisher']); $r2 = PFG_Feed::normalize($base + ['kind' => 'Person']); $r3 = PFG_Feed::normalize($base + ['kind' => 'junk']);
   ok($r0['model']['kind'] === 'publisher' && $r1['model']['kind'] === 'publisher' && $r3['model']['kind'] === 'publisher', 'feed kind: missing, "publisher" or unknown kinds become a publisher feed');
   $e2 = array_column($r2['errors'], 'message', 'path'); $e0 = array_column($r0['errors'], 'message', 'path');
-  ok($r2['model']['kind'] === 'person' && ($e2['kind'] ?? '') === 'Person feeds are not available yet.' && !isset($e0['kind']), 'feed kind: a person feed is refused until it can be written (not available yet)'); }
+  ok($r2['model']['kind'] === 'person' && !isset($e2['kind']) && !isset($e0['kind']) && $r2['model']['links'] === array() && $r0['model']['links'] === array(), 'feed kind: a person feed is accepted (title and description are all it needs); publisher and person feeds start with no links');
+  $rp = PFG_Feed::normalize($base + ['kind' => 'person', 'links' => ['https://a.example', 'https://a.example', 'http://b.example', ''], 'releases' => [['feedGuid' => '07adf84f-c1fa-47a7-a121-0fb544e859bd', 'feedUrl' => 'https://x.example/f.xml', 'rel' => ['label', 'bad token!']]]]);
+  $ep = array_column($rp['errors'], 'message', 'path');
+  ok($rp['model']['links'] === ['https://a.example'] && isset($ep['links.2']) && !isset($ep['releases.0.rel']) && $rp['model']['releases'][0]['rel'] === array(), 'person feed: links are https only and repeats are dropped; releases carry no roles and need none');
+  $xp = PFG_Xml::build($rp['model'] + [], [], 1794000000);
+  ok(strpos($xp, '<podcast:medium>person</podcast:medium>') !== false && strpos($xp, '<atom:link rel="me" href="https://a.example" />') !== false && strpos($xp, ' rel="label"') === false && strpos(PFG_Xml::build(PFG_Feed::normalize($base)['model'], [], 1794000000), '<podcast:medium>publisher</podcast:medium>') !== false, 'person feed XML: medium person, rel=me links, no roles; a publisher feed still says publisher'); }
 // person roles (TODO 131, chunk 1)
 { $d = PFG_Settings::person_roles(); $names = array_column($d, 'role'); $by = array_column($d, 'group', 'role');
   ok(in_array('mixing engineer', $names, true) && in_array('mastering engineer', $names, true) && $by['musician'] === 'cast' && $by['producer'] === 'creative direction' && $by['mixing engineer'] === 'audio post-production' && $by['cover art designer'] === 'visuals', 'person roles: the starting list has the Podtunes roles including mixing and mastering engineer, each with a group');

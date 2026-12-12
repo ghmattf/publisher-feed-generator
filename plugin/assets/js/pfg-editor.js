@@ -147,6 +147,7 @@
     var hosted = ctx.hosted; // null (anonymous) or { id|null, slug, status, url }
     var savedEmail = String((ctx.model && ctx.model.ownerEmail) || '').trim().toLowerCase(); // the contact address as last saved
     var m = JSON.parse(JSON.stringify(ctx.model));
+    var isPerson = m.kind === 'person'; // a person feed: credits without roles, profile links, no role chips
     m.releases = m.releases || [];
     m.persons = m.persons || [];
     if (!m.created) m.created = Math.floor(Date.now() / 1000); // creation date for <pubDate>; kept in the draft; hosted feeds get the server's date
@@ -340,7 +341,7 @@
     var releasesEl = h('div');
 
     var basicsGrid = h('div', { class: 'pfg-grid' }, [
-      field('Your name / Business name', 'title', { hint: 'Name of performer, engineer, studio, etc...', placeholder: 'Name/business being credited...', onchange: function () { autoSlug(); } }),
+      field(isPerson ? 'Your name' : 'Your name / Business name', 'title', isPerson ? { hint: 'The name you are credited under on releases. Use it exactly the same way on every release.', placeholder: 'Name being credited...', onchange: function () { autoSlug(); } } : { hint: 'Name of performer, engineer, studio, etc...', placeholder: 'Name/business being credited...', onchange: function () { autoSlug(); } }),
       field('Description', 'description', { textarea: true, wide: true, placeholder: 'Short bio' }),
       field('Website', 'link', { type: 'url', placeholder: 'https://' }),
       field('Profile pic URL (square)', 'image', { type: 'url', placeholder: 'https://', preview: true }),
@@ -473,7 +474,7 @@
     /* releases */
     function copyText(t, done) { copyTextTo(h, t, done); }
     function roleChips(r) {
-      var all = (cfg.relTokens || []).slice();
+      var all = (cfg.personFeeds && cfg.companyRelTokens ? cfg.companyRelTokens : (cfg.relTokens || [])).slice(); // when person feeds are offered, a company feed shows company roles (people use a person feed)
       (r.rel || []).forEach(function (t) { if (all.indexOf(t) < 0) all.push(t); });
       var groups = Core.splitRoles(all);
       function chipBox(tokens, label) {
@@ -638,7 +639,7 @@
         var removeBtn = btn('Remove', 'pfg-btn-small pfg-btn-danger', function () { ui.delete(r); relEls.delete(r); m.releases.splice(i, 1); renderReleases(); changed(); });
         // The badge shows whether this release's own feed links back to ours (checked once when a saved feed is opened).
         var st1 = ui.get(r) || {};
-        var autoCheck = pop && hosted && hosted.id && !st1.status && !st1.checking && !st1.checked && !autoRead.has(r);
+        var autoCheck = !isPerson && pop && hosted && hosted.id && !st1.status && !st1.checking && !st1.checked && !autoRead.has(r);
         if (autoCheck) { st1.checking = true; ui.set(r, st1); }
         var badgeEl = h('span', { class: 'pfg-rel-badge' }, [releaseBadge(h, st1.status || (st1.checking ? 'checking' : 'unknown'))]);
         var titleEl = h('strong', { class: 'pfg-fold-title', text: relTitleText(r, i), onclick: function () { foldBtn.click(); } });
@@ -656,8 +657,8 @@
             pasteMsg,
           ]),
           h('div', { hidden: !pop }, [h('div', { class: 'pfg-row' }, [removeBtn, detailsToggle]), detailsGrid]),
-          h('div', { class: 'pfg-field', hidden: !pop }, [h('span', { class: 'pfg-label', text: 'Your role on this release' }), roleChips(r), h('div', { class: 'pfg-hint', text: 'Pick every role that applies. The release feed must list the same roles.' }), h('div', { class: 'pfg-error', id: 'pfg-rel-err-' + i })]),
-          h('div', { hidden: !pop }, [helpEl]),
+          isPerson ? null : h('div', { class: 'pfg-field', hidden: !pop }, [h('span', { class: 'pfg-label', text: 'Your role on this release' }), roleChips(r), h('div', { class: 'pfg-hint', text: 'Pick every role that applies. The release feed must list the same roles.' }), h('div', { class: 'pfg-error', id: 'pfg-rel-err-' + i })]),
+          isPerson ? null : h('div', { hidden: !pop }, [helpEl]),
         ]);
         var item = h('div', { class: 'pfg-item' }, [
           h('div', { class: 'pfg-item-head pfg-rel-head' }, [
@@ -666,7 +667,7 @@
             titleEl,
             i > 0 ? btn('Up', 'pfg-btn-small', function () { m.releases.splice(i - 1, 0, m.releases.splice(i, 1)[0]); renderReleases(); changed(); }) : null,
             i < m.releases.length - 1 ? btn('Down', 'pfg-btn-small', function () { m.releases.splice(i + 1, 0, m.releases.splice(i, 1)[0]); renderReleases(); changed(); }) : null,
-            pop ? badgeEl : removeBtn,
+            pop ? (isPerson ? null : badgeEl) : removeBtn,
           ]),
           bodyEl,
         ]);
@@ -691,8 +692,15 @@
       });
     }
     if (ctx.onCredit) ctx.onCredit(function () { renderReleases(); });
-    var releases = section('Releases', false, [
-      h('p', { class: 'pfg-hint', text: 'Albums, singles and shows you published or worked on. Each one is confirmed when its own feed links back to this feed.' }),
+    // Person feeds: a Links screen between Basics and Credits (profile links, written as atom:link rel="me").
+    var linksSection = null;
+    if (isPerson) {
+      var linksField = field('Your profile links', 'links', { textarea: true, rows: 6, wide: true, placeholder: 'https://', hint: 'One https:// address per line, up to 20: your social profiles, a Nostr profile page, Wikipedia and so on. Apps that support it can check each link against the profile page; this tool does not claim a link is verified.' });
+      fields.links.input.value = (Array.isArray(m.links) ? m.links : []).join('\n');
+      linksSection = section('Links', false, [linksField], true);
+    }
+    var releases = section(isPerson ? 'Credits' : 'Releases', false, [
+      h('p', { class: 'pfg-hint', text: isPerson ? 'Albums and singles you are credited on. Your roles are written in each release\'s own feed, not here: the release owner adds you to their feed.' : 'Albums, singles and shows you published or worked on. Each one is confirmed when its own feed links back to this feed.' }),
       releasesEl,
       h('div', { class: 'pfg-row' }, [btn('Add release', 'pfg-btn-primary pfg-btn-small', function () {
         var nr = { feedGuid: '', feedUrl: '', medium: 'music', title: '', feedImg: '', rel: [], attrs: {} };
@@ -745,7 +753,7 @@
           if (!told[mt[1]]) { told[mt[1]] = true; acc.push({ path: 'releases.' + mt[1], message: 'Release ' + (+mt[1] + 1) + ' is not filled in yet. Search Music Index or paste its feed address, or remove it.' }); }
           return acc;
         }
-        acc.push(e); return acc;
+        acc.push(/^links\./.test(e.path) ? { path: 'links', message: e.message } : e); return acc;
       }, []);
       Object.keys(fields).forEach(function (k) { var f = fields[k]; if (f.err) f.err.textContent = ''; if (f.wrap) f.wrap.classList.remove('pfg-invalid'); });
       if (fields.slug) fields.slug.err.textContent = slugMsg;
@@ -925,7 +933,7 @@
     if (hosted && hosted.status && hosted.status !== 'published') container.appendChild(note('warn', 'Status: ' + hosted.status + '. This feed is not public.'));
     kept.forEach(function (n) { container.appendChild(n); });
     buildSteps();
-    [banner, summaryErr, stepsTop, basics, releases, payments, lintEl, summaryErrBottom, bannerBottom, actions].forEach(function (n) { container.appendChild(n); });
+    [banner, summaryErr, stepsTop, basics, linksSection, releases, payments, lintEl, summaryErrBottom, bannerBottom, actions].forEach(function (n) { if (n) container.appendChild(n); });
     renderRecipients(); renderSupport(); renderReleases(); autoSlug(); refresh();
     dirty = false; // nothing to lose yet
 
@@ -947,7 +955,7 @@
       if (gotNpub) changed(true);
       if (!ctx.host.fetchProfile) return;
       // Hide the form until the profile has loaded, so nothing is typed into a form that is about to be filled in.
-      var hideEls = [stepsTop, basics, payments, releases, lintEl, summaryErrBottom, bannerBottom, actions];
+      var hideEls = [stepsTop, basics, linksSection, payments, releases, lintEl, summaryErrBottom, bannerBottom, actions].filter(Boolean);
       var loadingEl = h('p', { class: 'pfg-loading', role: 'status', 'aria-live': 'polite', text: 'Loading your Nostr profile to fill in the form…' });
       var loaded = false;
       function reveal() {
