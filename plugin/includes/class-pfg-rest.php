@@ -229,6 +229,7 @@ class PFG_Rest {
 			'moreInfoUrl'            => (string) PFG_Settings::get( 'more_info_url' ),
 			'keepMovedDays'          => (int) PFG_Settings::get( 'keep_moved_days' ),
 			'relays'                 => array_values( (array) PFG_Settings::get( 'relays' ) ),
+			'personRoles'            => PFG_Settings::person_roles(),
 			'platform'               => array_values( PFG_Settings::platform_recipients() ),
 			'defaults'               => array(
 				'suggested' => (string) PFG_Settings::get( 'default_suggested' ),

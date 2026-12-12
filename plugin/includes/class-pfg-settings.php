@@ -14,6 +14,85 @@ class PFG_Settings {
 	const OPTION = 'pfg_settings';
 
 	/**
+	 * Roles offered to a person (a credited individual), each with the Podcast Taxonomy group it is written with.
+	 * Podtunes shows musician-type roles under "Featuring" and everything else as "Name (Role)". The group is always
+	 * written because apps assume "cast" when it is missing. Edited in Settings > Roles ("role = group" per line).
+	 *
+	 * @return array List of array( role, group ).
+	 */
+	public static function default_person_roles() {
+		return array(
+			array( 'musician', 'cast' ),
+			array( 'singer', 'cast' ),
+			array( 'vocalist', 'cast' ),
+			array( 'guitarist', 'cast' ),
+			array( 'bassist', 'cast' ),
+			array( 'drummer', 'cast' ),
+			array( 'performer', 'cast' ),
+			array( 'producer', 'creative direction' ),
+			array( 'mixing engineer', 'audio post-production' ),
+			array( 'mastering engineer', 'audio post-production' ),
+			array( 'audio engineer', 'audio production' ),
+			array( 'songwriter', 'writing' ),
+			array( 'cover art designer', 'visuals' ),
+			array( 'contributor', 'audio post-production' ),
+		);
+	}
+
+	public static function default_person_roles_text() {
+		$lines = array();
+		foreach ( self::default_person_roles() as $r ) {
+			$lines[] = $r[0] . ' = ' . $r[1];
+		}
+		return implode( "\n", $lines );
+	}
+
+	/**
+	 * Parse "role = group" lines. A line needs both parts; the first line for a role wins; at most 60 roles.
+	 *
+	 * @param string $text Lines.
+	 * @return array List of array( role, group ).
+	 */
+	public static function parse_person_roles( $text ) {
+		$out  = array();
+		$seen = array();
+		foreach ( preg_split( '/[\r\n]+/', strtolower( (string) $text ) ) as $line ) {
+			if ( false === strpos( $line, '=' ) ) {
+				continue;
+			}
+			list( $role, $group ) = array_map( 'trim', explode( '=', $line, 2 ) );
+			$role  = trim( preg_replace( '/\s+/', ' ', $role ) );
+			$group = trim( preg_replace( '/\s+/', ' ', $group ) );
+			if ( ! preg_match( '/^[a-z0-9][a-z0-9 &\'-]{0,39}$/', $role ) || ! preg_match( '/^[a-z0-9][a-z0-9 &\'-]{0,39}$/', $group ) || isset( $seen[ $role ] ) ) {
+				continue;
+			}
+			$seen[ $role ] = true;
+			$out[]         = array( $role, $group );
+			if ( count( $out ) >= 60 ) {
+				break;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The configured person roles (falls back to the defaults when none are valid).
+	 *
+	 * @return array List of array( 'role' => ..., 'group' => ... ).
+	 */
+	public static function person_roles() {
+		$rows = self::parse_person_roles( (string) self::get( 'person_roles' ) );
+		if ( ! $rows ) {
+			$rows = self::default_person_roles();
+		}
+		$res = array();
+		foreach ( $rows as $r ) {
+			$res[] = array( 'role' => $r[0], 'group' => $r[1] );
+		}
+		return $res;
+	}
+
+	/**
 	 * Default settings.
 	 *
 	 * @return array
@@ -54,6 +133,7 @@ class PFG_Settings {
 			'default_suggested'        => '0.000033333',
 			'default_value_method'     => 'lnaddress',
 			'extra_rel_tokens'         => '',
+			'person_roles'             => self::default_person_roles_text(),
 			'trust_cf_ip'              => 0,
 			'delete_data_on_uninstall' => 0,
 		);
@@ -168,6 +248,16 @@ class PFG_Settings {
 			}
 		}
 		$out['extra_rel_tokens'] = implode( ' ', array_slice( array_values( array_unique( $tokens ) ), 0, 20 ) );
+
+		$roles = self::parse_person_roles( isset( $in['person_roles'] ) ? (string) $in['person_roles'] : '' );
+		if ( ! $roles ) {
+			$roles = self::default_person_roles();
+		}
+		$lines = array();
+		foreach ( $roles as $r ) {
+			$lines[] = $r[0] . ' = ' . $r[1];
+		}
+		$out['person_roles'] = implode( "\n", $lines );
 
 		$platform = array();
 		$total    = 0;

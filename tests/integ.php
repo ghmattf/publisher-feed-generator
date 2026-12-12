@@ -108,6 +108,17 @@ ok(count(PFG_Storage::moved_ready_to_delete()) === 0, 'moved 27 days ago: not re
 $wpdb->query("UPDATE wp_pfg_feeds SET moved_at = " . (time() - 29 * 86400) . " WHERE id = " . (int) $f['id']);
 $rdy = PFG_Storage::moved_ready_to_delete(); ok(count($rdy) === 1 && (int) $rdy[0]['id'] === (int) $f['id'], 'moved 29 days ago: ready to delete');
 update_option('pfg_settings', array_merge((array) get_option('pfg_settings', []), ['keep_moved_days' => 60])); ok(count(PFG_Storage::moved_ready_to_delete()) === 0, 'raising KeepMoved to 60 days: no longer ready');
+// person roles (TODO 131, chunk 1)
+{ $d = PFG_Settings::person_roles(); $names = array_column($d, 'role'); $by = array_column($d, 'group', 'role');
+  ok(in_array('mixing engineer', $names, true) && in_array('mastering engineer', $names, true) && $by['musician'] === 'cast' && $by['producer'] === 'creative direction' && $by['mixing engineer'] === 'audio post-production' && $by['cover art designer'] === 'visuals', 'person roles: the starting list has the Podtunes roles including mixing and mastering engineer, each with a group');
+  ok(!in_array('composer', $names, true) && !in_array('host', $names, true) && !in_array('author', $names, true), 'person roles: composer, host and author are not in the starting list');
+  $s1 = PFG_Settings::sanitize(['person_roles' => "Mixer = Audio Post-Production\nmixer = other\nnogroup\n= cast\nbad!role = cast\n  DJ   =  cast  \nsinger=cast"]);
+  ok($s1['person_roles'] === "mixer = audio post-production\ndj = cast\nsinger = cast", 'person roles: lines are lowercased and tidied; duplicates, missing parts and odd characters are dropped');
+  ok(PFG_Settings::sanitize(['person_roles' => "nonsense\n= x"])['person_roles'] === PFG_Settings::default_person_roles_text() && PFG_Settings::sanitize([])['person_roles'] === PFG_Settings::default_person_roles_text(), 'person roles: an empty or invalid list restores the starting list');
+  $many = ''; for ($i = 0; $i < 80; $i++) { $many .= "role$i = cast\n"; }
+  ok(count(PFG_Settings::parse_person_roles($many)) === 60, 'person roles: at most 60 roles');
+  $cfg = PFG_Rest::client_config(); ok(isset($cfg['personRoles'][0]['role'], $cfg['personRoles'][0]['group']) && count($cfg['personRoles']) === count($d), 'person roles: the page config carries them as role and group');
+}
 ok(PFG_Settings::sanitize(['keep_moved_days' => '0'])['keep_moved_days'] === 1 && PFG_Settings::sanitize(['keep_moved_days' => 'abc'])['keep_moved_days'] === 1 && PFG_Settings::sanitize(['keep_moved_days' => '14'])['keep_moved_days'] === 14, 'KeepMoved setting is a whole number of at least 1');
 update_option('pfg_settings', array_merge((array) get_option('pfg_settings', []), ['keep_moved_days' => 28])); $wpdb->query("UPDATE wp_pfg_feeds SET moved_at = 0 WHERE id = " . (int) $f['id']);
 $nfu = feed();
