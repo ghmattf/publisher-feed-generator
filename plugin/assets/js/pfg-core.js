@@ -867,6 +867,32 @@
     return info;
   }
 
+  /**
+   * Read a release feed and check whether it credits this person feed: a podcast:person (on the album or on a track) whose
+   * feedGuid (or feedUrl) is ours is confirmed; the same name without our link is 'name-only'. Roles are not compared: the
+   * release's own role and group are returned for display.
+   * @returns {{error?:string, status:'confirmed'|'name-only'|'missing'|'unknown', role:string, group:string, artist:string, artistUrl:string, person:string, guid:string, title:string, feedUrl:string, feedImg:string, medium:string, theirRel:string[]}}
+   */
+  function inspectPersonCredit(xml, dom, ownGuid, ownFeedUrl, ownName) {
+    var info = inspectReleaseFeed(xml, dom, '', [], '');
+    if (info.error) return info;
+    var pd = parseDoc(xml, dom), els = [];
+    childEls(pd.channel).forEach(function (el) {
+      if (isPodcastNs(el.namespaceURI || '') && el.localName === 'person') els.push(el);
+      else if (!(el.namespaceURI || '') && el.localName === 'item') childEls(el).forEach(function (c) { if (isPodcastNs(c.namespaceURI || '') && c.localName === 'person') els.push(c); });
+    });
+    var g = String(ownGuid || '').toLowerCase(), u = String(ownFeedUrl || '').toLowerCase(), n = String(ownName || '').trim().toLowerCase();
+    var hit = els.filter(function (el) {
+      return (g && line(attr(el, 'feedGuid')).toLowerCase() === g) || (u && line(attr(el, 'feedUrl')).toLowerCase() === u);
+    })[0], byName = null;
+    if (!hit && n) byName = els.filter(function (el) { return elText(el).toLowerCase() === n; })[0] || null;
+    var pick = hit || byName;
+    info.status = hit ? 'confirmed' : (byName ? 'name-only' : 'missing');
+    info.role = pick ? attr(pick, 'role').toLowerCase() : '';
+    info.group = pick ? attr(pick, 'group').toLowerCase() : '';
+    return info;
+  }
+
   /** Title of a feed's channel (used to name the artist's publisher feed). */
   function channelTitle(xml, dom) {
     var pd = parseDoc(xml, dom);
@@ -888,7 +914,7 @@
     NS_PODCAST: NS_PODCAST, NS_ITUNES: NS_ITUNES, NS_ATOM: NS_ATOM, MEDIUMS: MEDIUMS, BUILTIN_RELS: BUILTIN_RELS,
     uuid5: uuid5, guidForUrl: guidForUrl, randomGuid: randomGuid, npubEncode: npubEncode, npubDecode: npubDecode,
     emptyModel: emptyModel, emptyRecipient: emptyRecipient, platformTotal: platformTotal,
-    normalize: normalize, lint: lint, buildXml: buildXml, parseXml: parseXml, inspectReleaseFeed: inspectReleaseFeed, channelTitle: channelTitle, snippetFor: snippetFor,
+    normalize: normalize, lint: lint, buildXml: buildXml, parseXml: parseXml, inspectReleaseFeed: inspectReleaseFeed, inspectPersonCredit: inspectPersonCredit, channelTitle: channelTitle, snippetFor: snippetFor,
     line: line, text: text, isHttpsUrl: isHttpsUrl, isHttpUrl: isHttpUrl, profileToFields: profileToFields, supportRows: supportRows, activePlatform: activePlatform, ensureSupport: ensureSupport, liftSupport: liftSupport, slugify: slugify, splitRoles: splitRoles, OTHER_RELS: OTHER_RELS, CATEGORIES: CATEGORIES, LANGUAGES: LANGUAGES, isUuid: isUuid, len: len,
   };
 });

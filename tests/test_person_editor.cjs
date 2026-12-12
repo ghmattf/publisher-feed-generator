@@ -28,7 +28,7 @@ w.DOMParser = D.DOMParser; w.XMLSerializer = D.XMLSerializer;
   const tabs = $$('.pfg-ftab').map(b => b.textContent).filter((t, i, a) => a.indexOf(t) === i);
   ok(tabs.join('|') === 'Basics|Links|Credits|Receiving payment', 'person editor: screens are Basics, Links, Credits, Receiving payment (got ' + tabs.join('|') + ')');
   ok($('#pfg-f-links') && /one https:\/\/ address per line/i.test($('#pfg-f-links').parentNode.textContent) && /Your name/.test($('#pfg-f-title').parentNode.textContent), 'person editor: a links box and "Your name"');
-  ok(!/Your role on this release/.test($('#c').textContent) && $$('.pfg-chip').length === 0 && $$('.pfg-badge').length === 0, 'person editor: no role chips and no confirmation badge on credits');
+  ok(!/Your role on this release/.test($('#c').textContent) && $$('.pfg-chip').length === 0 && $$('.pfg-badge').length === 1 && /Not checked/.test($$('.pfg-badge')[0].textContent), 'person editor: no role chips; each credit shows a confirmation badge (not checked yet when unsaved)');
   set('#pfg-f-links', 'https://bsky.app/profile/jane.example\nhttps://en.wikipedia.org/wiki/Jane_Doe\nhttp://insecure.example'); await tick();
   click('Download XML'); await tick();
   ok(dl.xml === null && /Link 3 must be an https/.test($('#c').textContent), 'person editor: an http:// link is refused with a clear message');
@@ -47,6 +47,27 @@ w.DOMParser = D.DOMParser; w.XMLSerializer = D.XMLSerializer;
   ok(tabs.join('|') === 'Basics|Releases|Receiving payment', 'company editor: the screens are unchanged');
   const chips = $$('.pfg-chip').map(c => c.textContent);
   ok(chips.includes('label') && chips.includes('studio') && chips.includes('artist') && !chips.includes('producer') && chips.includes('musician'), 'company editor: only company roles are offered, but a role already chosen stays (got ' + chips.join(',') + ')');
+}
+// --- credit confirmation (TODO 131, chunk 4)
+{
+  const C = w.PFGCore, ownG = 'b2f3c4d5-0000-5000-8000-000000000001', ownU = 'https://jane.example/jane.xml';
+  const wrap = body => '<?xml version="1.0"?><rss version="2.0" xmlns:podcast="https://podcastindex.org/namespace/1.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"><channel><title>Some Songs</title>' + body + '<item><title>T1</title>%ITEM%</item></channel></rss>';
+  const linked = wrap('').replace('%ITEM%', '<podcast:person role="Mixing Engineer" group="Audio Post-Production" feedGuid="' + ownG + '">Jane Doe</podcast:person>');
+  let i = C.inspectPersonCredit(linked, D, ownG, ownU, 'Jane Doe');
+  ok(i.status === 'confirmed' && i.role === 'mixing engineer' && i.group === 'audio post-production', 'credit: a track-level person tag with our feedGuid is confirmed, role and group read');
+  i = C.inspectPersonCredit(wrap('<podcast:person feedUrl="' + ownU + '">Jane D.</podcast:person>').replace('%ITEM%', ''), D, ownG, ownU, 'Jane Doe');
+  ok(i.status === 'confirmed' && i.role === '', 'credit: an album-level tag matched by feedUrl is confirmed (no role given)');
+  i = C.inspectPersonCredit(wrap('<podcast:person role="producer">jane doe</podcast:person>').replace('%ITEM%', ''), D, ownG, ownU, 'Jane Doe');
+  ok(i.status === 'name-only' && i.role === 'producer', 'credit: same name without our link is partial');
+  i = C.inspectPersonCredit(wrap('<podcast:person>Someone Else</podcast:person>').replace('%ITEM%', ''), D, ownG, ownU, 'Jane Doe');
+  ok(i.status === 'missing', 'credit: not credited is missing');
+  ok(C.inspectPersonCredit('not xml', D, ownG, ownU, 'Jane').error, 'credit: unreadable feed reports an error');
+  const mk = (st, k) => { const e = w.PFGEditor.releaseBadge(h, st, k); return e.textContent; };
+  ok(mk('confirmed', 'person') === 'Credit confirmed' && mk('name-only', 'person') === 'Partial' && mk('missing', 'person') === 'Not confirmed' && mk('confirmed', '') === '2-way confirmed', 'credit: person badges are worded for credits, company badges unchanged');
+  const res = w.PFGEditor.releaseActions({ h, btn, note }, { guid: ownG, feedUrl: ownU, title: 'Jane Doe', kind: 'person' }, { title: 'Some Songs', rel: [] }, { status: 'confirmed', info: C.inspectPersonCredit(linked, D, ownG, ownU, 'Jane Doe') }, 0, null);
+  ok(/credits you as mixing engineer \(audio post-production\)/.test(res.textContent), 'credit: the note shows the release\'s own role and group');
+  const res2 = w.PFGEditor.releaseActions({ h, btn, note }, { guid: ownG, feedUrl: ownU, title: 'Jane Doe', kind: 'person' }, { title: 'Some Songs', rel: [] }, { status: 'missing', info: i }, 0, null);
+  ok(/does not credit you yet/.test(res2.textContent) && !/Send details|Show code/.test(res2.textContent), 'credit: a missing credit offers no publisher-feed snippet');
 }
 console.log(fails ? fails + ' FAILED' : 'person editor test passed'); process.exit(fails ? 1 : 0);
 })();

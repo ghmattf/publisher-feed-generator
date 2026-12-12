@@ -43,11 +43,11 @@
    * Does this release's own feed link back to ours? Resolves with { status, info, xml, artist }; status is
    * 'confirmed', 'missing', 'rel-mismatch' or 'unknown' (the feed could not be read).
    */
-  function checkRelease(cfg, r, ownGuid, ownTitle) {
+  function checkRelease(cfg, r, ownGuid, ownTitle, person) { // `person` ({ url }): this is a person feed, so check for a credit instead of a back-link
     if (!Core.isUuid(r.feedGuid || '') || !Core.isHttpsUrl(r.feedUrl || '')) return Promise.resolve({ status: 'unknown', info: null, xml: '', artist: '' });
     var dom = { DOMParser: window.DOMParser, XMLSerializer: window.XMLSerializer };
     return fetchFeedXml(cfg, r.feedUrl).then(function (xml) {
-      var info = Core.inspectReleaseFeed(xml, dom, ownGuid, r.rel, ownTitle);
+      var info = person ? Core.inspectPersonCredit(xml, dom, ownGuid, person.url, ownTitle) : Core.inspectReleaseFeed(xml, dom, ownGuid, r.rel, ownTitle);
       if (info.error) return { status: 'unknown', info: null, xml: '', artist: '' };
       var out = { status: info.status, info: info, xml: xml, artist: info.artist || '' };
       if (out.artist || !info.artistUrl) { out.artist = out.artist || info.person || ''; return out; }
@@ -55,7 +55,12 @@
     }, function () { return { status: 'unknown', info: null, xml: '', artist: '' }; });
   }
   /** The badge for a release: green "2-way confirmed", amber "Partial" (links back with different roles), red "Not confirmed" ('checking' and unknown are neutral). */
-  function releaseBadge(h, status) {
+  function releaseBadge(h, status, kind) {
+    if (kind === 'person') {
+      if (status === 'confirmed') return h('span', { class: 'pfg-badge pfg-badge-ok', text: 'Credit confirmed', title: 'The release feed credits you and links to this feed.' });
+      if (status === 'name-only') return h('span', { class: 'pfg-badge pfg-badge-warn', text: 'Partial', title: 'The release feed lists your name but does not link to this feed yet.' });
+      if (status === 'missing') return h('span', { class: 'pfg-badge pfg-badge-bad', text: 'Not confirmed', title: 'The release feed does not credit you yet.' });
+    }
     if (status === 'confirmed') return h('span', { class: 'pfg-badge pfg-badge-ok', text: '2-way confirmed', title: 'The release feed links back to this feed with the same roles.' });
     if (status === 'missing') return h('span', { class: 'pfg-badge pfg-badge-bad', text: 'Not confirmed', title: 'The release feed does not link back to this feed yet.' });
     if (status === 'rel-mismatch') return h('span', { class: 'pfg-badge pfg-badge-warn', text: 'Partial', title: 'The release feed links back, but with different roles.' });
@@ -68,8 +73,15 @@
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, fallback); else fallback();
   }
   /** The note under a release: confirmed, different roles, or not linked back yet. `where` says where the details are sent from. */
-  function releaseStatusNote(note, status, info, where) {
+  function releaseStatusNote(note, status, info, where, kind) {
     if (!info) return null;
+    if (kind === 'person') {
+      var their = info.role ? ' as ' + info.role + (info.group ? ' (' + info.group + ')' : '') : '';
+      if (status === 'confirmed') return note('ok', 'Confirmed: this release credits you' + their + ' and links to your feed.');
+      if (status === 'name-only') return note('warn', 'This release lists your name' + their + ' but does not link to your feed yet. Ask its owner to add your feed address to your credit.');
+      if (status === 'missing') return note('warn', 'This release does not credit you yet. ' + where);
+      return null;
+    }
     if (status === 'confirmed') return note('ok', 'Confirmed: this feed links back to yours' + (info.theirRel.length ? ' with the same roles.' : '.'));
     if (status === 'rel-mismatch') return note('warn', 'This feed links back to yours, but ' + (info.theirRel.length ? 'with different roles (' + info.theirRel.join(' ') + ')' : 'without any roles') + '. Apps ignore the link until both sides list the same roles.');
     if (status === 'missing') return note('warn', 'This feed does not link back to yours yet. ' + where);
@@ -111,7 +123,8 @@
   function releaseActions(ctx, feed, r, res, idx, badgeEl) {
     var h = ctx.h, btn = ctx.btn, note = ctx.note;
     var box = h('div', { class: 'pfg-rel-actions' });
-    var sn = releaseStatusNote(note, res.status, res.info, 'Send its owner the details with the buttons below.');
+    var isP = feed.kind === 'person';
+    var sn = releaseStatusNote(note, res.status, res.info, isP ? 'Ask its owner to add you to their release feed.' : 'Send its owner the details with the buttons below.', isP ? 'person' : '');
     if (sn) {
       box.appendChild(sn);
       // Clicking the badge shows or hides the note: shown unless the release is already 2-way confirmed.
@@ -124,7 +137,7 @@
         badgeEl.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); } });
       }
     }
-    if (res.status === 'confirmed') return box; // nothing left to send
+    if (res.status === 'confirmed' || isP) return box; // nothing left to send (a person feed's credit text comes in a later step)
     if (!feed.guid) return box;
     var txt = Core.snippetFor({ guid: feed.guid, feedUrl: feed.feedUrl, title: feed.title }, r.rel);
     var artist = (res.artist || '').trim();
@@ -495,10 +508,11 @@
       if (groups.other.length) { wrap.appendChild(h('div', { class: 'pfg-subhead', text: 'Other roles' })); wrap.appendChild(chipBox(groups.other, 'Other roles')); }
       return wrap;
     }
-    function statusNote(r) { var st = ui.get(r) || {}; return releaseStatusNote(note, st.status, st.info, 'Use the release list on My feed to send its owner the details.'); }
+    function statusNote(r) { var st = ui.get(r) || {}; return releaseStatusNote(note, st.status, st.info, isPerson ? 'Ask its owner to add you to their release feed.' : 'Use the release list on My feed to send its owner the details.', isPerson ? 'person' : ''); }
     function refreshReleaseHelp(r) {
       var el = r._helpEl; if (!el) return;
       var st = ui.get(r) || {};
+      if (isPerson) { clear(el); var pn = statusNote(r); if (pn) el.appendChild(pn); return; }
       if (st.info && st.xml) { var i2 = Core.inspectReleaseFeed(st.xml, { DOMParser: window.DOMParser, XMLSerializer: window.XMLSerializer }, m.guid, r.rel); st.info = i2; st.status = i2.status; }
       clear(el);
       var sn = statusNote(r); if (sn) el.appendChild(sn);
@@ -557,7 +571,7 @@
           say('', 'Fetching the feed…');
           return post(cfg.urls.lookupFeed, { url: text }).then(function (d) { return d.xml; }).then(function (xml) {
             var dom = { DOMParser: window.DOMParser, XMLSerializer: window.XMLSerializer };
-            var info = Core.inspectReleaseFeed(xml, dom, m.guid, r.rel, m.title);
+            var info = isPerson ? Core.inspectPersonCredit(xml, dom, m.guid, hosted && hosted.url, m.title) : Core.inspectReleaseFeed(xml, dom, m.guid, r.rel, m.title);
             if (info.error) throw new Error(info.error);
             if (info.guid) r.feedGuid = info.guid;
             if (info.title) r.title = info.title;
@@ -566,7 +580,7 @@
             if (info.medium && (cfg.mediums || []).indexOf(info.medium) >= 0) r.medium = info.medium;
             var prev = ui.get(r) || {};
             // Roles this release feed already gives our feed are selected by default (only when none were chosen yet).
-            if (info.theirRel.length && !(r.rel && r.rel.length)) r.rel = info.theirRel.slice();
+            if (!isPerson && info.theirRel.length && !(r.rel && r.rel.length)) r.rel = info.theirRel.slice();
             var artist = info.artist || (info.artistUrl ? '' : (prev.artist || info.person));
             ui.set(r, { info: info, status: info.status, xml: xml, msg: null, artist: artist });
             renderReleases(); changed();
@@ -639,9 +653,9 @@
         var removeBtn = btn('Remove', 'pfg-btn-small pfg-btn-danger', function () { ui.delete(r); relEls.delete(r); m.releases.splice(i, 1); renderReleases(); changed(); });
         // The badge shows whether this release's own feed links back to ours (checked once when a saved feed is opened).
         var st1 = ui.get(r) || {};
-        var autoCheck = !isPerson && pop && hosted && hosted.id && !st1.status && !st1.checking && !st1.checked && !autoRead.has(r);
+        var autoCheck = pop && hosted && hosted.id && !st1.status && !st1.checking && !st1.checked && !autoRead.has(r);
         if (autoCheck) { st1.checking = true; ui.set(r, st1); }
-        var badgeEl = h('span', { class: 'pfg-rel-badge' }, [releaseBadge(h, st1.status || (st1.checking ? 'checking' : 'unknown'))]);
+        var badgeEl = h('span', { class: 'pfg-rel-badge' }, [releaseBadge(h, st1.status || (st1.checking ? 'checking' : 'unknown'), isPerson ? 'person' : '')]);
         var titleEl = h('strong', { class: 'pfg-fold-title', text: relTitleText(r, i), onclick: function () { foldBtn.click(); } });
         relEls.set(r, { badge: badgeEl, title: titleEl, artist: artistIn, idx: i });
         ['title', 'medium', 'feedGuid', 'feedUrl', 'feedImg'].forEach(function (k) { if (fields[base + '.' + k]) fields[base + '.' + k].reveal = function () { setDetails(true); }; });
@@ -658,7 +672,7 @@
           ]),
           h('div', { hidden: !pop }, [h('div', { class: 'pfg-row' }, [removeBtn, detailsToggle]), detailsGrid]),
           isPerson ? null : h('div', { class: 'pfg-field', hidden: !pop }, [h('span', { class: 'pfg-label', text: 'Your role on this release' }), roleChips(r), h('div', { class: 'pfg-hint', text: 'Pick every role that applies. The release feed must list the same roles.' }), h('div', { class: 'pfg-error', id: 'pfg-rel-err-' + i })]),
-          isPerson ? null : h('div', { hidden: !pop }, [helpEl]),
+          h('div', { hidden: !pop }, [helpEl]),
         ]);
         var item = h('div', { class: 'pfg-item' }, [
           h('div', { class: 'pfg-item-head pfg-rel-head' }, [
@@ -667,7 +681,7 @@
             titleEl,
             i > 0 ? btn('Up', 'pfg-btn-small', function () { m.releases.splice(i - 1, 0, m.releases.splice(i, 1)[0]); renderReleases(); changed(); }) : null,
             i < m.releases.length - 1 ? btn('Down', 'pfg-btn-small', function () { m.releases.splice(i + 1, 0, m.releases.splice(i, 1)[0]); renderReleases(); changed(); }) : null,
-            pop ? (isPerson ? null : badgeEl) : removeBtn,
+            pop ? badgeEl : removeBtn,
           ]),
           bodyEl,
         ]);
@@ -678,12 +692,12 @@
         refreshReleaseHelp(r);
         if (autoRead.has(r)) { autoRead.delete(r); readFeed(r.feedUrl); }
         if (autoCheck) {
-          checkRelease(cfg, r, m.guid, m.title).then(function (res) {
+          checkRelease(cfg, r, m.guid, m.title, isPerson ? { url: m.feedUrl || (hosted && hosted.url) || '' } : null).then(function (res) {
             var st = ui.get(r) || {}; st.checking = false; st.checked = true;
             if (res.status !== 'unknown') { st.info = res.info; st.status = res.status; st.xml = res.xml; if (res.artist && !st.artist) st.artist = res.artist; }
             ui.set(r, st);
             var e = relEls.get(r); if (!e || m.releases.indexOf(r) < 0) return;
-            clear(e.badge); e.badge.appendChild(releaseBadge(h, st.status || 'unknown'));
+            clear(e.badge); e.badge.appendChild(releaseBadge(h, st.status || 'unknown', isPerson ? 'person' : ''));
             e.title.textContent = relTitleText(r, e.idx);
             if (st.artist && !e.artist.value) e.artist.value = st.artist;
             refreshReleaseHelp(r);
