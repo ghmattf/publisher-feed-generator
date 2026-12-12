@@ -657,6 +657,28 @@ unset($_SERVER['HTTP_CF_CONNECTING_IP']); unset($_SERVER['REMOTE_ADDR']);
   $pg = PFG_Page::render('relcheck')['html'];
   ok(strpos($pg, 'data-src=') === false && strpos($pg, 'class="badge ok"') !== false && strpos($pg, 'class="badge warn"') !== false && strpos($pg, 'class="badge bad"') !== false && strpos($pg, '>by Acme<') !== false && strpos($pg, '>by Artist Feed Title<') !== false, 'item 106: once cached, the page itself shows the badges and " by <artist>"');
   ok(code($rr('nosuchfeed')) === 404, 'item 106: the releases route answers 404 for an unknown feed');
+  // TODO 131 chunk 6: the public page of a person feed
+  $PG = '44444444-2222-4333-8444-555555555555';
+  $per = fn($x) => '<?xml version="1.0"?><rss version="2.0" xmlns:podcast="https://podcastindex.org/namespace/1.0"><channel><title>R</title><item><title>T</title>' . $x . '</item></channel></rss>';
+  $feedsXml['https://x.example/p1.xml'] = $per('<podcast:person role="mixing engineer" group="audio post-production" feedGuid="' . $PG . '">Jane Doe</podcast:person>');
+  $feedsXml['https://x.example/p2.xml'] = $per('<podcast:person role="producer">jane doe</podcast:person>');
+  $feedsXml['https://x.example/p3.xml'] = $per('<podcast:person>Someone</podcast:person>');
+  $GLOBALS['__http'] = fn($u, $a) => isset($feedsXml[$u]) ? ['code' => 200, 'body' => $feedsXml[$u]] : ['code' => 404, 'body' => ''];
+  $pm = ['kind' => 'person', 'title' => 'Jane Doe', 'description' => 'Mixing engineer.', 'links' => ['https://bsky.app/profile/jane.example', 'http://insecure.example'], 'releases' => [
+    ['feedGuid' => $RG1, 'feedUrl' => 'https://x.example/p1.xml', 'title' => 'One', 'feedImg' => '', 'rel' => [], 'roles' => ['mixing engineer']],
+    ['feedGuid' => $RG2, 'feedUrl' => 'https://x.example/p2.xml', 'title' => 'Two', 'feedImg' => '', 'rel' => [], 'roles' => ['producer']],
+    ['feedGuid' => $RG3, 'feedUrl' => 'https://x.example/p3.xml', 'title' => 'Three', 'feedImg' => '', 'rel' => [], 'roles' => []]]];
+  PFG_Storage::insert_feed(1, 'janedoe', $PG, $pm, 'published');
+  $pg = PFG_Page::render('janedoe')['html'];
+  ok(strpos($pg, 'Person feed for') !== false && strpos($pg, '>Credits <') !== false && strpos($pg, 'Valueverse Releases') === false && strpos($pg, 'data-person="1"') !== false, 'person page: kicker and heading are for a person feed');
+  ok(strpos($pg, 'href="https://bsky.app/profile/jane.example" rel="me noopener"') !== false && strpos($pg, 'insecure.example') === false && strpos($pg, '<h2>Links</h2>') !== false && strpos($pg, 'Mixing engineer') !== false, 'person page: https links with rel="me", no http link, the credit roles are shown');
+  $res = $rr('janedoe'); $d = data($res)['releases'] ?? [];
+  ok(($d[$RG1]['status'] ?? '') === 'confirmed' && ($d[$RG2]['status'] ?? '') === 'name-only' && ($d[$RG3]['status'] ?? '') === 'missing', 'person page: credits are confirmed by feedGuid, partial by name only, otherwise missing');
+  $pg = PFG_Page::render('janedoe')['html'];
+  ok(strpos($pg, 'Credit confirmed') !== false && strpos($pg, 'class="badge warn"') !== false && strpos($pg, 'links back to this publisher feed') === false, 'person page: once cached, badges use credit wording');
+  $i = PFG_Page::inspect_person_credit($per('<podcast:person feedUrl="https://phafe.com/wp-content/uploads/rssfeed/janedoe.xml">J</podcast:person>'), $PG, 'https://phafe.com/wp-content/uploads/rssfeed/janedoe.xml', 'Jane Doe');
+  ok($i['status'] === 'confirmed' && PFG_Page::inspect_person_credit('<html>', $PG, '', 'x')['status'] === 'unknown', 'person page: matched by feedUrl too; an unreadable feed is unknown');
+  $GLOBALS['__http'] = fn($u, $a) => isset($feedsXml[$u]) ? ['code' => 200, 'body' => $feedsXml[$u]] : ['code' => 404, 'body' => ''];
   $GLOBALS['__http'] = null;
 }
 
