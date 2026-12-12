@@ -99,7 +99,7 @@ ok($mine && $mine['movedTo'] === 'https://new.example.com/acme.xml' && $mine['mo
 ok(array_key_exists('releases', $mine) && is_array($mine['releases']), 'item 90: the feed list carries each feed\'s releases');
 $ru = call('PUT', '/me/feeds/' . $f['id'], ['feed' => feed(['releases' => [['feedGuid' => '07adf84f-c1fa-47a7-a121-0fb544e859bd', 'feedUrl' => 'https://x.example/a.xml', 'title' => 'Night Songs', 'feedImg' => 'https://x.example/a.png', 'medium' => 'music', 'rel' => ['label', 'studio']]]])], $H);
 $lst = data(call('GET', '/me/feeds')); $mine = array_values(array_filter($lst, fn($x) => $x['id'] == $f['id']))[0] ?? null;
-ok(code($ru) === 200 && count($mine['releases']) === 1 && $mine['releases'][0] === ['feedGuid' => '07adf84f-c1fa-47a7-a121-0fb544e859bd', 'feedUrl' => 'https://x.example/a.xml', 'title' => 'Night Songs', 'feedImg' => 'https://x.example/a.png', 'rel' => ['label', 'studio']], 'item 90: a release in the list has its GUID, feed address, title, cover image and roles');
+ok(code($ru) === 200 && count($mine['releases']) === 1 && $mine['releases'][0] === ['feedGuid' => '07adf84f-c1fa-47a7-a121-0fb544e859bd', 'feedUrl' => 'https://x.example/a.xml', 'title' => 'Night Songs', 'feedImg' => 'https://x.example/a.png', 'rel' => ['label', 'studio'], 'roles' => []], 'item 90: a release in the list has its GUID, feed address, title, cover image and roles');
 $ru = call('PUT', '/me/feeds/' . $f['id'], ['feed' => feed()], $H);
 // ready to delete: only after KeepMoved days
 ok(PFG_Settings::get('keep_moved_days') === 28 && count(PFG_Storage::moved_ready_to_delete()) === 0, 'KeepMoved defaults to 28 days; a feed moved just now is not ready to delete');
@@ -108,6 +108,34 @@ ok(count(PFG_Storage::moved_ready_to_delete()) === 0, 'moved 27 days ago: not re
 $wpdb->query("UPDATE wp_pfg_feeds SET moved_at = " . (time() - 29 * 86400) . " WHERE id = " . (int) $f['id']);
 $rdy = PFG_Storage::moved_ready_to_delete(); ok(count($rdy) === 1 && (int) $rdy[0]['id'] === (int) $f['id'], 'moved 29 days ago: ready to delete');
 update_option('pfg_settings', array_merge((array) get_option('pfg_settings', []), ['keep_moved_days' => 60])); ok(count(PFG_Storage::moved_ready_to_delete()) === 0, 'raising KeepMoved to 60 days: no longer ready');
+// feed kind and the "who is this feed for" setting (TODO 131, chunk 2)
+ok(PFG_Settings::get('person_feeds') === 0 && PFG_Settings::sanitize([])['person_feeds'] === 0 && PFG_Settings::sanitize(['person_feeds' => '1'])['person_feeds'] === 1, 'person feeds setting: off by default, on only when ticked');
+ok(PFG_Rest::client_config()['personFeeds'] === false, 'person feeds setting: the page config says false by default');
+{ $base = ['title' => 'T', 'description' => 'D', 'link' => 'https://example.com'];
+  $r0 = PFG_Feed::normalize($base); $r1 = PFG_Feed::normalize($base + ['kind' => 'publisher']); $r2 = PFG_Feed::normalize($base + ['kind' => 'Person']); $r3 = PFG_Feed::normalize($base + ['kind' => 'junk']);
+  ok($r0['model']['kind'] === 'publisher' && $r1['model']['kind'] === 'publisher' && $r3['model']['kind'] === 'publisher', 'feed kind: missing, "publisher" or unknown kinds become a publisher feed');
+  $e2 = array_column($r2['errors'], 'message', 'path'); $e0 = array_column($r0['errors'], 'message', 'path');
+  ok($r2['model']['kind'] === 'person' && !isset($e2['kind']) && !isset($e0['kind']) && $r2['model']['links'] === array() && $r0['model']['links'] === array(), 'feed kind: a person feed is accepted (title and description are all it needs); publisher and person feeds start with no links');
+  $rp = PFG_Feed::normalize($base + ['kind' => 'person', 'links' => ['https://a.example', 'https://a.example', 'http://b.example', ''], 'releases' => [['feedGuid' => '07adf84f-c1fa-47a7-a121-0fb544e859bd', 'feedUrl' => 'https://x.example/f.xml', 'rel' => ['label', 'bad token!']]]]);
+  $ep = array_column($rp['errors'], 'message', 'path');
+  ok($rp['model']['links'] === ['https://a.example'] && isset($ep['links.2']) && !isset($ep['releases.0.rel']) && $rp['model']['releases'][0]['rel'] === array(), 'person feed: links are https only and repeats are dropped; releases carry no roles and need none');
+  $rr = PFG_Feed::normalize($base + ['kind' => 'person', 'releases' => [['feedGuid' => '07adf84f-c1fa-47a7-a121-0fb544e859bd', 'feedUrl' => 'https://x.example/f.xml', 'roles' => ['Mixing Engineer', 'mixing engineer', 'producer']]]]);
+  $xr = PFG_Xml::build($rr['model'], [], 1794000000);
+  ok($rr['model']['releases'][0]['roles'] === ['mixing engineer', 'producer'] && strpos($xr, 'mixing') === false && strpos($xr, 'rel=') === false, 'person feed: the roles picked for a release are kept (lower case, repeats dropped) but never written to the feed');
+  ok(!isset(PFG_Feed::normalize($base + ['releases' => [['feedGuid' => '07adf84f-c1fa-47a7-a121-0fb544e859bd', 'feedUrl' => 'https://x.example/f.xml', 'rel' => ['label'], 'roles' => ['producer']]]])['model']['releases'][0]['roles']), 'publisher feed: release roles are not kept');
+  $xp = PFG_Xml::build($rp['model'] + [], [], 1794000000);
+  ok(strpos($xp, '<podcast:medium>person</podcast:medium>') !== false && strpos($xp, '<atom:link rel="me" href="https://a.example" />') !== false && strpos($xp, ' rel="label"') === false && strpos(PFG_Xml::build(PFG_Feed::normalize($base)['model'], [], 1794000000), '<podcast:medium>publisher</podcast:medium>') !== false, 'person feed XML: medium person, rel=me links, no roles; a publisher feed still says publisher'); }
+// person roles (TODO 131, chunk 1)
+{ $d = PFG_Settings::person_roles(); $names = array_column($d, 'role'); $by = array_column($d, 'group', 'role');
+  ok(in_array('mixing engineer', $names, true) && in_array('mastering engineer', $names, true) && $by['musician'] === 'cast' && $by['producer'] === 'creative direction' && $by['mixing engineer'] === 'audio post-production' && $by['cover art designer'] === 'visuals', 'person roles: the starting list has the Podtunes roles including mixing and mastering engineer, each with a group');
+  ok(!in_array('composer', $names, true) && !in_array('host', $names, true) && !in_array('author', $names, true), 'person roles: composer, host and author are not in the starting list');
+  $s1 = PFG_Settings::sanitize(['person_roles' => "Mixer = Audio Post-Production\nmixer = other\nnogroup\n= cast\nbad!role = cast\n  DJ   =  cast  \nsinger=cast"]);
+  ok($s1['person_roles'] === "mixer = audio post-production\ndj = cast\nsinger = cast", 'person roles: lines are lowercased and tidied; duplicates, missing parts and odd characters are dropped');
+  ok(PFG_Settings::sanitize(['person_roles' => "nonsense\n= x"])['person_roles'] === PFG_Settings::default_person_roles_text() && PFG_Settings::sanitize([])['person_roles'] === PFG_Settings::default_person_roles_text(), 'person roles: an empty or invalid list restores the starting list');
+  $many = ''; for ($i = 0; $i < 80; $i++) { $many .= "role$i = cast\n"; }
+  ok(count(PFG_Settings::parse_person_roles($many)) === 60, 'person roles: at most 60 roles');
+  $cfg = PFG_Rest::client_config(); ok(isset($cfg['personRoles'][0]['role'], $cfg['personRoles'][0]['group']) && count($cfg['personRoles']) === count($d), 'person roles: the page config carries them as role and group');
+}
 ok(PFG_Settings::sanitize(['keep_moved_days' => '0'])['keep_moved_days'] === 1 && PFG_Settings::sanitize(['keep_moved_days' => 'abc'])['keep_moved_days'] === 1 && PFG_Settings::sanitize(['keep_moved_days' => '14'])['keep_moved_days'] === 14, 'KeepMoved setting is a whole number of at least 1');
 update_option('pfg_settings', array_merge((array) get_option('pfg_settings', []), ['keep_moved_days' => 28])); $wpdb->query("UPDATE wp_pfg_feeds SET moved_at = 0 WHERE id = " . (int) $f['id']);
 $nfu = feed();
@@ -629,6 +657,28 @@ unset($_SERVER['HTTP_CF_CONNECTING_IP']); unset($_SERVER['REMOTE_ADDR']);
   $pg = PFG_Page::render('relcheck')['html'];
   ok(strpos($pg, 'data-src=') === false && strpos($pg, 'class="badge ok"') !== false && strpos($pg, 'class="badge warn"') !== false && strpos($pg, 'class="badge bad"') !== false && strpos($pg, '>by Acme<') !== false && strpos($pg, '>by Artist Feed Title<') !== false, 'item 106: once cached, the page itself shows the badges and " by <artist>"');
   ok(code($rr('nosuchfeed')) === 404, 'item 106: the releases route answers 404 for an unknown feed');
+  // TODO 131 chunk 6: the public page of a person feed
+  $PG = '44444444-2222-4333-8444-555555555555';
+  $per = fn($x) => '<?xml version="1.0"?><rss version="2.0" xmlns:podcast="https://podcastindex.org/namespace/1.0"><channel><title>R</title><item><title>T</title>' . $x . '</item></channel></rss>';
+  $feedsXml['https://x.example/p1.xml'] = $per('<podcast:person role="mixing engineer" group="audio post-production" feedGuid="' . $PG . '">Jane Doe</podcast:person>');
+  $feedsXml['https://x.example/p2.xml'] = $per('<podcast:person role="producer">jane doe</podcast:person>');
+  $feedsXml['https://x.example/p3.xml'] = $per('<podcast:person>Someone</podcast:person>');
+  $GLOBALS['__http'] = fn($u, $a) => isset($feedsXml[$u]) ? ['code' => 200, 'body' => $feedsXml[$u]] : ['code' => 404, 'body' => ''];
+  $pm = ['kind' => 'person', 'title' => 'Jane Doe', 'description' => 'Mixing engineer.', 'links' => ['https://bsky.app/profile/jane.example', 'http://insecure.example'], 'releases' => [
+    ['feedGuid' => $RG1, 'feedUrl' => 'https://x.example/p1.xml', 'title' => 'One', 'feedImg' => '', 'rel' => [], 'roles' => ['mixing engineer']],
+    ['feedGuid' => $RG2, 'feedUrl' => 'https://x.example/p2.xml', 'title' => 'Two', 'feedImg' => '', 'rel' => [], 'roles' => ['producer']],
+    ['feedGuid' => $RG3, 'feedUrl' => 'https://x.example/p3.xml', 'title' => 'Three', 'feedImg' => '', 'rel' => [], 'roles' => []]]];
+  PFG_Storage::insert_feed(1, 'janedoe', $PG, $pm, 'published');
+  $pg = PFG_Page::render('janedoe')['html'];
+  ok(strpos($pg, 'Person feed for') !== false && strpos($pg, '>Credits <') !== false && strpos($pg, 'Valueverse Releases') === false && strpos($pg, 'data-person="1"') !== false, 'person page: kicker and heading are for a person feed');
+  ok(strpos($pg, 'href="https://bsky.app/profile/jane.example" rel="me noopener"') !== false && strpos($pg, 'insecure.example') === false && strpos($pg, '<h2>Links</h2>') !== false && strpos($pg, 'Mixing engineer') !== false, 'person page: https links with rel="me", no http link, the credit roles are shown');
+  $res = $rr('janedoe'); $d = data($res)['releases'] ?? [];
+  ok(($d[$RG1]['status'] ?? '') === 'confirmed' && ($d[$RG2]['status'] ?? '') === 'name-only' && ($d[$RG3]['status'] ?? '') === 'missing', 'person page: credits are confirmed by feedGuid, partial by name only, otherwise missing');
+  $pg = PFG_Page::render('janedoe')['html'];
+  ok(strpos($pg, 'Credit confirmed') !== false && strpos($pg, 'class="badge warn"') !== false && strpos($pg, 'links back to this publisher feed') === false, 'person page: once cached, badges use credit wording');
+  $i = PFG_Page::inspect_person_credit($per('<podcast:person feedUrl="https://phafe.com/wp-content/uploads/rssfeed/janedoe.xml">J</podcast:person>'), $PG, 'https://phafe.com/wp-content/uploads/rssfeed/janedoe.xml', 'Jane Doe');
+  ok($i['status'] === 'confirmed' && PFG_Page::inspect_person_credit('<html>', $PG, '', 'x')['status'] === 'unknown', 'person page: matched by feedUrl too; an unreadable feed is unknown');
+  $GLOBALS['__http'] = fn($u, $a) => isset($feedsXml[$u]) ? ['code' => 200, 'body' => $feedsXml[$u]] : ['code' => 404, 'body' => ''];
   $GLOBALS['__http'] = null;
 }
 

@@ -31,6 +31,11 @@ class PFG_Feed {
 		return $main;
 	}
 
+	/** The built-in roles for a company, artist or band (publisher feeds), shown when person feeds are offered. People use the person roles in Settings. */
+	public static function company_rel_tokens() {
+		return array( 'artist', 'host', 'hosting', 'label', 'network', 'sponsor', 'studio' );
+	}
+
 	public static function mediums() {
 		return array( 'music', 'podcast', 'video', 'film', 'audiobook', 'newsletter', 'blog', 'publisher', 'course' );
 	}
@@ -157,6 +162,10 @@ class PFG_Feed {
 		$errors = array();
 		$m      = array( 'version' => 1 );
 
+		// Kind of feed: a publisher feed (the default; older feeds have none) or a person feed (podcast:medium person).
+		$m['kind'] = 'person' === strtolower( self::line( self::get( $in, 'kind' ) ) ) ? 'person' : 'publisher';
+		$is_person = 'person' === $m['kind'];
+
 		$m['title'] = self::line( self::get( $in, 'title' ) );
 		if ( '' === $m['title'] ) {
 			self::err( $errors, 'title', 'A title is required.' );
@@ -198,6 +207,33 @@ class PFG_Feed {
 		$m['keywords'] = self::line( self::get( $in, 'keywords' ) );
 		if ( self::len( $m['keywords'] ) > 300 ) {
 			self::err( $errors, 'keywords', 'Keywords are too long (300 characters max).' );
+		}
+
+		// Profile links (person feeds only): atom:link rel="me", https only, at most 20, repeats dropped.
+		$m['links'] = array();
+		if ( $is_person ) {
+			$lraw = self::get( $in, 'links' );
+			if ( is_string( $lraw ) ) {
+				$lraw = preg_split( '/[\r\n]+/', $lraw );
+			}
+			$lraw = is_array( $lraw ) ? array_values( $lraw ) : array();
+			if ( count( $lraw ) > 20 ) {
+				self::err( $errors, 'links', 'At most 20 links.' );
+				$lraw = array_slice( $lraw, 0, 20 );
+			}
+			foreach ( $lraw as $li => $lv ) {
+				$lv = self::line( $lv );
+				if ( '' === $lv ) {
+					continue;
+				}
+				if ( ! self::is_https_url( $lv ) ) {
+					self::err( $errors, 'links.' . $li, 'Link ' . ( (int) $li + 1 ) . ' must be an https:// URL.' );
+					continue;
+				}
+				if ( ! in_array( $lv, $m['links'], true ) ) {
+					$m['links'][] = $lv;
+				}
+			}
 		}
 
 		$cr           = self::get( $in, 'created' ); // creation time (Unix seconds); 0 = none.
@@ -452,7 +488,7 @@ class PFG_Feed {
 			if ( '' !== $row['feedImg'] && ! self::is_https_url( $row['feedImg'] ) ) {
 				self::err( $errors, $p . '.feedImg', 'Image must be an https:// URL.' );
 			}
-			$rel = self::get( $r, 'rel' );
+			$rel = $is_person ? array() : self::get( $r, 'rel' ); // a person feed lists releases without roles (roles live on the release feed).
 			if ( is_string( $rel ) ) {
 				$rel = preg_split( '/\s+/', trim( $rel ) );
 			}
@@ -475,7 +511,29 @@ class PFG_Feed {
 				$tokens = array_slice( $tokens, 0, 8 );
 			}
 			$row['rel'] = $tokens;
-			if ( 0 === count( $tokens ) ) {
+			if ( $is_person ) {
+				// The roles the person is credited as on this release (kept for the credit text sent to the release owner; not written to the feed).
+				$roles = self::get( $r, 'roles' );
+				$row['roles'] = array();
+				foreach ( is_array( $roles ) ? $roles : array() as $t ) {
+					$t = strtolower( self::line( $t ) );
+					if ( '' === $t ) {
+						continue;
+					}
+					if ( ! preg_match( '/^[a-z0-9][a-z0-9 &\'-]{0,39}$/', $t ) ) {
+						self::err( $errors, $p . '.roles', 'Roles may only use letters, numbers, spaces, "&", "\'" and "-".' );
+						continue;
+					}
+					if ( ! in_array( $t, $row['roles'], true ) ) {
+						$row['roles'][] = $t;
+					}
+				}
+				if ( count( $row['roles'] ) > 8 ) {
+					self::err( $errors, $p . '.roles', 'At most 8 roles per release.' );
+					$row['roles'] = array_slice( $row['roles'], 0, 8 );
+				}
+			}
+			if ( ! $is_person && 0 === count( $tokens ) ) {
 				self::err( $errors, $p . '.rel', 'Release ' . ( (int) $i + 1 ) . ' has no role. Add one (for example "label" or "producer") so both feeds can confirm the link.' );
 			}
 			if ( $opts['allow_attrs'] ) {

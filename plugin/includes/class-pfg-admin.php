@@ -326,6 +326,29 @@ class PFG_Admin {
 					</tr>
 				</table>
 
+				<h2>Person feeds</h2>
+				<table class="form-table" role="presentation">
+					<tr>
+						<th scope="row">Ask who the feed is for</th>
+						<td>
+							<label><input type="checkbox" name="<?php echo esc_attr( self::field_name( 'person_feeds' ) ); ?>" value="1" <?php checked( ! empty( $s['person_feeds'] ) ); ?> /> New feed first asks whether the feed is for an individual or for an artist, band, label, studio or other company.</label>
+							<p class="description">Work in progress: person feeds can be created and edited, but confirmation badges, the credit text for release owners, the public page and import are not done yet. Leave this off on a live site until they are. When on, a company feed shows only company roles in its role picker.</p>
+						</td>
+					</tr>
+				</table>
+
+				<h2>Person roles</h2>
+				<p class="description">For feeds made by an individual (not yet on the website). Each credit is written with a role and its group, because apps assume the group "cast" when it is missing. One <code>role = group</code> per line; a line without both parts is ignored. Musician-type roles (musician, singer, vocalist, guitarist, bassist, drummer, performer) are shown by Podtunes under "Featuring"; other roles appear there as "Name (Role)". Groups are those of the Podcast Taxonomy Project (cast, creative direction, audio production, audio post-production, writing, visuals and so on). The group for "contributor" is an assumption.</p>
+				<table class="form-table" role="presentation">
+					<tr>
+						<th scope="row"><label for="pfg-person-roles">Roles for a person</label></th>
+						<td>
+							<textarea id="pfg-person-roles" rows="16" cols="50" class="code" name="<?php echo esc_attr( self::field_name( 'person_roles' ) ); ?>"><?php echo esc_textarea( (string) $s['person_roles'] ); ?></textarea>
+							<p class="description">Up to 60 roles. Lowercase letters, digits, spaces, &amp; ' and -. Saving an empty or invalid list restores the starting list.</p>
+						</td>
+					</tr>
+				</table>
+
 			</div>
 				<div class="pfg-tab-save" data-pfg-for="hosting payments roles"><?php submit_button(); ?></div>
 			</form>

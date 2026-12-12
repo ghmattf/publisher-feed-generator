@@ -6,7 +6,7 @@ Read this first, then `docs/DECISIONS.md`. Together they are the full context a 
 A WordPress plugin for phafe.com. One page (shortcode) where labels, studios, engineers, hosts and artists build **Podcasting 2.0 publisher feeds** (`podcast:medium` = `publisher`).
 - **Anonymous mode:** create from scratch, edit, download/copy (the paste-XML import screen was removed from the page on 2026-11-13 at the owner's request; `Core.parseXml` stays in the code). No login, nothing stored on the server.
 - **Hosted mode:** sign in with a Nostr browser extension (NIP-07) or remote signer (NIP-46); the feed is hosted at `wp-content/pubfeeds/{slug}.xml` (a feed that already has a `pubfeeds/{slug}/` folder keeps it) and can be edited later.
-- Publisher feeds only. Not albums or tracks.
+- Publisher feeds, plus person feeds (`podcast:medium` person) behind a Settings tick box while they are built (see DECISIONS 78-79). Not albums or tracks.
 
 ## Layout
 - `plugin/` the WordPress plugin (this folder is what gets zipped and installed). Main file `publisher-feed-generator.php`.
@@ -25,7 +25,7 @@ A WordPress plugin for phafe.com. One page (shortcode) where labels, studios, en
 6. Anything fetched from a user-supplied URL goes through `wp_safe_remote_get` (https only, size/redirect limits). Never use plain `wp_remote_get` for user URLs.
 7. Wrap `localStorage`/`sessionStorage` use in try/catch.
 8. Do not add features listed as out of scope in `docs/DECISIONS.md` without asking the owner.
-9. **Never bump the major version number (for example to 1.0.0) without the owner's explicit approval.** Current version is 0.9.12; use minor/patch bumps. Keep `Version:` and `PFG_VERSION` in `plugin/publisher-feed-generator.php` and `Stable tag` in `plugin/readme.txt` in step.
+9. **Never bump the major version number (for example to 1.0.0) without the owner's explicit approval.** Current version is 0.10.0; use minor/patch bumps. Keep `Version:` and `PFG_VERSION` in `plugin/publisher-feed-generator.php` and `Stable tag` in `plugin/readme.txt` in step.
 10. Releases are created by `.github/workflows/release.yml` when main has a plugin version with no release yet. Sessions cannot create releases or tags directly; bump the version in a PR and merge it.
 11. Completed items are deleted from docs/TODO.md (not ticked off).
 12. **Every owner request goes into docs/TODO.md first, before any work on it starts** (one entry per item, in the owner's wording). Then work on it, and delete the entries when done (rule 11). Requests that are only questions need no entry.

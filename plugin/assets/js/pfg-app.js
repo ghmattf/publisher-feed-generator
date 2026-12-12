@@ -176,6 +176,31 @@
     mount(wrap);
   }
 
+  /* ---------------- new feed: who is it for? ---------------- */
+  // When person feeds are offered (Settings), a new feed first asks who it is for. Otherwise it goes straight to the editor.
+  function startNewFeed() {
+    if (!cfg.personFeeds) { openEditor({ model: Core.emptyModel({ defaults: cfg.defaults }), hosted: { id: null } }); return; }
+    showKindChooser();
+  }
+  function showKindChooser() {
+    view = 'kind';
+    setBanner();
+    var wrap = h('div', { class: 'pfg-kind' });
+    wrap.appendChild(h('div', { class: 'pfg-row' }, [btn('Back', 'pfg-btn-small', function () { showStart(); })]));
+    wrap.appendChild(h('h2', { text: 'Who is this feed for?' }));
+    wrap.appendChild(h('div', { class: 'pfg-cards' }, [
+      h('div', { class: 'pfg-card' }, [
+        h('p', { class: 'pfg-card-lead', text: 'A person credited on releases: engineer, producer, songwriter, musician, mixer, cover artist.' }),
+        btn('An individual', 'pfg-btn-primary', function () { var pm = Core.emptyModel({ defaults: cfg.defaults }); pm.kind = 'person'; openEditor({ model: pm, hosted: { id: null } }); }),
+      ]),
+      h('div', { class: 'pfg-card' }, [
+        h('p', { class: 'pfg-card-lead', text: 'An artist or band, or a label, studio, network or other company. Lists the releases you are involved in, with your roles.' }),
+        btn('An artist, band, label, studio or other company', 'pfg-btn-primary', function () { openEditor({ model: Core.emptyModel({ defaults: cfg.defaults }), hosted: { id: null } }); }),
+      ]),
+    ]));
+    mount(wrap);
+  }
+
   /* ---------------- invite a collaborator (For Artists) ---------------- */
   function showInvite() {
     view = 'invite';
@@ -332,6 +357,7 @@
 
   /* ---------------- hosted list ---------------- */
   /** The releases of a feed: cover art, title and artist, roles, and whether the release's own feed links back. */
+  function groupOfRoles() { var g = {}; (cfg.personRoles || []).forEach(function (x) { g[x.role] = x.group; }); return g; }
   function releaseList(f) {
     var rels = Array.isArray(f.releases) ? f.releases : [];
     if (!rels.length || !window.PFGEditor || !window.PFGEditor.checkRelease) return null;
@@ -339,17 +365,18 @@
     rels.forEach(function (r, idx) {
       var actionsEl = h('div', { class: 'pfg-rel-extra' });
       var artistEl = h('span', { class: 'pfg-hint' });
+      var isP = f.kind === 'person';
       var badgeEl = h('span', { class: 'pfg-rel-badge' }, [window.PFGEditor.releaseBadge(h, 'checking')]);
-      var main = h('div', { class: 'pfg-rel-main' }, [h('strong', { text: r.title || 'Untitled release' }), artistEl, h('div', { class: 'pfg-rel-roles', text: (r.rel || []).length ? 'Roles: ' + r.rel.join(', ') : '' })]);
+      var main = h('div', { class: 'pfg-rel-main' }, [h('strong', { text: r.title || 'Untitled release' }), artistEl, h('div', { class: 'pfg-rel-roles', text: (f.kind === 'person' ? (r.roles || []) : (r.rel || [])).length ? 'Roles: ' + (f.kind === 'person' ? r.roles : r.rel).join(', ') : '' })]);
       list.appendChild(h('div', { class: 'pfg-rel-row' }, [
         /^https:\/\//i.test(r.feedImg || '') ? h('img', { class: 'pfg-thumb', src: r.feedImg, alt: 'Cover art for ' + (r.title || 'this release'), width: 40, height: 40, loading: 'lazy', referrerpolicy: 'no-referrer', onerror: function () { this.hidden = true; } }) : null,
         main, badgeEl,
       ]));
       list.appendChild(actionsEl);
-      window.PFGEditor.checkRelease(cfg, r, f.guid, f.title).then(function (res) {
-        clear(badgeEl); badgeEl.appendChild(window.PFGEditor.releaseBadge(h, res.status));
+      window.PFGEditor.checkRelease(cfg, r, f.guid, f.title, isP ? { url: f.url } : null).then(function (res) {
+        clear(badgeEl); badgeEl.appendChild(window.PFGEditor.releaseBadge(h, res.status, isP ? 'person' : ''));
         if (res.artist) artistEl.textContent = ' \u00B7 ' + res.artist;
-        if (window.PFGEditor.releaseActions) actionsEl.appendChild(window.PFGEditor.releaseActions({ h: h, btn: btn, note: note }, { guid: f.guid, feedUrl: f.url, title: f.title }, r, res, idx, badgeEl));
+        if (window.PFGEditor.releaseActions) actionsEl.appendChild(window.PFGEditor.releaseActions({ h: h, btn: btn, note: note }, { guid: f.guid, feedUrl: f.url, title: f.title, kind: f.kind, link: f.link, image: f.image, groupOf: groupOfRoles() }, r, res, idx, badgeEl));
       });
     });
     return list;
@@ -364,7 +391,7 @@
       var jump = autoNewFeed && !feeds.length && !draftStore.load();
       autoNewFeed = false;
       if (jump) { // no feeds and no draft to resume: go straight to creating the first feed
-        openEditor({ model: Core.emptyModel({ defaults: cfg.defaults }), hosted: { id: null } });
+        startNewFeed();
         return;
       }
       clear(wrap);
@@ -372,9 +399,7 @@
       // An account has one feed: "New feed" is only offered while it has none.
       if (!feeds.length) {
         wrap.appendChild(h('div', { class: 'pfg-row' }, [
-          btn('New feed', 'pfg-btn-primary', function () {
-            openEditor({ model: Core.emptyModel({ defaults: cfg.defaults }), hosted: { id: null } });
-          }),
+          btn('New feed', 'pfg-btn-primary', function () { startNewFeed(); }),
         ]));
       }
       if (cfg.requireApproval) wrap.appendChild(h('p', { class: 'pfg-hint', text: 'New feeds are reviewed before they go live.' }));

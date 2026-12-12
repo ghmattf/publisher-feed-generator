@@ -352,7 +352,7 @@
     cfg = cfg || {};
     var d = cfg.defaults || {};
     return {
-      version: 1, title: '', author: '', description: '', link: '', language: 'en', image: '',
+      version: 1, kind: 'publisher', links: [], title: '', author: '', description: '', link: '', language: 'en', image: '',
       category: 'Music', keywords: '', explicit: false, created: 0, newFeedUrl: '', persons: [], ownerName: '', ownerEmail: '',
       feedUrl: '', guid: '', npub: '',
       funding: { url: '', text: '' },
@@ -373,6 +373,10 @@
     var errors = [];
     function err(path, message) { errors.push({ path: path, message: message }); }
     var m = { version: 1 };
+
+    // Kind of feed: a publisher feed (the default; older feeds have none) or a person feed (podcast:medium person).
+    m.kind = String(line(get(input, 'kind'))).toLowerCase() === 'person' ? 'person' : 'publisher';
+    var isPerson = m.kind === 'person';
 
     m.title = line(get(input, 'title'));
     if (m.title === '') err('title', 'A title is required.');
@@ -398,6 +402,21 @@
     if (len(m.category) > 100) err('category', 'Category is too long.');
     m.keywords = line(get(input, 'keywords'));
     if (len(m.keywords) > 300) err('keywords', 'Keywords are too long (300 characters max).');
+
+    // Profile links (person feeds only): atom:link rel="me", https only, at most 20, repeats dropped.
+    m.links = [];
+    if (isPerson) {
+      var lraw = get(input, 'links');
+      if (typeof lraw === 'string') lraw = lraw.split(/[\r\n]+/);
+      lraw = Array.isArray(lraw) ? lraw.slice() : [];
+      if (lraw.length > 20) { err('links', 'At most 20 links.'); lraw = lraw.slice(0, 20); }
+      lraw.forEach(function (lv, li) {
+        lv = line(lv);
+        if (lv === '') return;
+        if (!isHttpsUrl(lv)) { err('links.' + li, 'Link ' + (li + 1) + ' must be an https:// URL.'); return; }
+        if (m.links.indexOf(lv) < 0) m.links.push(lv);
+      });
+    }
 
     var cr = get(input, 'created'); // creation time (Unix seconds); 0 = none
     m.created = 0;
@@ -522,7 +541,7 @@
       if (MEDIUMS.indexOf(row.medium) < 0) err(p + '.medium', 'Unknown medium.');
       if (len(row.title) > 200) err(p + '.title', 'Title is too long.');
       if (row.feedImg !== '' && !isHttpsUrl(row.feedImg)) err(p + '.feedImg', 'Image must be an https:// URL.');
-      var rel = get(r, 'rel');
+      var rel = isPerson ? [] : get(r, 'rel'); // a person feed lists releases without roles (roles live on the release feed)
       if (typeof rel === 'string') rel = rel.trim().split(/\s+/);
       var tokens = [];
       (Array.isArray(rel) ? rel : []).forEach(function (t) {
@@ -533,7 +552,17 @@
       });
       if (tokens.length > 8) { err(p + '.rel', 'At most 8 roles per release.'); tokens = tokens.slice(0, 8); }
       row.rel = tokens;
-      if (tokens.length === 0) err(p + '.rel', 'Release ' + (i + 1) + ' has no role. Add one (for example "label" or "producer") so both feeds can confirm the link.');
+      if (isPerson) { // the roles the person is credited as on this release (kept for the credit text sent to the release owner; not written to the feed)
+        var roles = get(r, 'roles'); row.roles = [];
+        (Array.isArray(roles) ? roles : []).forEach(function (t) {
+          t = line(t).toLowerCase();
+          if (t === '') return;
+          if (!/^[a-z0-9][a-z0-9 &'-]{0,39}$/.test(t)) { err(p + '.roles', 'Roles may only use letters, numbers, spaces, "&", "\'" and "-".'); return; }
+          if (row.roles.indexOf(t) < 0) row.roles.push(t);
+        });
+        if (row.roles.length > 8) { err(p + '.roles', 'At most 8 roles per release.'); row.roles = row.roles.slice(0, 8); }
+      }
+      if (!isPerson && tokens.length === 0) err(p + '.rel', 'Release ' + (i + 1) + ' has no role. Add one (for example "label" or "producer") so both feeds can confirm the link.');
       if (opts.allowAttrs) {
         var extra = get(r, 'attrs');
         if (extra && typeof extra === 'object' && !Array.isArray(extra)) {
@@ -588,6 +617,7 @@
     o.push('<rss xmlns:podcast="' + NS_PODCAST + '" xmlns:itunes="' + NS_ITUNES + '" xmlns:atom="' + NS_ATOM + '"' + extraNs + ' version="2.0">');
     o.push(i4 + '<channel>');
     if (m.feedUrl !== '') o.push(i8 + '<atom:link href="' + escAttr(m.feedUrl) + '" rel="self" type="application/rss+xml" />');
+    (m.links || []).forEach(function (lk) { o.push(i8 + '<atom:link rel="me" href="' + escAttr(lk) + '" />'); });
     if (m.newFeedUrl) o.push(i8 + '<itunes:new-feed-url>' + escText(m.newFeedUrl) + '</itunes:new-feed-url>');
     o.push(i8 + '<title>' + escText(m.title) + '</title>');
     if (m.author !== '') o.push(i8 + '<itunes:author>' + escText(m.author) + '</itunes:author>');
@@ -609,7 +639,7 @@
       o.push(i8 + '</image>');
       o.push(i8 + '<itunes:image href="' + escAttr(m.image) + '" />');
     }
-    o.push(i8 + '<podcast:medium>publisher</podcast:medium>');
+    o.push(i8 + '<podcast:medium>' + (m.kind === 'person' ? 'person' : 'publisher') + '</podcast:medium>');
     if (m.explicit) o.push(i8 + '<itunes:explicit>true</itunes:explicit>'); // Apple's tag, not part of the Podcast namespace: only kept when a feed already has it
     if (m.ownerName !== '' || m.ownerEmail !== '') {
       o.push(i8 + '<itunes:owner>');
@@ -847,6 +877,32 @@
     return info;
   }
 
+  /**
+   * Read a release feed and check whether it credits this person feed: a podcast:person (on the album or on a track) whose
+   * feedGuid (or feedUrl) is ours is confirmed; the same name without our link is 'name-only'. Roles are not compared: the
+   * release's own role and group are returned for display.
+   * @returns {{error?:string, status:'confirmed'|'name-only'|'missing'|'unknown', role:string, group:string, artist:string, artistUrl:string, person:string, guid:string, title:string, feedUrl:string, feedImg:string, medium:string, theirRel:string[]}}
+   */
+  function inspectPersonCredit(xml, dom, ownGuid, ownFeedUrl, ownName) {
+    var info = inspectReleaseFeed(xml, dom, '', [], '');
+    if (info.error) return info;
+    var pd = parseDoc(xml, dom), els = [];
+    childEls(pd.channel).forEach(function (el) {
+      if (isPodcastNs(el.namespaceURI || '') && el.localName === 'person') els.push(el);
+      else if (!(el.namespaceURI || '') && el.localName === 'item') childEls(el).forEach(function (c) { if (isPodcastNs(c.namespaceURI || '') && c.localName === 'person') els.push(c); });
+    });
+    var g = String(ownGuid || '').toLowerCase(), u = String(ownFeedUrl || '').toLowerCase(), n = String(ownName || '').trim().toLowerCase();
+    var hit = els.filter(function (el) {
+      return (g && line(attr(el, 'feedGuid')).toLowerCase() === g) || (u && line(attr(el, 'feedUrl')).toLowerCase() === u);
+    })[0], byName = null;
+    if (!hit && n) byName = els.filter(function (el) { return elText(el).toLowerCase() === n; })[0] || null;
+    var pick = hit || byName;
+    info.status = hit ? 'confirmed' : (byName ? 'name-only' : 'missing');
+    info.role = pick ? attr(pick, 'role').toLowerCase() : '';
+    info.group = pick ? attr(pick, 'group').toLowerCase() : '';
+    return info;
+  }
+
   /** Title of a feed's channel (used to name the artist's publisher feed). */
   function channelTitle(xml, dom) {
     var pd = parseDoc(xml, dom);
@@ -864,11 +920,29 @@
     return '<podcast:publisher>\n    <podcast:remoteItem' + a + ' />\n</podcast:publisher>';
   }
 
+  /**
+   * The text a release owner adds to their release feed to credit a person: one podcast:person per role, always with role and
+   * group, the person's website (href), picture (img) and this person feed's guid and address.
+   * @param {object} p {guid, feedUrl, title, link, image}; roles: lower-case role names; groupOf: role -> group (default 'cast')
+   */
+  function personCreditSnippet(p, roles, groupOf) {
+    var list = (roles && roles.length) ? roles : [''];
+    return list.map(function (role) {
+      var a = '';
+      if (role) a += ' role="' + escAttr(role) + '" group="' + escAttr((groupOf && groupOf[role]) || 'cast') + '"';
+      if (isHttpsUrl(p.link || '')) a += ' href="' + escAttr(p.link) + '"';
+      if (isHttpsUrl(p.image || '')) a += ' img="' + escAttr(p.image) + '"';
+      a += ' feedGuid="' + escAttr(p.guid) + '"';
+      if (p.feedUrl) a += ' feedUrl="' + escAttr(p.feedUrl) + '"';
+      return '<podcast:person' + a + '>' + escText(p.title) + '</podcast:person>';
+    }).join('\n');
+  }
+
   return {
     NS_PODCAST: NS_PODCAST, NS_ITUNES: NS_ITUNES, NS_ATOM: NS_ATOM, MEDIUMS: MEDIUMS, BUILTIN_RELS: BUILTIN_RELS,
     uuid5: uuid5, guidForUrl: guidForUrl, randomGuid: randomGuid, npubEncode: npubEncode, npubDecode: npubDecode,
     emptyModel: emptyModel, emptyRecipient: emptyRecipient, platformTotal: platformTotal,
-    normalize: normalize, lint: lint, buildXml: buildXml, parseXml: parseXml, inspectReleaseFeed: inspectReleaseFeed, channelTitle: channelTitle, snippetFor: snippetFor,
+    normalize: normalize, lint: lint, buildXml: buildXml, parseXml: parseXml, inspectReleaseFeed: inspectReleaseFeed, inspectPersonCredit: inspectPersonCredit, personCreditSnippet: personCreditSnippet, channelTitle: channelTitle, snippetFor: snippetFor,
     line: line, text: text, isHttpsUrl: isHttpsUrl, isHttpUrl: isHttpUrl, profileToFields: profileToFields, supportRows: supportRows, activePlatform: activePlatform, ensureSupport: ensureSupport, liftSupport: liftSupport, slugify: slugify, splitRoles: splitRoles, OTHER_RELS: OTHER_RELS, CATEGORIES: CATEGORIES, LANGUAGES: LANGUAGES, isUuid: isUuid, len: len,
   };
 });

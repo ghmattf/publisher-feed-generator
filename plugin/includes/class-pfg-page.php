@@ -200,6 +200,50 @@ class PFG_Page {
 		return $out;
 	}
 
+	/**
+	 * Mirror of PFGCore.inspectPersonCredit (JS): does the release feed credit this person feed? A podcast:person (on the
+	 * album or a track) with our feedGuid or feedUrl is confirmed; the same name without our link is name-only.
+	 *
+	 * @return array{status:string,artist:string,artistUrl:string}
+	 */
+	public static function inspect_person_credit( $xml, $own_guid, $own_url, $own_name ) {
+		$out = self::inspect_release( $xml, '', array(), '' );
+		$ch  = self::channel_of( $xml );
+		if ( ! $ch || 'unknown' === $out['status'] && '' === $out['artist'] && '' === $out['artistUrl'] && ! $ch ) {
+			return array( 'status' => 'unknown', 'artist' => '', 'artistUrl' => '' );
+		}
+		$els = array();
+		foreach ( $ch->childNodes as $el ) {
+			if ( XML_ELEMENT_NODE !== $el->nodeType ) {
+				continue;
+			}
+			if ( self::is_podcast_ns( (string) $el->namespaceURI ) && 'person' === $el->localName ) {
+				$els[] = $el;
+			} elseif ( '' === (string) $el->namespaceURI && 'item' === $el->localName ) {
+				foreach ( $el->childNodes as $c ) {
+					if ( XML_ELEMENT_NODE === $c->nodeType && self::is_podcast_ns( (string) $c->namespaceURI ) && 'person' === $c->localName ) {
+						$els[] = $c;
+					}
+				}
+			}
+		}
+		$g      = strtolower( (string) $own_guid );
+		$u      = strtolower( (string) $own_url );
+		$n      = strtolower( trim( (string) $own_name ) );
+		$status = 'missing';
+		foreach ( $els as $el ) {
+			if ( ( '' !== $g && strtolower( self::line( $el->getAttribute( 'feedGuid' ) ) ) === $g ) || ( '' !== $u && strtolower( self::line( $el->getAttribute( 'feedUrl' ) ) ) === $u ) ) {
+				$status = 'confirmed';
+				break;
+			}
+			if ( '' !== $n && strtolower( self::line( $el->textContent ) ) === $n ) {
+				$status = 'name-only';
+			}
+		}
+		$out['status'] = $status;
+		return $out;
+	}
+
 	private static function channel_title( $xml ) {
 		$ch = self::channel_of( $xml );
 		if ( $ch ) {
@@ -210,6 +254,10 @@ class PFG_Page {
 			}
 		}
 		return '';
+	}
+
+	private static function is_person( $m ) {
+		return isset( $m['kind'] ) && 'person' === $m['kind'];
 	}
 
 	private static function releases_of( $m ) {
@@ -223,7 +271,7 @@ class PFG_Page {
 	}
 
 	private static function check_key( $feed, $m, $releases ) {
-		$sig = array( strtolower( (string) $feed['guid'] ), isset( $m['title'] ) ? (string) $m['title'] : '' );
+		$sig = array( strtolower( (string) $feed['guid'] ), isset( $m['title'] ) ? (string) $m['title'] : '', self::is_person( $m ) );
 		foreach ( $releases as $r ) {
 			$sig[] = array( strtolower( $r['feedGuid'] ), isset( $r['feedUrl'] ) ? $r['feedUrl'] : '', isset( $r['rel'] ) ? $r['rel'] : array() );
 		}
@@ -256,7 +304,9 @@ class PFG_Page {
 			if ( microtime( true ) < $end && ! empty( $r['feedUrl'] ) ) {
 				$xml = PFG_Lookup::fetch_feed( $r['feedUrl'] );
 				if ( ! is_wp_error( $xml ) ) {
-					$i   = self::inspect_release( $xml, (string) $feed['guid'], isset( $r['rel'] ) ? $r['rel'] : array(), isset( $m['title'] ) ? (string) $m['title'] : '' );
+					$i   = self::is_person( $m )
+						? self::inspect_person_credit( $xml, (string) $feed['guid'], PFG_Storage::feed_url( $feed['slug'] ), isset( $m['title'] ) ? (string) $m['title'] : '' )
+						: self::inspect_release( $xml, (string) $feed['guid'], isset( $r['rel'] ) ? $r['rel'] : array(), isset( $m['title'] ) ? (string) $m['title'] : '' );
 					$art = $i['artist'];
 					if ( '' === $art && '' !== $i['artistUrl'] && microtime( true ) < $end ) {
 						$ax  = PFG_Lookup::fetch_feed( $i['artistUrl'] );
@@ -286,8 +336,12 @@ class PFG_Page {
 		return rest_ensure_response( array( 'releases' => null === $c ? self::compute_checks( $feed, $m ) : $c ) );
 	}
 
-	private static function badge( $status ) {
-		$map = array(
+	private static function badge( $status, $person = false ) {
+		$map = $person ? array(
+			'confirmed' => array( 'ok', 'Credit confirmed', 'This release credits this person and links to their feed.' ),
+			'name-only' => array( 'warn', 'Partial', 'This release lists this name but does not link to their feed yet.' ),
+			'missing'   => array( 'bad', 'Not confirmed', 'This release does not credit this person yet.' ),
+		) : array(
 			'confirmed'    => array( 'ok', '2-way confirmed', 'This release links back to this publisher feed, with the same roles.' ),
 			'rel-mismatch' => array( 'warn', 'Partial', 'This release links back to this publisher feed, but the roles differ or are missing.' ),
 			'missing'      => array( 'bad', 'Not confirmed', 'This release does not link back to this publisher feed yet.' ),
@@ -349,6 +403,13 @@ class PFG_Page {
 		$moved  = ! empty( $m['newFeedUrl'] ) && ! empty( $feed['moved_at'] ) && self::https( $m['newFeedUrl'] ) ? $m['newFeedUrl'] : '';
 		$fund   = isset( $m['funding'] ) && is_array( $m['funding'] ) && ! empty( $m['funding']['url'] ) && self::https( $m['funding']['url'] ) ? $m['funding'] : null;
 
+		$is_person = self::is_person( $m );
+		$links     = array();
+		foreach ( $is_person && isset( $m['links'] ) && is_array( $m['links'] ) ? $m['links'] : array() as $lk ) {
+			if ( is_string( $lk ) && self::https( $lk ) ) {
+				$links[] = $lk;
+			}
+		}
 		$releases = self::releases_of( $m );
 		$checks   = $releases ? self::cached_checks( $feed, $m ) : array();
 		$pending  = null === $checks;
@@ -359,7 +420,7 @@ class PFG_Page {
 			}
 		}
 
-		$short = '' !== $desc ? $desc : $title . ' — a publisher feed' . ( $releases ? ' with ' . count( $releases ) . ( 1 === count( $releases ) ? ' release.' : ' releases.' ) : '.' );
+		$short = '' !== $desc ? $desc : $title . ' — ' . ( $is_person ? 'a person feed' : 'a publisher feed' ) . ( $releases ? ' with ' . count( $releases ) . ( 1 === count( $releases ) ? ' release.' : ' releases.' ) : '.' );
 		if ( function_exists( 'mb_strimwidth' ) ) {
 			$short = mb_strimwidth( preg_replace( '/\s+/', ' ', $short ), 0, 200, '…', 'UTF-8' );
 		}
@@ -379,7 +440,7 @@ class PFG_Page {
 		}
 		$b .= '<div class="wrap hero-in">';
 		$b .= $image ? '<img class="cover" src="' . esc_url( $image ) . '" alt="Profile picture of ' . esc_attr( $title ) . '" width="176" height="176">' : '<div class="cover ph" aria-hidden="true">' . esc_html( self::initial( $title ) ) . '</div>';
-		$b .= '<div class="hero-text"><p class="kicker">Publisher feed for</p><h1>' . esc_html( $title ) . '</h1>';
+		$b .= '<div class="hero-text"><p class="kicker">' . ( $is_person ? 'Person feed for' : 'Publisher feed for' ) . '</p><h1>' . esc_html( $title ) . '</h1>';
 		if ( '' !== $author && $author !== $title ) {
 			$b .= '<p class="by">' . esc_html( $author ) . '</p>';
 		}
@@ -404,7 +465,7 @@ class PFG_Page {
 			$b .= '</section>';
 		}
 		if ( $releases ) {
-			$b .= '<section id="releases"' . ( $pending ? ' data-src="' . esc_url( rest_url( 'pfg/v1/page/' . rawurlencode( $slug ) . '/releases' ) ) . '"' : '' ) . '><h2>Valueverse Releases <span class="count">' . count( $releases ) . '</span></h2><ul class="grid">';
+			$b .= '<section id="releases"' . ( $is_person ? ' data-person="1"' : '' ) . ( $pending ? ' data-src="' . esc_url( rest_url( 'pfg/v1/page/' . rawurlencode( $slug ) . '/releases' ) ) . '"' : '' ) . '><h2>' . ( $is_person ? 'Credits' : 'Valueverse Releases' ) . ' <span class="count">' . count( $releases ) . '</span></h2><ul class="grid">';
 			foreach ( $releases as $r ) {
 				$rt   = ! empty( $r['title'] ) ? (string) $r['title'] : 'Untitled release';
 				$img  = ! empty( $r['feedImg'] ) && self::https( $r['feedImg'] ) ? $r['feedImg'] : '';
@@ -416,15 +477,23 @@ class PFG_Page {
 				$b    .= $img ? '<img class="art" loading="lazy" src="' . esc_url( $img ) . '" alt="Cover art for ' . esc_attr( $rt ) . '" width="300" height="300">' : '<div class="art ph" aria-hidden="true">' . esc_html( self::initial( $rt ) ) . '</div>';
 				$b    .= '</a>';
 				$b    .= '<a class="rt" href="' . esc_url( $link ) . '" target="_blank" rel="noopener"><span class="rt-t">' . esc_html( $rt ) . '</span><span class="rt-by">' . ( '' !== $chk['artist'] ? 'by ' . esc_html( $chk['artist'] ) : '' ) . '</span></a>';
-				$b    .= '<div class="stat">' . ( $pending ? '<span class="badge wait">Checking…</span>' : self::badge( $chk['status'] ) ) . '</div>';
-				if ( ! empty( $r['rel'] ) && is_array( $r['rel'] ) ) {
+				$b    .= '<div class="stat">' . ( $pending ? '<span class="badge wait">Checking…</span>' : self::badge( $chk['status'], $is_person ) ) . '</div>';
+				$roles = $is_person ? ( isset( $r['roles'] ) ? $r['roles'] : array() ) : ( isset( $r['rel'] ) ? $r['rel'] : array() );
+				if ( ! empty( $roles ) && is_array( $roles ) ) {
 					$b .= '<div class="chips">';
-					foreach ( $r['rel'] as $role ) {
+					foreach ( $roles as $role ) {
 						$b .= '<span class="chip">' . esc_html( self::pretty_role( $role ) ) . '</span>';
 					}
 					$b .= '</div>';
 				}
 				$b .= '</li>';
+			}
+			$b .= '</ul></section>';
+		}
+		if ( $links ) {
+			$b .= '<section class="card"><h2>Links</h2><ul class="people">';
+			foreach ( $links as $lk ) {
+				$b .= '<li><a href="' . esc_url( $lk ) . '" rel="me noopener" target="_blank">' . esc_html( preg_replace( '#^https://#', '', $lk ) ) . '</a></li>';
 			}
 			$b .= '</ul></section>';
 		}
@@ -460,7 +529,7 @@ if(s){s.addEventListener('click',function(){var u=s.getAttribute('data-url');
 if(navigator.share){navigator.share({title:s.getAttribute('data-title'),url:u}).catch(function(){});}else{copy(u,s,'Link copied');}});}
 var R=d.getElementById('releases');
 if(R&&R.getAttribute('data-src')&&window.fetch){
-var L={confirmed:['ok','2-way confirmed'],'rel-mismatch':['warn','Partial'],missing:['bad','Not confirmed']};
+var L=R.getAttribute('data-person')?{confirmed:['ok','Credit confirmed'],'name-only':['warn','Partial'],missing:['bad','Not confirmed']}:{confirmed:['ok','2-way confirmed'],'rel-mismatch':['warn','Partial'],missing:['bad','Not confirmed']};
 fetch(R.getAttribute('data-src'),{credentials:'omit'}).then(function(r){return r.json();}).then(function(j){var c=(j&&j.releases)||{};
 [].forEach.call(R.querySelectorAll('.rel'),function(li){var x=c[li.getAttribute('data-guid')]||{},st=li.querySelector('.stat'),by=li.querySelector('.rt-by');
 if(by&&x.artist){by.textContent='by '+x.artist;}
