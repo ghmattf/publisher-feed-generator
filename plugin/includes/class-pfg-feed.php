@@ -157,6 +157,12 @@ class PFG_Feed {
 		$errors = array();
 		$m      = array( 'version' => 1 );
 
+		// Kind of feed: a publisher feed (the default; older feeds have none) or a person feed (not built yet).
+		$m['kind'] = 'person' === strtolower( self::line( self::get( $in, 'kind' ) ) ) ? 'person' : 'publisher';
+		if ( 'person' === $m['kind'] ) {
+			self::err( $errors, 'kind', 'Person feeds are not available yet.' );
+		}
+
 		$m['title'] = self::line( self::get( $in, 'title' ) );
 		if ( '' === $m['title'] ) {
 			self::err( $errors, 'title', 'A title is required.' );

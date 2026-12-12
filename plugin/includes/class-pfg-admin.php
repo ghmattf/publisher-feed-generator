@@ -326,6 +326,17 @@ class PFG_Admin {
 					</tr>
 				</table>
 
+				<h2>Person feeds</h2>
+				<table class="form-table" role="presentation">
+					<tr>
+						<th scope="row">Ask who the feed is for</th>
+						<td>
+							<label><input type="checkbox" name="<?php echo esc_attr( self::field_name( 'person_feeds' ) ); ?>" value="1" <?php checked( ! empty( $s['person_feeds'] ) ); ?> /> New feed first asks whether the feed is for an individual or for an artist, band, label, studio or other company.</label>
+							<p class="description">Work in progress: choosing "An individual" currently shows "Person feeds are not available yet." Leave this off on a live site until person feeds are finished.</p>
+						</td>
+					</tr>
+				</table>
+
 				<h2>Person roles</h2>
 				<p class="description">For feeds made by an individual (not yet on the website). Each credit is written with a role and its group, because apps assume the group "cast" when it is missing. One <code>role = group</code> per line; a line without both parts is ignored. Musician-type roles (musician, singer, vocalist, guitarist, bassist, drummer, performer) are shown by Podtunes under "Featuring"; other roles appear there as "Name (Role)". Groups are those of the Podcast Taxonomy Project (cast, creative direction, audio production, audio post-production, writing, visuals and so on). The group for "contributor" is an assumption.</p>
 				<table class="form-table" role="presentation">

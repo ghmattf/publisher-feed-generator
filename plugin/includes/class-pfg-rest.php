@@ -230,6 +230,7 @@ class PFG_Rest {
 			'keepMovedDays'          => (int) PFG_Settings::get( 'keep_moved_days' ),
 			'relays'                 => array_values( (array) PFG_Settings::get( 'relays' ) ),
 			'personRoles'            => PFG_Settings::person_roles(),
+			'personFeeds'            => (bool) PFG_Settings::get( 'person_feeds' ),
 			'platform'               => array_values( PFG_Settings::platform_recipients() ),
 			'defaults'               => array(
 				'suggested' => (string) PFG_Settings::get( 'default_suggested' ),

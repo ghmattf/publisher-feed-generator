@@ -176,6 +176,33 @@
     mount(wrap);
   }
 
+  /* ---------------- new feed: who is it for? ---------------- */
+  // When person feeds are offered (Settings), a new feed first asks who it is for. Otherwise it goes straight to the editor.
+  function startNewFeed() {
+    if (!cfg.personFeeds) { openEditor({ model: Core.emptyModel({ defaults: cfg.defaults }), hosted: { id: null } }); return; }
+    showKindChooser();
+  }
+  function showKindChooser() {
+    view = 'kind';
+    setBanner();
+    var wrap = h('div', { class: 'pfg-kind' });
+    wrap.appendChild(h('div', { class: 'pfg-row' }, [btn('Back', 'pfg-btn-small', function () { showStart(); })]));
+    wrap.appendChild(h('h2', { text: 'Who is this feed for?' }));
+    var msg = h('div', { 'aria-live': 'polite' });
+    wrap.appendChild(h('div', { class: 'pfg-cards' }, [
+      h('div', { class: 'pfg-card' }, [
+        h('p', { class: 'pfg-card-lead', text: 'A person credited on releases: engineer, producer, songwriter, musician, mixer, cover artist.' }),
+        btn('An individual', 'pfg-btn-primary', function () { clear(msg); msg.appendChild(note('warn', 'Person feeds are not available yet.')); }),
+      ]),
+      h('div', { class: 'pfg-card' }, [
+        h('p', { class: 'pfg-card-lead', text: 'An artist or band, or a label, studio, network or other company. Lists the releases you are involved in, with your roles.' }),
+        btn('An artist, band, label, studio or other company', 'pfg-btn-primary', function () { openEditor({ model: Core.emptyModel({ defaults: cfg.defaults }), hosted: { id: null } }); }),
+      ]),
+    ]));
+    wrap.appendChild(msg);
+    mount(wrap);
+  }
+
   /* ---------------- invite a collaborator (For Artists) ---------------- */
   function showInvite() {
     view = 'invite';
@@ -364,7 +391,7 @@
       var jump = autoNewFeed && !feeds.length && !draftStore.load();
       autoNewFeed = false;
       if (jump) { // no feeds and no draft to resume: go straight to creating the first feed
-        openEditor({ model: Core.emptyModel({ defaults: cfg.defaults }), hosted: { id: null } });
+        startNewFeed();
         return;
       }
       clear(wrap);
@@ -372,9 +399,7 @@
       // An account has one feed: "New feed" is only offered while it has none.
       if (!feeds.length) {
         wrap.appendChild(h('div', { class: 'pfg-row' }, [
-          btn('New feed', 'pfg-btn-primary', function () {
-            openEditor({ model: Core.emptyModel({ defaults: cfg.defaults }), hosted: { id: null } });
-          }),
+          btn('New feed', 'pfg-btn-primary', function () { startNewFeed(); }),
         ]));
       }
       if (cfg.requireApproval) wrap.appendChild(h('p', { class: 'pfg-hint', text: 'New feeds are reviewed before they go live.' }));

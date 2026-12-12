@@ -134,6 +134,8 @@ class PFG_Settings {
 			'default_value_method'     => 'lnaddress',
 			'extra_rel_tokens'         => '',
 			'person_roles'             => self::default_person_roles_text(),
+			// Off until person feeds are finished: when on, New feed first asks who the feed is for.
+			'person_feeds'             => 0,
 			'trust_cf_ip'              => 0,
 			'delete_data_on_uninstall' => 0,
 		);
@@ -209,6 +211,7 @@ class PFG_Settings {
 		$out['hosting_enabled']           = empty( $in['hosting_enabled'] ) ? 0 : 1;
 		$out['require_approval']          = empty( $in['require_approval'] ) ? 0 : 1;
 		$out['trust_cf_ip']               = empty( $in['trust_cf_ip'] ) ? 0 : 1;
+		$out['person_feeds']              = empty( $in['person_feeds'] ) ? 0 : 1;
 		$out['delete_data_on_uninstall']  = empty( $in['delete_data_on_uninstall'] ) ? 0 : 1;
 
 		$mi                  = isset( $in['more_info_url'] ) ? esc_url_raw( trim( (string) $in['more_info_url'] ), array( 'https' ) ) : '';

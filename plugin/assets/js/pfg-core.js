@@ -352,7 +352,7 @@
     cfg = cfg || {};
     var d = cfg.defaults || {};
     return {
-      version: 1, title: '', author: '', description: '', link: '', language: 'en', image: '',
+      version: 1, kind: 'publisher', title: '', author: '', description: '', link: '', language: 'en', image: '',
       category: 'Music', keywords: '', explicit: false, created: 0, newFeedUrl: '', persons: [], ownerName: '', ownerEmail: '',
       feedUrl: '', guid: '', npub: '',
       funding: { url: '', text: '' },
@@ -373,6 +373,10 @@
     var errors = [];
     function err(path, message) { errors.push({ path: path, message: message }); }
     var m = { version: 1 };
+
+    // Kind of feed: a publisher feed (the default; older feeds have none) or a person feed (not built yet).
+    m.kind = String(line(get(input, 'kind'))).toLowerCase() === 'person' ? 'person' : 'publisher';
+    if (m.kind === 'person') err('kind', 'Person feeds are not available yet.');
 
     m.title = line(get(input, 'title'));
     if (m.title === '') err('title', 'A title is required.');

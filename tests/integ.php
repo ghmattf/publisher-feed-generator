@@ -108,6 +108,14 @@ ok(count(PFG_Storage::moved_ready_to_delete()) === 0, 'moved 27 days ago: not re
 $wpdb->query("UPDATE wp_pfg_feeds SET moved_at = " . (time() - 29 * 86400) . " WHERE id = " . (int) $f['id']);
 $rdy = PFG_Storage::moved_ready_to_delete(); ok(count($rdy) === 1 && (int) $rdy[0]['id'] === (int) $f['id'], 'moved 29 days ago: ready to delete');
 update_option('pfg_settings', array_merge((array) get_option('pfg_settings', []), ['keep_moved_days' => 60])); ok(count(PFG_Storage::moved_ready_to_delete()) === 0, 'raising KeepMoved to 60 days: no longer ready');
+// feed kind and the "who is this feed for" setting (TODO 131, chunk 2)
+ok(PFG_Settings::get('person_feeds') === 0 && PFG_Settings::sanitize([])['person_feeds'] === 0 && PFG_Settings::sanitize(['person_feeds' => '1'])['person_feeds'] === 1, 'person feeds setting: off by default, on only when ticked');
+ok(PFG_Rest::client_config()['personFeeds'] === false, 'person feeds setting: the page config says false by default');
+{ $base = ['title' => 'T', 'description' => 'D', 'link' => 'https://example.com'];
+  $r0 = PFG_Feed::normalize($base); $r1 = PFG_Feed::normalize($base + ['kind' => 'publisher']); $r2 = PFG_Feed::normalize($base + ['kind' => 'Person']); $r3 = PFG_Feed::normalize($base + ['kind' => 'junk']);
+  ok($r0['model']['kind'] === 'publisher' && $r1['model']['kind'] === 'publisher' && $r3['model']['kind'] === 'publisher', 'feed kind: missing, "publisher" or unknown kinds become a publisher feed');
+  $e2 = array_column($r2['errors'], 'message', 'path'); $e0 = array_column($r0['errors'], 'message', 'path');
+  ok($r2['model']['kind'] === 'person' && ($e2['kind'] ?? '') === 'Person feeds are not available yet.' && !isset($e0['kind']), 'feed kind: a person feed is refused until it can be written (not available yet)'); }
 // person roles (TODO 131, chunk 1)
 { $d = PFG_Settings::person_roles(); $names = array_column($d, 'role'); $by = array_column($d, 'group', 'role');
   ok(in_array('mixing engineer', $names, true) && in_array('mastering engineer', $names, true) && $by['musician'] === 'cast' && $by['producer'] === 'creative direction' && $by['mixing engineer'] === 'audio post-production' && $by['cover art designer'] === 'visuals', 'person roles: the starting list has the Podtunes roles including mixing and mastering engineer, each with a group');
