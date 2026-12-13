@@ -21,6 +21,12 @@ class PFG_Page {
 	const MAX_CHECK = 30;  // release feeds read for the confirmation badges.
 	const TTL_CHECK = HOUR_IN_SECONDS;
 
+	/** Seconds one release feed may take when the public page checks it (the add-feed screen keeps the full 8). */
+	const CHECK_TIMEOUT = 4;
+
+	/** A release feed that could not be read is not tried again for this long, so one dead feed cannot use up every round. */
+	const FAIL_WINDOW = 600;
+
 	public static function init() {
 		add_filter( 'query_vars', array( __CLASS__, 'query_vars' ) );
 		add_action( 'init', array( __CLASS__, 'add_rewrite' ) );
@@ -301,15 +307,18 @@ class PFG_Page {
 				continue;
 			}
 			$res = array( 'status' => 'unknown', 'artist' => '' );
-			if ( microtime( true ) < $end && ! empty( $r['feedUrl'] ) ) {
-				$xml = PFG_Lookup::fetch_feed( $r['feedUrl'] );
-				if ( ! is_wp_error( $xml ) ) {
+			$fkey = 'pfg_pgf_' . md5( (string) $r['feedUrl'] );
+			if ( microtime( true ) < $end && ! empty( $r['feedUrl'] ) && false === get_transient( $fkey ) ) {
+				$xml = PFG_Lookup::fetch_feed( $r['feedUrl'], self::CHECK_TIMEOUT );
+				if ( is_wp_error( $xml ) ) {
+					set_transient( $fkey, time(), self::FAIL_WINDOW ); // remember the failure (its time is the value)
+				} else {
 					$i   = self::is_person( $m )
 						? self::inspect_person_credit( $xml, (string) $feed['guid'], PFG_Storage::feed_url( $feed['slug'] ), isset( $m['title'] ) ? (string) $m['title'] : '' )
 						: self::inspect_release( $xml, (string) $feed['guid'], isset( $r['rel'] ) ? $r['rel'] : array(), isset( $m['title'] ) ? (string) $m['title'] : '' );
 					$art = $i['artist'];
 					if ( '' === $art && '' !== $i['artistUrl'] && microtime( true ) < $end ) {
-						$ax  = PFG_Lookup::fetch_feed( $i['artistUrl'] );
+						$ax  = PFG_Lookup::fetch_feed( $i['artistUrl'], self::CHECK_TIMEOUT );
 						$art = is_wp_error( $ax ) ? '' : self::channel_title( $ax );
 					}
 					$res = array( 'status' => $i['status'], 'artist' => $art );

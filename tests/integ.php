@@ -677,6 +677,15 @@ unset($_SERVER['HTTP_CF_CONNECTING_IP']); unset($_SERVER['REMOTE_ADDR']);
   $pg = PFG_Page::render('janedoe')['html'];
   ok(strpos($pg, 'Credit confirmed') !== false && strpos($pg, 'class="badge warn"') !== false && strpos($pg, 'links back to this publisher feed') === false, 'person page: once cached, badges use credit wording');
   $ttl = fn() => end($GLOBALS['__trttl']);
+  // TODO 132 (a): page checks use the short timeout; a feed that failed is not tried again for ten minutes
+  $logFor = fn($needle) => array_filter($GLOBALS['__httplog'], fn($e) => strpos($e[1], $needle) !== false);
+  ok(max(array_map(fn($e) => $e[2]['timeout'] ?? 0, $logFor('x.example/p'))) === PFG_Page::CHECK_TIMEOUT, 'item 132: release feeds are read with the short page timeout, not 8');
+  ok(max(array_map(fn($e) => $e[2]['timeout'] ?? 0, $logFor('gone.xml'))) === PFG_Page::CHECK_TIMEOUT, 'item 132: so is the one that failed');
+  $dropMaps = function () { $GLOBALS['__tr'] = array_filter($GLOBALS['__tr'], fn($k) => strpos($k, 'pfg_pg_') !== 0, ARRAY_FILTER_USE_KEY); };
+  $before = count($logFor('gone.xml')); $dropMaps(); $rr('relcheck');
+  ok(count($logFor('gone.xml')) === $before, 'item 132: with the check map gone, a release feed that failed is not fetched again inside its ten minutes');
+  $GLOBALS['__tr'] = array_filter($GLOBALS['__tr'], fn($k) => strpos($k, 'pfg_pgf_') !== 0, ARRAY_FILTER_USE_KEY); $dropMaps(); $rr('relcheck');
+  ok(count($logFor('gone.xml')) === $before + 1, 'item 132: after the window it is tried again');
   ok($ttl() === 300, 'item 138: a check with anything not confirmed is cached for only five minutes');
   $feedsXml['https://x.example/p2.xml'] = $per('<podcast:person feedGuid="' . $PG . '">Jane Doe</podcast:person>');
   $feedsXml['https://x.example/p3.xml'] = $feedsXml['https://x.example/p2.xml'];
