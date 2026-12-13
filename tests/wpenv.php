@@ -28,7 +28,7 @@ function get_bloginfo($k = ''){ return 'Phafe'; }
 function add_action(){} function add_filter(){} function add_shortcode(){} function register_activation_hook(){}
 $GLOBALS['__opts'] = []; $GLOBALS['__tr'] = [];
 function get_option($k, $d = false){ return $GLOBALS['__opts'][$k] ?? $d; } function update_option($k, $v){ $GLOBALS['__opts'][$k] = $v; return true; } function delete_option($k){ unset($GLOBALS['__opts'][$k]); }
-function get_transient($k){ return $GLOBALS['__tr'][$k] ?? false; } function set_transient($k, $v){ $GLOBALS['__tr'][$k] = $v; return true; }
+function get_transient($k){ return $GLOBALS['__tr'][$k] ?? false; } function set_transient($k, $v, $t = 0){ $GLOBALS['__tr'][$k] = $v; $GLOBALS['__trttl'][$k] = $t; return true; }
 function delete_transient($k){ unset($GLOBALS['__tr'][$k]); return true; }
 $UP = sys_get_temp_dir() . '/pfg_uploads_' . getmypid(); if (is_dir($UP)) { exec('rm -rf ' . escapeshellarg($UP)); } @mkdir($UP, 0755, true); $GLOBALS['__up'] = $UP; // clean every run: a leftover from an earlier process with the same pid would make feed names get numbered
 function wp_get_upload_dir(){ return ['basedir' => $GLOBALS['__up'], 'baseurl' => 'https://phafe.com/wp-content/uploads', 'path' => $GLOBALS['__up'], 'url' => 'https://phafe.com/wp-content/uploads', 'error' => false]; }
