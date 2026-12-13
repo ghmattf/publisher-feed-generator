@@ -38,11 +38,11 @@ console.log('DBG', dl.name, !!dl.xml, dl.xml&&dl.xml.includes('foo:thing'), dl.x
 ok(dl.xml && dl.xml.includes('<title>Phafe Records</title>') && dl.xml.includes('foo:thing') && dl.name === 'publisher.xml', 'valid download: edited title, preserved content, default filename when no feed URL');
 // release inspection
 const album = fs.readFileSync('feeds/album_music.xml', 'utf8');
-click('Add release'); await tick();
+click('Search for a release you worked on'); await tick();
 w.fetch = async (url, opts) => ({ ok: true, status: 200, json: async () => url === 'L/search' ? { results: [] } : { xml: album } });
 const si0 = $$('input[type=search]').pop(); si0.value = 'https://phafe.com/x/some_songs.xml'; $$('button').filter(b => b.textContent === 'Search').pop().click(); await tick();
 const idx = $$('.pfg-item').length;
-ok($$('input').some(i => i.value === '07adf84f-c1fa-47a7-a121-0fb544e859bd'), 'release feed GUID filled from pasted XML');
+ok($$('.pfg-item-head strong').some(e => /Some Songs/.test(e.textContent)), 'release read from pasted XML (its title shows in the heading)');
 ok(/does not link back|different roles|Confirmed/.test($('#c').textContent), 'link status note shown');
 ok($$('.pfg-snippet').length === 0 && /use the release list on My feed/i.test($('#c').textContent), 'item 101: the Releases screen no longer shows the owner code; it points to My feed');
 // anonymous: new feed GUID derivation
@@ -202,24 +202,24 @@ ok(![...$('#c').querySelectorAll('h2')].some(e => e.textContent === 'New feed'),
   const m0 = w.PFGCore.emptyModel({ defaults: cfg.defaults }); m0.guid = 'a9ce0ee9-fe9f-4495-b7b8-ebae25ff2112'; m0.feedUrl = 'https://phafe.com/Phafe.xml'; m0.title = 'P'; m0.description = 'D';
   w.document.querySelector('#c').innerHTML = '';
   w.PFGEditor.render($('#c'), { cfg: cfg2, model: m0, hosted: null, importNotes: [], saveDraft() {}, clearDraft() {}, back() {}, h, btn, note, clear });
-  click('Add release'); await tick();
+  click('Search for a release you worked on'); await tick();
   const doSearch = q => { const e = $$('input[type=search]').pop(); e.value = q; $$('button').filter(b => b.textContent === 'Search').pop().click(); return tick(); };
   ok($$('textarea[aria-label*="feed address"]').length === 0 && !$$('button').some(b => b.textContent === 'Read feed') && /Search by name or paste the feed url above\./.test($('#c').textContent) && $$('input[type=search]').length === 1, 'one search box with the new hint; no paste box or Read feed button');
   await doSearch('https://phafe.com/x/some_songs.xml');
   ok(calls.some(c => c[0] === 'L/search' && c[1].q === 'https://phafe.com/x/some_songs.xml'), 'a feed address is looked up in Music Index first');
   ok(calls.some(c => c[0] === 'L/feed' && c[1].url === 'https://phafe.com/x/some_songs.xml'), 'release URL is sent to the server fetch endpoint');
-  ok($$('input').some(i => i.value === '07adf84f-c1fa-47a7-a121-0fb544e859bd') && !/not a valid xml/i.test($('#c').textContent), 'URL paste fills the release, no XML error');
-  click('Add release'); await tick();
+  ok($$('.pfg-item-head strong').some(e => /Some Songs/.test(e.textContent)) && !/not a valid xml/i.test($('#c').textContent), 'URL paste fills the release, no XML error');
+  click('Search for a release you worked on'); await tick();
   await doSearch('https://bad.example/x.xml');
   ok(/Could not reach that address/.test($('#c').textContent), 'server fetch error shown to the user');
   await doSearch('http://insecure.example/x.xml');
   ok(/https:\/\//.test($('#c').textContent) && !calls.some(c => (c[1].url || c[1].q || '').startsWith('http://')), 'http:// address refused without calling the server');
   // search
-  click('Add release'); await tick();
+  click('Search for a release you worked on'); await tick();
   const si = $$('input[type=search]').pop(); si.value = 'some'; $$('button').filter(b => b.textContent === 'Search').pop().click(); await tick();
   ok(calls.some(c => c[0] === 'L/search' && c[1].q === 'some') && $$('.pfg-result').length === 2, 'search sends the query and lists results');
   $$('.pfg-result')[1].click(); await tick();
-  ok($$('input').some(i => i.value === '11111111-1111-4111-8111-111111111111') && /did not give this release/.test($('#c').textContent), 'result without a feed address fills GUID and asks for the URL');
+  ok($$('.pfg-item-head strong').some(e => /No Url Album/.test(e.textContent)) && /did not give this release/.test($('#c').textContent), 'result without a feed address is added and asks for the URL');
 }
 
 // --- release card states
@@ -229,33 +229,28 @@ ok(![...$('#c').querySelectorAll('h2')].some(e => e.textContent === 'New feed'),
   const m3 = w.PFGCore.emptyModel({ defaults: cfg.defaults }); m3.guid = 'a9ce0ee9-fe9f-4495-b7b8-ebae25ff2112'; m3.feedUrl = 'https://phafe.com/Phafe.xml'; m3.title = 'P'; m3.description = 'D';
   w.document.querySelector('#c').innerHTML = '';
   w.PFGEditor.render($('#c'), { cfg: cfg3, model: m3, hosted: null, importNotes: [], saveDraft() {}, clearDraft() {}, back() {}, h, btn, note, clear });
-  click('Add release'); await tick();
+  click('Search for a release you worked on'); await tick();
   const card = () => $$('.pfg-item').filter(e => e.querySelector('.pfg-item-head strong') && /Release|Some/.test(e.querySelector('strong').textContent)).pop();
   const hiddenOf = el => { for (let e = el; e && e !== card(); e = e.parentElement) if (e.hasAttribute('hidden')) return true; return false; };
   let c = card();
   ok(c.querySelector('.pfg-item-head strong').textContent === 'Release 1' && [...c.querySelectorAll('.pfg-item-head button')].map(b => b.textContent).join() === '\u25BE,Remove', 'header (title + buttons) shown on an empty release');
   ok(!hiddenOf(c.querySelector('input[type=search]')) && !c.querySelector('textarea') && ![...c.querySelectorAll('button')].some(b => b.textContent === 'Read feed'), 'empty release: only the search box is shown');
-  ok(hiddenOf(c.querySelector('[id$="-feedGuid"]')) && hiddenOf(c.querySelector('.pfg-chip')) && c.querySelector('.pfg-snippet') ? hiddenOf(c.querySelector('.pfg-snippet')) : true, 'empty release: everything below the search box is hidden');
+  ok(hiddenOf(c.querySelector('.pfg-chip')) && c.querySelector('.pfg-snippet') ? hiddenOf(c.querySelector('.pfg-snippet')) : true, 'empty release: everything below the search box is hidden');
   c.querySelector('input[type=search]').value = 'https://phafe.com/x/some_songs.xml'; [...c.querySelectorAll('button')].find(b => b.textContent === 'Search').click(); await tick();
   c = card();
   ok(c.querySelector('.pfg-item-head strong').textContent === 'Some Songs by MezzaForte' && c.querySelectorAll('.pfg-item-head button').length >= 1, 'header shows "<title> by <artist>" (artist = publisher feed with rel=artist, read from its feed) with its buttons');
   ok(hiddenOf(c.querySelector('input[type=search]')), 'populated: the search box is hidden');
-  const tog = () => [...card().querySelectorAll('button')].find(b => /feed details$/.test(b.textContent));
-  ok(hiddenOf(c.querySelector('[id$="-feedGuid"]')) && hiddenOf(c.querySelector('[id$="-title"]')) && hiddenOf(c.querySelector('[id$="-feedImg"]')) && tog().textContent === 'Show feed details' && !hiddenOf(c.querySelector('.pfg-chip')) && !c.querySelector('.pfg-snippet'), 'populated: feed details and the owner code hidden by default; roles visible');
-  ok(c.querySelector('[id$="-artist"]').value === 'MezzaForte' && c.querySelector('[id$="-artist"]').hasAttribute('readonly') && c.querySelector('[id$="-artist"]').parentElement.nextElementSibling.querySelector('[id$="-title"]'), 'Artist is a read-only field in the feed details, above Title');
+  ok(!c.querySelector('[id$="-feedGuid"], [id$="-title"], [id$="-feedImg"], [id$="-feedUrl"], [id$="-artist"]') && ![...card().querySelectorAll('button')].some(b => /feed details$/.test(b.textContent)) && !hiddenOf(c.querySelector('.pfg-chip')) && !c.querySelector('.pfg-snippet'), 'populated: no feed details box or button; roles visible');
   ok(['label', 'studio', 'host'].every(t => [...c.querySelectorAll('.pfg-chip')].some(b => b.textContent === t && b.getAttribute('aria-pressed') === 'true')) && [...c.querySelectorAll('.pfg-chip')].filter(b => b.getAttribute('aria-pressed') === 'true').length === 3, 'roles the release feed already gives this feed (label studio host) are selected by default');
   ok(![...card().querySelectorAll('button')].some(b => /^Send details|^(Show|Hide) code$|^Copy text$/.test(b.textContent)), 'item 101: no "Send details to ..." or "Show code" buttons in the editor');
   {
     const th = card().querySelector('.pfg-item-head img.pfg-thumb');
-    ok(th && th.getAttribute('src') === card().querySelector('[id$="-feedImg"]').value && /^https:\/\//.test(th.getAttribute('src')) && /Some Songs/.test(th.getAttribute('alt')), 'item 89: the release header shows its cover art thumbnail');
+    ok(th && /^https:\/\//.test(th.getAttribute('src')) && /Some Songs/.test(th.getAttribute('alt')), 'item 89: the release header shows its cover art thumbnail');
   }
-  tog().click(); ok(!hiddenOf(card().querySelector('[id$="-feedGuid"]')) && tog().textContent === 'Hide feed details' && tog().getAttribute('aria-expanded') === 'true', 'Show feed details reveals title, type, GUID, feed URL and cover image');
   c = card();
-  const ro = ['title', 'medium', 'feedGuid', 'feedUrl', 'feedImg'].map(k => c.querySelector('[id$="-' + k + '"]'));
-  ok(ro.every(e => e.hasAttribute('readonly')) && ro[1].hasAttribute('disabled'), 'populated: all release details are read-only');
   const chip = c.querySelector('.pfg-chip'); const before = chip.getAttribute('aria-pressed'); chip.click(); ok(c.querySelector('.pfg-chip').getAttribute('aria-pressed') !== before || card().querySelector('.pfg-chip').getAttribute('aria-pressed') !== before, 'role buttons remain editable');
   // a release with no feed address stays in the first state
-  click('Add release'); await tick();
+  click('Search for a release you worked on'); await tick();
   const c2 = card();
   ok(!hiddenOf(c2.querySelector('input[type=search]')), 'second empty release shows the search state');
   set('#pfg-f-title', 'X'); await tick(); click('Download XML'); await tick();
@@ -396,7 +391,7 @@ ok($('#pfg-f-npub').value === '' && /cannot connect to a signer/.test($('#c').te
   ok(scrolled === 1, 'expanding scrolls the release to the top, like the sections');
   folds()[1].click(); ok(bodies()[0].hidden && !bodies()[1].hidden && folds()[0].getAttribute('aria-label') === 'Expand release', 'expanding another release collapses the first one');
   folds()[1].click(); ok(bodies().every(b => b.hidden), 'the arrow closes the open release');
-  $$('button').find(b => b.textContent === 'Add release').click(); await tick();
+  $$('button').find(b => b.textContent === 'Search for a release you worked on').click(); await tick();
   ok(bodies().length === 3 && bodies().filter(b => !b.hidden).length === 1 && !bodies()[2].hidden, 'a newly added release opens and the others fold');
 }
 // --- credit invitation: option sits before the releases, disappears once added
@@ -461,7 +456,7 @@ ok($('#pfg-f-npub').value === '' && /cannot connect to a signer/.test($('#c').te
   ok(items().every(it => ![...it.querySelectorAll('.pfg-item-head button')].some(b => b.textContent === 'Remove')), 'item 91: the badge replaces the Remove button in the header');
   const body0 = items()[0].querySelector('.pfg-item-body');
   const row = [...body0.querySelectorAll('.pfg-row')].find(r => [...r.children].some(c => c.textContent === 'Remove'));
-  ok(row && row.children[0].textContent === 'Remove' && /feed details$/.test(row.children[1].textContent), 'item 91: Remove sits in front of the "Show feed details" button');
+  ok(row && row.children.length === 1 && row.children[0].textContent === 'Remove', 'item 91: Remove is on its own (no feed details button)');
   ok(items()[0].querySelector('.pfg-item-head strong').textContent === 'Some Songs by MezzaForte', 'the artist found by the check is added to the release title');
   ok(seen.filter(u => /some_songs_b/.test(u)).length === 1, 'each release feed is read once');
   // changing the roles re-evaluates the badge-less status note without another request

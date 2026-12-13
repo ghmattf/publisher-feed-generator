@@ -180,7 +180,6 @@
     function pTotal() { return Core.platformTotal(Core.activePlatform(platform, m.support)); }
     var slug = hosted && hosted.slug ? hosted.slug : '';
     var fields = {};      // path -> {wrap, err}
-    var showDet = new Set(); // releases whose feed details are expanded
     var relEls = new Map();   // release -> { badge, title, artist } (updated in place when a check finishes)
     var openRel = null; // the one release shown in full; all the others are folded up to their heading
     var relFolds = []; // {r, set(on)} for the releases drawn now
@@ -661,21 +660,10 @@
           if (x.feedUrl) { renderReleases(); changed(); readFeed(x.feedUrl); } else { renderReleases(); changed(); }
         }
         searchIn.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); runSearch(); } });
-        // Feed details (title, type, GUID, feed URL, cover image) are grouped and hidden until asked for.
-        var artistIn = h('input', { id: 'pfg-f-releases-' + i + '-artist', type: 'text', autocomplete: 'off', placeholder: 'Not found in the feed' });
-        artistIn.value = (ui.get(r) || {}).artist || ''; artistIn.setAttribute('readonly', '');
-        var detailsGrid = h('div', { class: 'pfg-grid', id: 'pfg-details-' + i, hidden: !showDet.has(r) }, [
-          h('div', { class: 'pfg-field pfg-wide' }, [h('label', { for: artistIn.id, text: 'Artist' }), artistIn, h('div', { class: 'pfg-hint', text: 'Read from the release feed. Shown in the heading; not saved in your feed.' })]),
-          field('Title', base + '.title', { readonly: true }),
-          field('Type', base + '.medium', { select: cfg.mediums || ['music'], readonly: true }),
-          field('Feed GUID', base + '.feedGuid', { wide: true, readonly: true }),
-          field('Feed URL', base + '.feedUrl', { type: 'url', wide: true, readonly: true }),
-          field('Cover image URL', base + '.feedImg', { type: 'url', wide: true, readonly: true }),
-        ]);
-        var detailsToggle = btn('', 'pfg-btn-small', function () { setDetails(!showDet.has(r)); });
-        detailsToggle.setAttribute('aria-controls', 'pfg-details-' + i);
-        function setDetails(on) { if (on) showDet.add(r); else showDet.delete(r); detailsGrid.hidden = !on; detailsToggle.textContent = on ? 'Hide feed details' : 'Show feed details'; detailsToggle.setAttribute('aria-expanded', on ? 'true' : 'false'); }
-        setDetails(showDet.has(r));
+        // The artist read from the release feed is only used in the heading (a detached box holds it); the release's own details
+        // (title, type, GUID, feed URL, cover image) are not shown. Errors about them appear on the release's own error line.
+        var artistIn = h('input', { type: 'text' });
+        artistIn.value = (ui.get(r) || {}).artist || '';
         var removeBtn = btn('Remove', 'pfg-btn-small pfg-btn-danger', function () { ui.delete(r); relEls.delete(r); m.releases.splice(i, 1); renderReleases(); changed(); });
         // The badge shows whether this release's own feed links back to ours (checked once when a saved feed is opened).
         var st1 = ui.get(r) || {};
@@ -684,7 +672,6 @@
         var badgeEl = h('span', { class: 'pfg-rel-badge' }, [releaseBadge(h, st1.status || (st1.checking ? 'checking' : 'unknown'), isPerson ? 'person' : '')]);
         var titleEl = h('strong', { class: 'pfg-fold-title', text: relTitleText(r, i), onclick: function () { foldBtn.click(); } });
         relEls.set(r, { badge: badgeEl, title: titleEl, artist: artistIn, idx: i });
-        ['title', 'medium', 'feedGuid', 'feedUrl', 'feedImg'].forEach(function (k) { if (fields[base + '.' + k]) fields[base + '.' + k].reveal = function () { setDetails(true); }; });
         var foldBtn = btn('', 'pfg-arrow', function () { if (openRel === r) { openRel = null; setFold(true); } else { openOnly(r); try { item.scrollIntoView({ block: 'start' }); } catch (e) { /* not essential */ } } });
         foldBtn.setAttribute('aria-controls', 'pfg-relbody-' + i);
         function setFold(on) { bodyEl.hidden = !!on; foldBtn.textContent = on ? '\u25B8' : '\u25BE'; foldBtn.setAttribute('aria-label', on ? 'Expand release' : 'Collapse release'); foldBtn.setAttribute('aria-expanded', on ? 'false' : 'true'); }
@@ -696,7 +683,7 @@
             searchOut,
             pasteMsg,
           ]),
-          h('div', { hidden: !pop }, [h('div', { class: 'pfg-row' }, [removeBtn, detailsToggle]), detailsGrid]),
+          h('div', { hidden: !pop }, [h('div', { class: 'pfg-row' }, [removeBtn])]),
           isPerson ? null : h('div', { class: 'pfg-field', hidden: !pop }, [h('span', { class: 'pfg-label', text: 'Your role on this release' }), roleChips(r), h('div', { class: 'pfg-hint', text: 'Pick every role that applies. The release feed must list the same roles.' }), h('div', { class: 'pfg-error', id: 'pfg-rel-err-' + i })]),
           isPerson ? h('div', { class: 'pfg-field', hidden: !pop }, [h('span', { class: 'pfg-label', text: 'Your role on this release' }), personRoleChips(r), h('div', { class: 'pfg-hint', text: 'Pick every role that applies. Nothing about roles is written to your feed: the release owner adds you to their feed, and My feed gives you the text to send them.' }), h('div', { class: 'pfg-error', id: 'pfg-rel-err-' + i })]) : null,
           h('div', { hidden: !pop }, [helpEl]),
@@ -716,6 +703,7 @@
         setFold(openRel !== r);
         fields[base + '.rel'] = { wrap: item, err: item.querySelector('#pfg-rel-err-' + i) };
         fields[base + '.roles'] = fields[base + '.rel'];
+        ['title', 'medium', 'feedGuid', 'feedUrl', 'feedImg'].forEach(function (k) { fields[base + '.' + k] = fields[base + '.rel']; });
         releasesEl.appendChild(item);
         refreshReleaseHelp(r);
         if (autoRead.has(r)) { autoRead.delete(r); readFeed(r.feedUrl); }
@@ -744,7 +732,7 @@
     var releases = section(isPerson ? 'Credits' : 'Releases', false, [
       h('p', { class: 'pfg-hint', text: isPerson ? 'Albums and singles you are credited on. Your roles are written in each release\'s own feed, not here: the release owner adds you to their feed.' : 'Albums, singles and shows you published or worked on. Each one is confirmed when its own feed links back to this feed.' }),
       releasesEl,
-      h('div', { class: 'pfg-row' }, [btn('Add release', 'pfg-btn-primary pfg-btn-small', function () {
+      h('div', { class: 'pfg-row' }, [btn('Search for a release you worked on', 'pfg-btn-primary pfg-btn-small', function () {
         var nr = { feedGuid: '', feedUrl: '', medium: 'music', title: '', feedImg: '', rel: [], attrs: {} };
         m.releases.push(nr); openRel = nr;
         renderReleases(); changed();
