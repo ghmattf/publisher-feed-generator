@@ -287,7 +287,7 @@
     // The form is a short process of screens (Basics, Releases, Receiving payment): one is shown at a time, with a
     // a row of tabs that stays at the top of the screen while scrolling, and Back / Next buttons. Moving forward from a screen with a gate is blocked
     // until it passes; moving back is always allowed.
-    var sectionList = [], current = null, stepBars = [];
+    var sectionList = [], current = null, stepBars = [], updateWizard = null;
     function updateSteps() {
       var at = sectionList.indexOf(current);
       stepBars.forEach(function (bar) {
@@ -296,6 +296,7 @@
           t.tabIndex = i === at ? 0 : -1;
         });
       });
+      if (updateWizard) updateWizard();
     }
     function showScreen(d) {
       sectionList.forEach(function (x) { x.hidden = x !== d; });
@@ -761,6 +762,16 @@
     var saveBtn, dlBtn, cpBtn;
     if (hosted) {
       saveBtn = btn(hosted.id ? 'Save' : 'Save and publish', 'pfg-btn-primary', save);
+      if (!hosted.id) {
+        // A new feed is a wizard: Previous / Next move between the tabs, and "Save and publish" is on the last one only.
+        var prevBtn = btn('Previous', '', function () { var at = sectionList.indexOf(current); if (at > 0) goTo(sectionList[at - 1]); });
+        var nextBtn = btn('Next', 'pfg-btn-primary', function () { var at = sectionList.indexOf(current); if (at < sectionList.length - 1) goTo(sectionList[at + 1]); });
+        updateWizard = function () {
+          var at = sectionList.indexOf(current), last = sectionList.length - 1;
+          prevBtn.hidden = at <= 0; nextBtn.hidden = at >= last; saveBtn.hidden = at < last;
+        };
+        actions.appendChild(prevBtn); actions.appendChild(nextBtn);
+      }
       actions.appendChild(saveBtn);
     } else {
       dlBtn = btn('Download XML', 'pfg-btn-primary', download);
