@@ -187,8 +187,8 @@
     var slugAuto = !!(hosted && !hosted.id); // the feed name follows the title until the user types their own
 
     /* ---------- model <-> options ---------- */
-    // A new feed lives straight in the feed folder: wp-content/pubfeeds/{name}.xml. A feed that already has a
-    // folder of its own keeps it (its address is registered already) and the server sends that address as hosted.url.
+    // A new feed lives straight in the feed folder: wp-content/pfeeds/{name}.xml. A feed that already exists in the
+    // older pubfeeds folder keeps it (its address is registered already) and the server sends that address as hosted.url.
     function hostedUrl() { return cfg.feedBaseUrl + slug + '.xml'; }
     function syncHostedIdentity() {
       if (!hosted) return;

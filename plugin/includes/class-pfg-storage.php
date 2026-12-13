@@ -42,8 +42,13 @@ class PFG_Storage {
 		if ( isset( $map[ $slug ] ) ) {
 			return false;
 		}
-		$dir = wp_normalize_path( WP_CONTENT_DIR ) . '/' . self::DIR . '/' . $slug;
-		return ! file_exists( $dir ) && ! file_exists( $dir . '.xml' );
+		foreach ( array( self::DIR, self::OLD_DIR ) as $d ) {
+			$dir = wp_normalize_path( WP_CONTENT_DIR ) . '/' . $d . '/' . $slug;
+			if ( file_exists( $dir ) || file_exists( $dir . '.xml' ) ) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/**
@@ -68,8 +73,37 @@ class PFG_Storage {
 	/* Paths                                                               */
 	/* ------------------------------------------------------------------ */
 
-	/** Folder (inside wp-content) that holds every hosted feed. */
-	const DIR = 'pubfeeds';
+	/** Folder (inside wp-content) that holds every new hosted feed (since 0.11.0; TODO 143). */
+	const DIR = 'pfeeds';
+
+	/** Folder used before that. A feed already in it stays there: its address may be registered with podcast apps. */
+	const OLD_DIR = 'pubfeeds';
+
+	const OLD_OPTION = 'pfg_pubfeeds_slugs';
+
+	/** Slugs of the feeds that were made before the pfeeds folder existed, and so live in pubfeeds. */
+	private static function old_dir_slugs() {
+		$o = get_option( self::OLD_OPTION );
+		return is_array( $o ) ? $o : array();
+	}
+
+	/** Called once when upgrading from a version that wrote feeds to pubfeeds: remember them so they never move. */
+	public static function record_pubfeeds() {
+		global $wpdb;
+		$t     = PFG_Installer::table( 'feeds' );
+		$slugs = array_column( (array) $wpdb->get_results( "SELECT slug FROM {$t}", ARRAY_A ), 'slug' ); // phpcs:ignore
+		$slugs = array_values( array_diff( $slugs, array_keys( self::legacy_map() ) ) );
+		update_option( self::OLD_OPTION, $slugs, false );
+	}
+
+	/** Which folder (below wp-content) holds this feed: the old one for a feed made before pfeeds, otherwise the new one. */
+	private static function dir_for( $slug ) {
+		if ( in_array( $slug, self::old_dir_slugs(), true ) ) {
+			return self::OLD_DIR;
+		}
+		$old = wp_normalize_path( WP_CONTENT_DIR ) . '/' . self::OLD_DIR . '/' . $slug;
+		return ( file_exists( $old . '.xml' ) || is_dir( $old ) ) ? self::OLD_DIR : self::DIR;
+	}
 
 	const LEGACY_OPTION = 'pfg_legacy_feeds';
 
@@ -130,7 +164,7 @@ class PFG_Storage {
 	 * directories. Anything else is written straight into the feed folder.
 	 */
 	private static function in_own_folder( $slug ) {
-		return is_dir( wp_normalize_path( WP_CONTENT_DIR ) . '/' . self::DIR . '/' . $slug );
+		return is_dir( wp_normalize_path( WP_CONTENT_DIR ) . '/' . self::dir_for( $slug ) . '/' . $slug );
 	}
 
 	public static function feed_url( $slug ) {
@@ -140,9 +174,9 @@ class PFG_Storage {
 			return trailingslashit( $u['baseurl'] ) . $legacy . '/' . $slug . '/' . $slug . '.xml';
 		}
 		if ( self::in_own_folder( $slug ) ) {
-			return trailingslashit( content_url( self::DIR ) ) . $slug . '/' . $slug . '.xml';
+			return trailingslashit( content_url( self::dir_for( $slug ) ) ) . $slug . '/' . $slug . '.xml';
 		}
-		return trailingslashit( content_url( self::DIR ) ) . $slug . '.xml';
+		return trailingslashit( content_url( self::dir_for( $slug ) ) ) . $slug . '.xml';
 	}
 
 	/** Public base URL of the feed folder for new feeds, with a trailing slash. */
@@ -165,7 +199,7 @@ class PFG_Storage {
 			$base = wp_normalize_path( $u['basedir'] );
 			$dir  = $base . '/' . $legacy . '/' . $slug;
 		} else {
-			$base = wp_normalize_path( WP_CONTENT_DIR ) . '/' . self::DIR;
+			$base = wp_normalize_path( WP_CONTENT_DIR ) . '/' . self::dir_for( $slug );
 			$dir  = self::in_own_folder( $slug ) ? $base . '/' . $slug : $base;
 		}
 		return array(
