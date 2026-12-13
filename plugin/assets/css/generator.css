@@ -162,6 +162,7 @@ body.admin-bar .pfg-ftabs { top: var(--pfg-sticky-top, 32px); }
 .pfg-tabs { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
 .pfg-tab[aria-selected=true] { background: var(--pfg-accent); border-color: var(--pfg-accent); color: var(--pfg-accent-text); }
 .pfg-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+#pfg-signin-box[hidden], #pfg-signin-reveal[hidden] { display: none !important; }
 .pfg-busy { opacity: .6; pointer-events: none; }
 
 /* release search results */
