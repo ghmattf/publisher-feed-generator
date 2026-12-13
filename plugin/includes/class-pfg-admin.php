@@ -219,7 +219,7 @@ class PFG_Admin {
 						<th scope="row">Feed folder</th>
 						<td>
 							<code><?php echo esc_html( PFG_Storage::base_url() ); ?></code>
-							<p class="description">Each new feed is written straight into this folder as <code>&lt;name&gt;.xml</code> (<code>wp-content/pubfeeds</code>), which is created automatically. A feed that already has a folder of its own (<code>&lt;name&gt;/&lt;name&gt;.xml</code>, made by an earlier version) keeps it, so its address never changes.</p>
+							<p class="description">Each new feed is written straight into this folder as <code>&lt;name&gt;.xml</code> (<code>wp-content/pfeeds</code>), which is created automatically. A feed made by an earlier version keeps its place (<code>wp-content/pubfeeds</code>, or its old uploads folder), so its address never changes.</p>
 						</td>
 					</tr>
 					<tr>
@@ -260,7 +260,7 @@ class PFG_Admin {
 					<tr>
 						<th scope="row">Data</th>
 						<td><label><input type="checkbox" name="<?php echo esc_attr( self::field_name( 'delete_data_on_uninstall' ) ); ?>" value="1" <?php checked( $s['delete_data_on_uninstall'] ); ?> /> Delete accounts, feeds and settings when the plugin is deleted</label>
-						<p class="description">Published XML files in wp-content/pubfeeds are never deleted automatically.</p></td>
+						<p class="description">Published XML files in wp-content/pfeeds and wp-content/pubfeeds are never deleted automatically.</p></td>
 					</tr>
 				</table>
 			</div>

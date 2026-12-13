@@ -66,11 +66,11 @@ ok(code(call('POST', '/me/feeds', ['slug' => 'acme-records', 'feed' => feed()], 
 ok(code(call('POST', '/me/feeds', 'slug=x', $H + ['Content-Type' => 'application/x-www-form-urlencoded'])) === 415, 'form-encoded body rejected (415)');
 foreach (['../etc', 'ab', 'Acme Records', 'x/../y', str_repeat('a', 41)] as $bs) ok(code(call('POST', '/me/feeds', ['slug' => $bs, 'feed' => feed()], $H)) === 422, "bad/reserved slug refused: $bs");
 $r = call('POST', '/me/feeds', ['slug' => 'acme-records', 'feed' => feed()], $H); ok(code($r) === 201, 'create hosted feed -> 201 (' . (is_wp_error($r) ? $r->message : '') . ')');
-$f = data($r); $path = $GLOBALS['__up'] . '/wp-content/pubfeeds/acme-records.xml';
-ok(file_exists($path) && !is_dir($GLOBALS['__up'] . '/wp-content/pubfeeds/acme-records'), 'XML written straight into wp-content/pubfeeds/');
+$f = data($r); $path = $GLOBALS['__up'] . '/wp-content/pfeeds/acme-records.xml';
+ok(file_exists($path) && !is_dir($GLOBALS['__up'] . '/wp-content/pfeeds/acme-records'), 'XML written straight into wp-content/pfeeds/');
 $xml = file_get_contents($path);
-ok(strpos($xml, '<podcast:medium>publisher</podcast:medium>') !== false && strpos($xml, 'phafe@phafe.com') !== false && strpos($xml, 'heycitizen@getalby.com') !== false && strpos($xml, 'podcastindex@getalby.com') !== false && strpos($xml, 'split="97"') !== false && substr_count($xml, 'split="1"') === 3, 'file is a publisher feed with the user (97) and three support (1 each) recipients');
-ok(strpos($xml, 'https://phafe.com/wp-content/pubfeeds/acme-records.xml') !== false && strpos($xml, '<podcast:guid>' . PFG_Feed::guid_for_url('https://phafe.com/wp-content/pubfeeds/acme-records.xml') . '</podcast:guid>') !== false, 'self URL and derived GUID in file');
+ok(strpos($xml, '<podcast:medium>publisher</podcast:medium>') !== false && strpos($xml, 'podcast:value') === false && strpos($xml, 'phafe@phafe.com') === false && strpos($xml, 'podcast:funding') === false, 'file is a publisher feed with no payment details at all (TODO 140)');
+ok(strpos($xml, 'https://phafe.com/wp-content/pfeeds/acme-records.xml') !== false && strpos($xml, '<podcast:guid>' . PFG_Feed::guid_for_url('https://phafe.com/wp-content/pfeeds/acme-records.xml') . '</podcast:guid>') !== false, 'self URL and derived GUID in file');
 $d = new DOMDocument(); ok($d->loadXML($xml), 'published XML is well-formed');
 // the new feed address is only set by the Move action: an ordinary save ignores it
 $nfu = feed(); $nfu['newFeedUrl'] = 'https://new.example.com/acme.xml';
@@ -145,15 +145,16 @@ $rp = call('PUT', '/me/feeds/' . $f['id'], ['feed' => $nfu], $H); $px = (string)
 ok(strpos($px, '<podcast:person href="https://phafe.com/mattfinlay" group="administration" role="content manager">Matt Finlay</podcast:person>') !== false && strpos($px, '<podcast:block>no</podcast:block>') !== false && strpos($px, '<category>Music</category>') !== false && strpos($px, '<podcast:complete>no</podcast:complete>') !== false, 'hosted file has the person and the fixed block / category / complete tags');
 
 ok(PFG_Storage::available_slug('acme-records') === 'acme-records1', 'a name already used gets the next free one (acme-records1) instead of an error');
-$r = call('POST', '/me/feeds', ['slug' => 'bad-split', 'feed' => feed(['value' => ['recipients' => [['split' => 50]]]])], $H); ok(code($r) === 422 && !empty($r->data['errors']), 'splits not totalling 97 -> 422 with errors');
-ok(!file_exists($GLOBALS['__up'] . '/wp-content/pubfeeds/bad-split.xml') && !file_exists($GLOBALS['__up'] . '/wp-content/pubfeeds/bad-split'), 'nothing written for an invalid feed');
+// Payments are no longer written (TODO 140): a request that carries them is accepted and they are dropped
+$pdrop = PFG_Feed::normalize(feed(['value' => ['recipients' => [['name' => 'A', 'address' => 'a@x.com', 'split' => 50, 'type' => 'lnaddress']]], 'funding' => ['url' => 'https://pay.example', 'text' => 'Pay']]), (new ReflectionMethod('PFG_Rest', 'norm_opts'))->invoke(null, 'drop-test', PFG_Feed::guid_for_url(PFG_Storage::feed_url('drop-test'))));
+ok(!$pdrop['errors'] && $pdrop['model']['value']['recipients'] === [] && $pdrop['model']['funding'] === ['url' => '', 'text' => ''] && $pdrop['model']['support'] === [] && strpos(PFG_Xml::build($pdrop['model'], [], 1700000000), 'podcast:value') === false && strpos(PFG_Xml::build($pdrop['model'], [], 1700000000), 'podcast:funding') === false, 'payments sent with a feed are dropped: no value block, no funding, no errors (TODO 140)');
 $r = call('POST', '/me/feeds', ['slug' => 'inj', 'feed' => feed(['title' => "<script>x</script> & \"q\"", 'releases' => [['feedGuid' => '07adf84f-c1fa-47a7-a121-0fb544e859bd', 'feedUrl' => 'https://x.example/a.xml', 'rel' => ['label'], 'attrs' => ['onload' => 'evil']]]])], $H);
-$ix = @file_get_contents($GLOBALS['__up'] . '/wp-content/pubfeeds/inj.xml'); $dd = new DOMDocument(); ok($ix && $dd->loadXML($ix) && strpos($ix, '<script>') === false && strpos($ix, 'onload') === false, 'markup in title escaped and unknown attributes dropped in hosted output');
+$ix = @file_get_contents($GLOBALS['__up'] . '/wp-content/pfeeds/inj.xml'); $dd = new DOMDocument(); ok($ix && $dd->loadXML($ix) && strpos($ix, '<script>') === false && strpos($ix, 'onload') === false, 'markup in title escaped and unknown attributes dropped in hosted output');
 $GLOBALS['__tr'] = []; $wpdb->query('DELETE FROM wp_pfg_limits'); $GLOBALS['__mail'] = []; delete_option('pfg_payment_notices');
 ok(code(call('POST', '/me/feeds', ['slug' => 'third-one', 'feed' => feed()], $H)) === 201, 'third feed allowed');
 $mc = $GLOBALS['__mail'];
-ok(count($mc) === 1 && $mc[0]['to'] === 'acme@example.com' && strpos($mc[0]['subject'], '"third-one" was created') !== false && strpos($mc[0]['body'], 'https://phafe.com/wp-content/pubfeeds/third-one.xml') !== false, 'email: the owner is told when a feed is created (to the contact email in the feed, with the feed address)');
-$pc = PFG_Notify::pending_notices(); ok(count($pc) === 1 && $pc[0]['how'] === 'set' && $pc[0]['slug'] === 'third-one', 'admin notice: a new feed that comes with payment recipients is recorded as "payments set"'); delete_option('pfg_payment_notices');
+ok(count($mc) === 1 && $mc[0]['to'] === 'acme@example.com' && strpos($mc[0]['subject'], '"third-one" was created') !== false && strpos($mc[0]['body'], 'https://phafe.com/wp-content/pfeeds/third-one.xml') !== false, 'email: the owner is told when a feed is created (to the contact email in the feed, with the feed address)');
+ok(!PFG_Notify::pending_notices(), 'admin notice: none for a new feed, because payments are no longer written'); delete_option('pfg_payment_notices');
 ok(code(call('POST', '/me/feeds', ['slug' => 'fourth-one', 'feed' => feed()], $H)) === 403, 'fourth feed refused (limit 3)');
 
 // ---- update
@@ -171,34 +172,12 @@ $noRole = feed(['title' => 'Acme Renamed']); $noRole['releases'] = [['feedGuid' 
 $r = call('PUT', "/me/feeds/$id", ['feed' => $noRole], $H); ok(code($r) === 422, 'server: a release without a role is refused');
 $r = call('PUT', "/me/feeds/$id", ['feed' => feed(['ownerEmail' => ''])], $H); ok(code($r) === 422, 'hosted feed without a contact email is refused');
 ok(strpos(file_get_contents($path), 'Acme Renamed') !== false, 'published file updated');
-$body = json_encode(['feed' => feed(['value' => ['recipients' => [['name' => 'Evil', 'address' => 'evil@x.com', 'split' => 97, 'type' => 'lnaddress']]]])]);
-$r = call('PUT', "/me/feeds/$id", $body, $H); ok(code($r) === 428, 'changing a payment recipient -> 428 fresh signature required');
-ok(strpos(file_get_contents($path), 'evil@x.com') === false, 'file NOT changed after 428');
-ok(count($GLOBALS['__mail']) === 0 && !PFG_Notify::pending_notices(), 'a refused payment change sends no email and records no notice');
-$ev = sign($skA, $url, 'PUT', nonce(), $body); $auth = base64_encode(json_encode($ev));
-$r = call('PUT', "/me/feeds/$id", $body, $H + ['X-PFG-Auth' => $auth]); ok(code($r) === 200, 'payment change with fresh signature accepted');
-ok(strpos(file_get_contents($path), 'evil@x.com') !== false, 'file updated with new recipient');
-$pn = PFG_Notify::pending_notices();
-ok(count($pn) === 1 && $pn[0]['how'] === 'changed' && $pn[0]['slug'] === $f['slug'] && strpos($pn[0]['npub'], 'npub1') === 0 && count($GLOBALS['__mail']) === 1, 'payment change goes live at once, is recorded for the admin notice, and the owner is emailed');
-ob_start(); PFG_Notify::admin_notice(); $nout = ob_get_clean();
-ok(strpos($nout, 'payment details were changed') !== false && strpos($nout, $f['slug']) !== false && strpos($nout, 'payments changed') !== false && strpos($nout, 'pfg_dismiss_payments') !== false && strpos($nout, 'Dismiss') !== false, 'admin notice: names the feed, says what happened, and has a Dismiss button');
-PFG_Notify::dismiss_all(); ob_start(); PFG_Notify::admin_notice(); $nout2 = ob_get_clean();
-ok(!PFG_Notify::pending_notices() && $nout2 === '', 'admin notice: gone once dismissed');
-$body2 = json_encode(['feed' => feed(['value' => ['recipients' => [['name' => 'Other', 'address' => 'o@x.com', 'split' => 97, 'type' => 'lnaddress']]]])]);
-$r = call('PUT', "/me/feeds/$id", $body2, $H + ['X-PFG-Auth' => $auth]); ok(code($r) >= 400, 'old signature cannot be replayed on a different body');
-$ev = sign($skA, $url, 'PUT', nonce(), $body2); $r = call('PUT', "/me/feeds/$id", $body2, $H + ['X-PFG-Auth' => base64_encode(json_encode($ev))]); $okA = code($r) === 200;
-// support split changes redirect value too, so they need a fresh signature as well
-$bodyS = json_encode(['feed' => feed(['value' => ['recipients' => [['name' => 'Other', 'address' => 'o@x.com', 'split' => 96, 'type' => 'lnaddress']]]]) + ['support' => [['address' => 'phafe@phafe.com', 'split' => 2], ['address' => 'heycitizen@getalby.com', 'split' => 1], ['address' => 'podcastindex@getalby.com', 'split' => 1]]]]);
-$r = call('PUT', "/me/feeds/$id", $bodyS, $H); ok(code($r) === 428, 'changing a support split -> 428 fresh signature required');
-ok(strpos(file_get_contents($path), 'phafe@phafe.com" split="2"') === false, 'file NOT changed after 428 (support split)');
-$r = call('PUT', "/me/feeds/$id", $bodyS, $H + ['X-PFG-Auth' => base64_encode(json_encode(sign($skA, $url, 'PUT', nonce(), $bodyS)))]); ok(code($r) === 200, 'support split change with fresh signature accepted');
-ok(strpos(file_get_contents($path), 'phafe@phafe.com" split="2"') !== false, 'file updated with the new support split');
+$body = json_encode(['feed' => feed(['value' => ['recipients' => [['name' => 'Evil', 'address' => 'evil@x.com', 'split' => 97, 'type' => 'lnaddress']]], 'funding' => ['url' => 'https://pay.example', 'text' => 'Pay']])]);
+$r = call('PUT', "/me/feeds/$id", $body, $H); ok(code($r) === 200, 'a save that carries payment details needs no fresh signature and works');
+ok(strpos(file_get_contents($path), 'evil@x.com') === false && strpos(file_get_contents($path), 'podcast:value') === false && strpos(file_get_contents($path), 'podcast:funding') === false, 'the payment details are not written to the file');
+ok(!PFG_Notify::pending_notices(), 'no payments-changed admin notice, because payments cannot change any more');
 $rowC = PFG_Storage::get_feed($id); $pdC = gmdate('D, d M Y H:i:s', (int) $rowC['created_at']) . ' GMT'; $fileC = file_get_contents($path);
 ok(strpos($fileC, "<pubDate>$pdC</pubDate>") !== false && strpos($fileC, '2001') === false, 'hosted feed pubDate is the server creation date (a date sent by the browser is ignored) and stays after updates');
-$r = call('PUT', "/me/feeds/$id", $body, $H + ['X-PFG-Auth' => base64_encode(json_encode(sign($skA, $url, 'PUT', 'ab' . str_repeat('0', 30), $body)))]); ok(code($r) === 428, 'made-up (never issued) nonce rejected');
-$evB = sign($skB, $url, 'PUT', nonce(), $body); $r = call('PUT', "/me/feeds/$id", $body, $H + ['X-PFG-Auth' => base64_encode(json_encode($evB))]); ok(code($r) >= 400 && code($r) !== 200, 'signature from a different key rejected');
-$bodyOther = json_encode(['feed' => feed(['value' => ['recipients' => [['name' => 'Z', 'address' => 'z@x.com', 'split' => 97, 'type' => 'lnaddress']]]])]);
-$r = call('PUT', "/me/feeds/$id", $bodyOther, $H + ['X-PFG-Auth' => base64_encode(json_encode(sign($skA, "$B/me/feeds/999", 'PUT', nonce(), $bodyOther)))]); ok(code($r) >= 400 && code($r) !== 200, 'signature for a different URL rejected');
 
 // ---- another account cannot touch it
 $n = nonce(); $rB = call('POST', '/auth/login', ['event' => sign($skB, "$B/auth/login", 'POST', $n)]); ok(code($rB) === 200, 'second account logs in');
@@ -221,21 +200,21 @@ ok(!file_exists($path) || strpos(file_get_contents($path), 'podcast:medium') ===
 ok(PFG_Storage::available_slug('acme-records') === 'acme-records1' && !PFG_Storage::slug_is_free('acme-records'), 'deleted slug cannot be re-registered (the next free name is offered instead)');
 ok(code(call('GET', "/me/feeds/$id")) === 404, 'deleted feed no longer readable');
 
-// ---- new feeds live straight in pubfeeds/; a feed that already has a folder of its own keeps it (never moved)
+// ---- new feeds live straight in pfeeds/ (TODO 143); a feed that already has a folder of its own keeps it (never moved)
 $fr = call('POST', '/me/feeds', ['slug' => 'flat-test', 'feed' => feed()], $H);
 $fid = (int) data($fr)['id'];
-$ffile = $GLOBALS['__up'] . '/wp-content/pubfeeds/flat-test.xml';
+$ffile = $GLOBALS['__up'] . '/wp-content/pfeeds/flat-test.xml';
 $fdir  = $GLOBALS['__up'] . '/wp-content/pubfeeds/flat-test';
-$furl  = 'https://phafe.com/wp-content/pubfeeds/flat-test.xml';
-ok(code($fr) === 201 && file_exists($ffile) && !is_dir($fdir), 'a new feed is written straight into wp-content/pubfeeds/ (no folder of its own)');
-ok(PFG_Storage::feed_url('flat-test') === $furl && data($fr)['url'] === $furl, 'its address is .../pubfeeds/flat-test.xml');
+$furl  = 'https://phafe.com/wp-content/pfeeds/flat-test.xml';
+ok(code($fr) === 201 && file_exists($ffile) && !is_dir($fdir), 'a new feed is written straight into wp-content/pfeeds/ (no folder of its own)');
+ok(PFG_Storage::feed_url('flat-test') === $furl && data($fr)['url'] === $furl, 'its address is .../pfeeds/flat-test.xml');
 $fxml = file_get_contents($ffile);
 ok(strpos($fxml, $furl) !== false && strpos($fxml, '<podcast:guid>' . PFG_Feed::guid_for_url($furl) . '</podcast:guid>') !== false, 'the file carries the flat address and the GUID derived from it');
 // what a feed made before this version looks like: a folder of its own, and the GUID of that address
 $folderUrl = 'https://phafe.com/wp-content/pubfeeds/flat-test/flat-test.xml';
 mkdir($fdir, 0755, true); rename($ffile, $fdir . '/flat-test.xml');
 $wpdb->update('wp_pfg_feeds', array('guid' => PFG_Feed::guid_for_url($folderUrl)), array('id' => $fid));
-ok(PFG_Storage::feed_url('flat-test') === $folderUrl, 'a feed that already has its own folder keeps that address');
+ok(PFG_Storage::feed_url('flat-test') === $folderUrl, 'a feed that already has its own folder in the old pubfeeds folder keeps that address');
 $ru2 = call('PUT', '/me/feeds/' . $fid, ['feed' => feed(['title' => 'Still Here'])], $H);
 ok(code($ru2) === 200 && data($ru2)['url'] === $folderUrl && file_exists($fdir . '/flat-test.xml') && !file_exists($ffile), 'saving it keeps its address and rewrites its file in its own folder, not in pubfeeds/');
 ok(strpos(file_get_contents($fdir . '/flat-test.xml'), '<title>Still Here</title>') !== false, 'the folder file was updated');
@@ -243,6 +222,30 @@ $fdel = "$B/me/feeds/$fid";
 ok(code(call('DELETE', "/me/feeds/$fid", null, $H)) === 428, 'delete of a feed in its own folder still needs a fresh signature');
 ok(code(call('DELETE', "/me/feeds/$fid", null, $H + ['X-PFG-Auth' => base64_encode(json_encode(sign($skA, $fdel, 'DELETE', nonce())))])) === 200 && !file_exists($fdir . '/flat-test.xml'), 'deleted: its file is gone');
 
+// TODO 143: a flat feed made before the pfeeds folder keeps its pubfeeds address after the upgrade records it
+$orr = call('POST', '/me/feeds', ['slug' => 'old-flat', 'feed' => feed()], $H); $oid = (int) data($orr)['id'];
+$oldFile = $GLOBALS['__up'] . '/wp-content/pubfeeds/old-flat.xml'; $newFile = $GLOBALS['__up'] . '/wp-content/pfeeds/old-flat.xml';
+@mkdir(dirname($oldFile), 0755, true); rename($newFile, $oldFile);
+$oldUrl = 'https://phafe.com/wp-content/pubfeeds/old-flat.xml';
+$wpdb->update('wp_pfg_feeds', array('guid' => PFG_Feed::guid_for_url($oldUrl)), array('id' => $oid));
+PFG_Storage::record_pubfeeds(); // what the upgrade to database version 7 runs
+ok(PFG_Storage::feed_url('old-flat') === $oldUrl && PFG_Storage::feed_url('fresh-after') === 'https://phafe.com/wp-content/pfeeds/fresh-after.xml', 'TODO 143: a feed made before pfeeds keeps its pubfeeds address; a new name gets a pfeeds address');
+$ru3 = call('PUT', '/me/feeds/' . $oid, ['feed' => feed(['title' => 'Old But Fine'])], $H);
+ok(code($ru3) === 200 && data($ru3)['url'] === $oldUrl && strpos(file_get_contents($oldFile), 'Old But Fine') !== false && !file_exists($newFile), 'TODO 143: saving it rewrites the pubfeeds file and does not create a pfeeds copy');
+ok(!PFG_Storage::slug_is_free('old-flat'), 'TODO 143: a name used in either folder is not free');
+@file_put_contents($GLOBALS['__up'] . '/wp-content/pubfeeds/only-on-disk.xml', 'x');
+ok(!PFG_Storage::slug_is_free('only-on-disk'), 'TODO 143: a leftover file in the old folder keeps its name taken');
+@unlink($GLOBALS['__up'] . '/wp-content/pubfeeds/only-on-disk.xml');
+$wpdb->query("UPDATE wp_pfg_feeds SET status='deleted' WHERE slug='old-flat'"); @unlink($oldFile);
+$GLOBALS['__opts']['pfg_pubfeeds_slugs'] = [];
+
+// record_pubfeeds lists the existing feeds (the upgrade code itself needs real WordPress dbDelta, so only its wiring is checked)
+$GLOBALS['__opts']['pfg_pubfeeds_slugs'] = [];
+$liveSlug = $wpdb->get_var("SELECT slug FROM wp_pfg_feeds WHERE status <> 'deleted' LIMIT 1");
+PFG_Storage::record_pubfeeds();
+$inst = file_get_contents(__DIR__ . '/../plugin/includes/class-pfg-installer.php');
+ok($liveSlug && in_array($liveSlug, $GLOBALS['__opts']['pfg_pubfeeds_slugs'], true) && PFG_Installer::DB_VERSION === '7' && strpos($inst, "'7', '<'") !== false && strpos($inst, 'PFG_Storage::record_pubfeeds()') !== false, 'TODO 143: record_pubfeeds lists the existing feeds, and the upgrade to database version 7 runs it (wiring only, not run against real WordPress)');
+$GLOBALS['__opts']['pfg_pubfeeds_slugs'] = [];
 
 // ---- existing feeds are never moved
 $GLOBALS['__opts']['pfg_db_version'] = '1';
@@ -253,10 +256,10 @@ PFG_Storage::record_legacy_feeds(); // what the v1 to v2 upgrade runs
 $lu = PFG_Storage::feed_url('mig-feed');
 ok($lu === 'https://phafe.com/wp-content/uploads/rssfeed/publishers/mig-feed/mig-feed.xml', 'a feed that already existed keeps its uploads URL after the upgrade: ' . $lu);
 ok(strpos(PFG_Storage::feed_path('mig-feed')['file'], '/rssfeed/publishers/mig-feed/') !== false, 'and its uploads file path');
-ok(PFG_Storage::feed_url('brand-new') === 'https://phafe.com/wp-content/pubfeeds/brand-new.xml', 'a feed created after the upgrade uses /wp-content/pubfeeds/ with no folder of its own');
-@unlink($GLOBALS['__up'] . '/wp-content/pubfeeds/mig-feed.xml');
+ok(PFG_Storage::feed_url('brand-new') === 'https://phafe.com/wp-content/pfeeds/brand-new.xml', 'a feed created after the upgrade uses /wp-content/pfeeds/ with no folder of its own');
+@unlink($GLOBALS['__up'] . '/wp-content/pfeeds/mig-feed.xml');
 $mgf = $wpdb->get_row("SELECT * FROM wp_pfg_feeds WHERE slug='mig-feed'", ARRAY_A);
-ok(!is_wp_error(PFG_Storage::publish($mgf, PFG_Storage::decode_model($mgf))) && file_exists($GLOBALS['__up'] . '/rssfeed/publishers/mig-feed/mig-feed.xml') && !file_exists($GLOBALS['__up'] . '/wp-content/pubfeeds/mig-feed.xml') && !file_exists($GLOBALS['__up'] . '/wp-content/pubfeeds/mig-feed/mig-feed.xml'), 'editing an existing feed rewrites it in place, not in pubfeeds');
+ok(!is_wp_error(PFG_Storage::publish($mgf, PFG_Storage::decode_model($mgf))) && file_exists($GLOBALS['__up'] . '/rssfeed/publishers/mig-feed/mig-feed.xml') && !file_exists($GLOBALS['__up'] . '/wp-content/pfeeds/mig-feed.xml') && !file_exists($GLOBALS['__up'] . '/wp-content/pfeeds/mig-feed/mig-feed.xml'), 'editing an existing feed rewrites it in place, not in pubfeeds');
 $wpdb->query("UPDATE wp_pfg_feeds SET status='deleted' WHERE slug='mig-feed'");
 
 // ---- adopting a feed that already exists on the server
@@ -292,10 +295,8 @@ $nof = feed(); $nof['value']['recipients'] = [];
 $wpdb->query("UPDATE wp_pfg_feeds SET status='deleted' WHERE slug='inj'");
 $r2 = call('POST', '/me/feeds', ['slug' => 'no-pay', 'feed' => $nof], $H);
 ok(code($r2) === 201, 'feed with no payment recipients is accepted (' . (is_wp_error($r2) ? $r2->message : '') . ')');
-$npx = @file_get_contents($GLOBALS['__up'] . '/wp-content/pubfeeds/no-pay.xml'); $dn = new DOMDocument();
+$npx = @file_get_contents($GLOBALS['__up'] . '/wp-content/pfeeds/no-pay.xml'); $dn = new DOMDocument();
 ok($npx && $dn->loadXML($npx) && strpos($npx, 'podcast:value') === false, 'no-payments feed has no value block (and no platform recipient)');
-$half = feed(); $half['value']['recipients'] = [['name' => 'A', 'address' => 'a@x.com', 'split' => 50, 'type' => 'lnaddress']];
-ok(code(call('PUT', '/me/feeds/' . data($r2)['id'], ['feed' => $half], $H)) === 422, 'if recipients are given, totals are still enforced');
 
 // ---- sites that saved the old single-recipient default get the three new defaults; deliberate customisations are kept
 update_option(PFG_Settings::OPTION, ['platform_recipients' => [['name' => 'Podcastindex.org', 'address' => 'podcastindex@getalby.com', 'split' => 1, 'type' => 'lnaddress']]]);
@@ -309,33 +310,13 @@ ok(PFG_Feed::other_rel_tokens() === ['author', 'host', 'hosting', 'network', 'sp
 ok(PFG_Feed::main_rel_tokens() === ['artist', 'composer', 'engineer', 'label', 'musician', 'producer', 'songwriter', 'studio'], 'Roles: the rest, alphabetical');
 ok(count(array_merge(PFG_Feed::main_rel_tokens(), PFG_Feed::other_rel_tokens())) === count(PFG_Feed::builtin_rel_tokens()), 'the two groups together are exactly the built-in roles');
 
-// ---- "Support the developers": creator-chosen splits (name/address/type stay under the site's control)
+// ---- payments are not written (TODO 140); the helpers below build requests that still carry payment details
 $no = new ReflectionMethod('PFG_Rest', 'norm_opts'); $no->setAccessible(true);
 $po = $no->invoke(null, 'sup-test', PFG_Feed::guid_for_url(PFG_Storage::feed_url('sup-test')));
 $mk = function ($recip, $support = null) { $f = feed(['value' => ['recipients' => $recip]]); if (null !== $support) { $f['support'] = $support; } return $f; };
 $rc = fn($sp) => [['name' => 'Acme', 'address' => 'acme@getalby.com', 'split' => $sp, 'type' => 'lnaddress']];
-$res = PFG_Feed::normalize($mk($rc(97)), $po);
-ok(!$res['errors'] && array_column($res['model']['support'], 'split') === [1, 1, 1] && array_column($res['model']['support'], 'address') === ['phafe@phafe.com', 'heycitizen@getalby.com', 'podcastindex@getalby.com'], 'no support rows sent: configured defaults (1, 1, 1) apply');
-$res = PFG_Feed::normalize($mk($rc(94), [['address' => 'phafe@phafe.com', 'split' => 0], ['address' => 'HEYCITIZEN@getalby.com', 'split' => '5'], ['address' => 'podcastindex@getalby.com', 'split' => 1]]), $po);
-ok(!$res['errors'] && array_column($res['model']['support'], 'split') === [0, 5, 1], 'creator splits applied (0, 5 as text, 1); address match is case-insensitive');
-$ap = PFG_Feed::active_platform($po['platform'], $res['model']['support']);
-ok(array_column($ap, 'address') === ['heycitizen@getalby.com', 'podcastindex@getalby.com'] && array_column($ap, 'split') === [5, 1] && $ap[0]['name'] === 'musicindex.org', 'a split of 0 leaves that recipient out; names come from the site settings');
-$xml0 = PFG_Xml::build($res['model'], $ap, 1700000000); ok(strpos($xml0, 'phafe@phafe.com') === false && strpos($xml0, 'name="musicindex.org" address="heycitizen@getalby.com" split="5"') !== false && strpos($xml0, 'split="94"') !== false, 'XML has the creator split and omits the 0 recipient');
-$res = PFG_Feed::normalize($mk($rc(97), [['address' => 'evil@x.com', 'split' => 50, 'name' => 'Evil', 'type' => 'node']]), $po);
-ok(!$res['errors'] && array_column($res['model']['support'], 'address') === ['phafe@phafe.com', 'heycitizen@getalby.com', 'podcastindex@getalby.com'] && array_column($res['model']['support'], 'split') === [1, 1, 1] && strpos(json_encode($res['model']), 'evil@x.com') === false, 'an address the site did not configure is ignored (cannot add or change a payee)');
-foreach ([100, -1, 'x', 1.5, '100', '', null, [1], true] as $bad) {
-	$res = PFG_Feed::normalize($mk($rc(97), [['address' => 'phafe@phafe.com', 'split' => $bad]]), $po);
-	ok(!empty($res['errors']) && in_array('support.0.split', array_column($res['errors'], 'path'), true), 'invalid support split refused: ' . json_encode($bad));
-}
-$po2 = $po; $po2['platform'] = [['name' => 'A', 'address' => 'a@x.com', 'split' => 60, 'type' => 'lnaddress'], ['name' => 'B', 'address' => 'b@x.com', 'split' => 60, 'type' => 'lnaddress']];
-$nf2 = $mk($rc(97)); $nf2['value']['recipients'] = [];
-$res = PFG_Feed::normalize($nf2, $po2); ok(in_array('support', array_column($res['errors'], 'path'), true), 'support splits totalling 100 or more are refused');
-$nf = $mk($rc(97), [['address' => 'phafe@phafe.com', 'split' => 50]]); $nf['value']['recipients'] = [];
-$res = PFG_Feed::normalize($nf, $po); $xn = PFG_Xml::build($res['model'], PFG_Feed::active_platform($po['platform'], $res['model']['support']), 1700000000);
-ok(!$res['errors'] && strpos($xn, 'podcast:value') === false, 'no own recipients: no value block, whatever the support splits');
-$fp = fn($m) => PFG_Feed::payment_fingerprint($m);
-$a = PFG_Feed::normalize($mk($rc(97)), $po)['model']; $b = PFG_Feed::normalize($mk($rc(97)), $po)['model']; $c = PFG_Feed::normalize($mk($rc(96), [['address' => 'phafe@phafe.com', 'split' => 2]]), $po)['model'];
-ok($fp($a) === $fp($b) && $fp($a) !== $fp($c), 'payment fingerprint changes when a support split changes');
+$res = PFG_Feed::normalize($mk($rc(97), [['address' => 'phafe@phafe.com', 'split' => 5]]), $po);
+ok(!$res['errors'] && $res['model']['support'] === [] && $res['model']['value']['recipients'] === [] && PFG_Feed::payment_fingerprint($res['model']) === PFG_Feed::payment_fingerprint(PFG_Feed::normalize(feed(), $po)['model']), 'recipients and support splits are dropped, so the payment fingerprint is the same for every feed');
 $fc = $mk($rc(97)); $fc['created'] = 1700000000; $rcx = PFG_Feed::normalize($fc, $po);
 ok(strpos(PFG_Xml::build($rcx['model'], [], 1794000000), '<pubDate>Tue, 14 Nov 2023 22:13:20 GMT</pubDate>') !== false, 'PHP: pubDate is the creation date');
 $fa = $mk($rc(97)); $fa['author'] = 'Someone Else'; $fa['title'] = 'Acme & Co'; $ra = PFG_Feed::normalize($fa, $po); $xa = PFG_Xml::build($ra['model'], [], 1700000000);
@@ -346,8 +327,6 @@ ok(strpos($xE, 'itunes:explicit') === false, 'PHP: a new feed has no itunes:expl
 $fe = $mk($rc(97)); $fe['explicit'] = true; $resE2 = PFG_Feed::normalize($fe, $po);
 ok(strpos(PFG_Xml::build($resE2['model'], [], 1700000000), '<itunes:explicit>true</itunes:explicit>') !== false, 'PHP: explicit true keeps the tag');
 
-$res = PFG_Feed::normalize($mk($rc(50)), $po);
-ok(in_array('Your recipients must total 97% - it currently totals 50%. (Support for the developers currently totals 3%.)', array_column($res['errors'], 'message'), true), 'PHP recipient total message wording matches the new text');
 
 
 // ---- lookups (no session needed)
@@ -454,11 +433,9 @@ $tokC = bin2hex(random_bytes(32)); $accC = $wpdb->get_row("SELECT id FROM wp_pfg
 $wpdb->query("UPDATE wp_pfg_sessions SET token_hash = '" . hash('sha256', $tokC) . "' WHERE account_id = " . (int) $accC['id']); $_COOKIE['pfg_session'] = $tokC;
 $HC = ['X-PFG-CSRF' => data(call('GET', '/me'))['csrf']];
 $noPay = feed(['value' => ['recipients' => []]]); $noPay['value']['recipients'] = [];
-ok(code(call('POST', '/me/feeds', ['slug' => 'locked-pay', 'feed' => feed()], $HC)) === 403, 'browser account: feed with payment recipients refused (403)');
 $withFund = $noPay; $withFund['funding'] = ['url' => 'https://acme.example/support', 'text' => 'Support'];
-ok(code(call('POST', '/me/feeds', ['slug' => 'locked-fund', 'feed' => $withFund], $HC)) === 403, 'browser account: funding link refused (403)');
-$rc = call('POST', '/me/feeds', ['slug' => 'no-money', 'feed' => $noPay], $HC); ok(code($rc) === 201, 'browser account: feed without payments is created');
-ok(code(call('PUT', '/me/feeds/' . data($rc)['id'], ['feed' => feed()], $HC)) === 403, 'browser account: adding payments on update refused (403)');
+$rc = call('POST', '/me/feeds', ['slug' => 'no-money', 'feed' => $withFund + ['value' => feed()['value']]], $HC); ok(code($rc) === 201 && strpos((string) file_get_contents($GLOBALS['__up'] . '/wp-content/pfeeds/no-money.xml'), 'podcast:value') === false && strpos((string) file_get_contents($GLOBALS['__up'] . '/wp-content/pfeeds/no-money.xml'), 'podcast:funding') === false, 'browser account: a feed that comes with payment and funding details is created and they are dropped (nothing is locked any more)');
+ok(code(call('PUT', '/me/feeds/' . data($rc)['id'], ['feed' => feed()], $HC)) === 200, 'browser account: a save that carries payment details works (they are dropped)');
 // the lock is decided by the account flag set at creation: a later login without the flag does not unlock it
 $nC = nonce(); call('POST', '/auth/login', ['event' => sign($skC, "$B/auth/login", 'POST', $nC)]);
 ok($wpdb->get_var("SELECT kind FROM wp_pfg_accounts WHERE id = " . (int) $accC['id']) === 'browser', 'logging in again without the browser flag does not unlock the account');
@@ -497,14 +474,14 @@ ok((int) $wpdb->get_var("SELECT COUNT(*) FROM wp_pfg_sessions WHERE account_id =
 ok(PFG_Auth::check_csrf(['csrf_hash' => $wpdb->get_var("SELECT csrf_hash FROM wp_pfg_sessions WHERE account_id = " . (int) $accC['id'])], data($ru)['csrf']), 'upgrade: the response carries the CSRF token of the new session');
 $wpdb->query("UPDATE wp_pfg_sessions SET token_hash = '" . hash('sha256', $tokC) . "' WHERE account_id = " . (int) $accC['id']); // stands in for the new cookie
 $HC = ['X-PFG-CSRF' => data(call('GET', '/me'))['csrf']];
-ok(code(call('POST', '/me/feeds', ['slug' => 'now-paid', 'feed' => feed()], $HC)) === 201, 'payments unlocked after the upgrade');
+ok(code(call('POST', '/me/feeds', ['slug' => 'now-paid', 'feed' => feed()], $HC)) === 201, 'a new feed can be created after the upgrade');
 // feed names: reserved or used names are bumped to the next free one, checking the real folder as well as the list
 $rs = call('POST', '/me/feeds', ['slug' => 'admin', 'feed' => feed()], $HC);
-ok(code($rs) === 201 && data($rs)['slug'] === 'admin1' && file_exists($GLOBALS['__up'] . '/wp-content/pubfeeds/admin1.xml'), 'reserved name "admin" is silently saved as admin1 (the response carries the name used)');
+ok(code($rs) === 201 && data($rs)['slug'] === 'admin1' && file_exists($GLOBALS['__up'] . '/wp-content/pfeeds/admin1.xml'), 'reserved name "admin" is silently saved as admin1 (the response carries the name used)');
 ok(PFG_Storage::available_slug('test') === 'test1', 'reserved name test becomes test1');
-mkdir($GLOBALS['__up'] . '/wp-content/pubfeeds/diskonly', 0755, true); mkdir($GLOBALS['__up'] . '/wp-content/pubfeeds/diskonly1', 0755, true); file_put_contents($GLOBALS['__up'] . '/wp-content/pubfeeds/diskonly2.xml', 'x');
+mkdir($GLOBALS['__up'] . '/wp-content/pfeeds/diskonly', 0755, true); mkdir($GLOBALS['__up'] . '/wp-content/pfeeds/diskonly1', 0755, true); file_put_contents($GLOBALS['__up'] . '/wp-content/pfeeds/diskonly2.xml', 'x');
 ok(PFG_Storage::slug_is_free('diskonly') === false && PFG_Storage::available_slug('diskonly') === 'diskonly3', 'a folder or file that exists on disk (but not in the database) is skipped: diskonly, diskonly1, diskonly2 taken, diskonly3 used');
-$long = str_repeat('a', 40); $av = PFG_Storage::available_slug($long); ok($av === $long, 'a free 40-character name is kept'); mkdir($GLOBALS['__up'] . '/wp-content/pubfeeds/' . $long, 0755, true);
+$long = str_repeat('a', 40); $av = PFG_Storage::available_slug($long); ok($av === $long, 'a free 40-character name is kept'); mkdir($GLOBALS['__up'] . '/wp-content/pfeeds/' . $long, 0755, true);
 $av = PFG_Storage::available_slug($long); ok($av === str_repeat('a', 39) . '1' && strlen($av) === 40, 'a 40-character name that is taken stays within 40 characters when numbered');
 ok(PFG_Storage::available_slug('ab') === '' && PFG_Storage::available_slug('Bad Name') === '', 'malformed names are not "fixed" by numbering');
 ok(code(upgrade_call($skN, $skA, $pubA, $HC)) === 409, 'a signer account cannot be "upgraded" again');
@@ -522,7 +499,7 @@ ok(is_wp_error(PFG_Storage::move_feed($mvId, $npubZ)), 'move: a nostr.json that 
 $GLOBALS['__http'] = fn($u, $a) => strpos($u, 'nostr.json') ? ['code' => 200, 'body' => json_encode(['names' => ['_' => $pubZ]])] : ['code' => 404, 'body' => ''];
 $GLOBALS['__tr'] = []; $mv = PFG_Storage::move_feed($mvId, $npubZ);
 ok(!is_wp_error($mv) && $ownerOf($mvId) === $pubZ && strpos($mv['how'], 'nostr.json') !== false, 'move: NIP-05 listing on the feed\'s domain proves control; the feed moves');
-ok(file_exists($GLOBALS['__up'] . '/wp-content/pubfeeds/no-money.xml') && (int) $wpdb->get_var("SELECT COUNT(*) FROM wp_pfg_feeds WHERE id = $mvId") === 1, 'move: file and feed record unchanged (same address, same GUID)');
+ok(file_exists($GLOBALS['__up'] . '/wp-content/pfeeds/no-money.xml') && (int) $wpdb->get_var("SELECT COUNT(*) FROM wp_pfg_feeds WHERE id = $mvId") === 1, 'move: file and feed record unchanged (same address, same GUID)');
 // the page itself shows the npub (second proof)
 $GLOBALS['__http'] = fn($u, $a) => strpos($u, 'nostr.json') ? ['code' => 404, 'body' => ''] : ['code' => 200, 'body' => '<a href="https://njump.me/' . PFG_Nostr::npub_encode($pubN) . '">me</a>'];
 $mv2 = PFG_Storage::move_feed($mvId, $pubN); ok(!is_wp_error($mv2) && $ownerOf($mvId) === $pubN, 'move: npub shown on the website also proves control (moved back, key given as hex)'. ' ' . (is_wp_error($mv2) ? $mv2->get_error_message() : ''));
@@ -534,7 +511,7 @@ $accZ = PFG_Storage::get_account_by_pubkey($pubZ); PFG_Storage::set_account_stat
 ok(is_wp_error(PFG_Storage::move_feed((int) $f['id'], $npubZ, true)), 'move: a blocked account cannot be given a feed'); PFG_Storage::set_account_status((int) $accZ['id'], 'active');
 $GLOBALS['__http'] = null; $GLOBALS['__httplog'] = [];
 // ---- suspend keeps the file (recoverable); delete is final
-$sf = PFG_Storage::get_feed($mvId); $pubFile = $GLOBALS['__up'] . '/wp-content/pubfeeds/' . $sf['slug'] . '.xml'; $before = file_get_contents($pubFile);
+$sf = PFG_Storage::get_feed($mvId); $pubFile = $GLOBALS['__up'] . '/wp-content/pfeeds/' . $sf['slug'] . '.xml'; $before = file_get_contents($pubFile);
 PFG_Storage::suspend_feed($sf);
 $qd = $GLOBALS['__up'] . '/wp-content/pubfeeds-suspended'; $qfiles = glob($qd . '/' . $sf['slug'] . '-*.xml');
 ok(!file_exists($pubFile) && PFG_Storage::get_feed($mvId)['status'] === 'suspended', 'suspend: the public file is gone and the feed is suspended');
@@ -752,16 +729,10 @@ unset($_SERVER['HTTP_CF_CONNECTING_IP']); unset($_SERVER['REMOTE_ADDR']);
   $GLOBALS['__mail'] = []; call('POST', '/me/feeds/email-code', ['email' => 'acme@example.com'], $H); preg_match('/\b(\d{6})\b/', $GLOBALS['__mail'][0]['body'], $mm); $GLOBALS['__mail'] = [];
   $r = call('PUT', "/me/feeds/$sid", ['feed' => feed(), 'emailCode' => $mm[1]], $H);
   ok(code($r) === 200 && array_column($GLOBALS['__mail'], 'to') === ['acme@example.com'], 'TODO 117: the bad old address is never written to');
-  // funding link: a fresh signature, and the admin is told
+  // funding link: no longer written (TODO 140): a save that carries one works and the link is dropped
   delete_option('pfg_payment_notices'); $wpdb->query('DELETE FROM wp_pfg_limits');
-  $nf = feed(['funding' => ['url' => 'https://acme.example/support', 'text' => 'Support']]); $u = "$B/me/feeds/$sid";
-  $r = call('PUT', "/me/feeds/$sid", ['feed' => $nf], $H); ok(code($r) === 428, 'TODO 119: adding a funding link needs a fresh signature');
-  $b = json_encode(['feed' => $nf]);
-  $r = call('PUT', "/me/feeds/$sid", $b, $H + ['X-PFG-Auth' => base64_encode(json_encode(sign($skA, $u, 'PUT', nonce(), $b)))]);
-  ok(code($r) === 200 && count(PFG_Notify::pending_notices()) === 1, 'TODO 119: with the signature it is saved and the admin notice records it');
-  ok(code(call('PUT', "/me/feeds/$sid", ['feed' => $nf], $H)) === 200, 'TODO 119: an unchanged funding link saves without signing again');
-  $t = $nf; $t['funding']['text'] = 'Pay here'; ok(code(call('PUT', "/me/feeds/$sid", ['feed' => $t], $H)) === 428, 'TODO 119: changing only its text needs a signature');
-  ok(code(call('PUT', "/me/feeds/$sid", ['feed' => feed()], $H)) === 428, 'TODO 119: removing it needs a signature');
+  $nf = feed(['funding' => ['url' => 'https://acme.example/support', 'text' => 'Support']]);
+  ok(code(call('PUT', "/me/feeds/$sid", ['feed' => $nf], $H)) === 200 && !PFG_Notify::pending_notices() && strpos((string) @file_get_contents($GLOBALS['__up'] . '/wp-content/pfeeds/' . PFG_Storage::get_feed($sid)['slug'] . '.xml'), 'podcast:funding') === false, 'TODO 140: a funding link is dropped on save, with no signature and no admin notice');
   // verification codes: limits per address of the sender and for the whole site
   $acc = 5000; $send = function ($ip) use (&$acc) { $_SERVER['REMOTE_ADDR'] = $ip; $acc++; return PFG_Verify::send($acc, "p$acc@example.org") === true; };
   $count = function ($k, $ip) use ($send) { $n = 0; for ($i = 0; $i < $k; $i++) if ($send(is_callable($ip) ? $ip($i) : $ip)) $n++; return $n; };

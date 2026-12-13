@@ -177,10 +177,8 @@
     m.funding = m.funding || { url: '', text: '' };
     var platform = cfg.platform || []; // configured "Support the developers" recipients; the creator chooses each split (m.support)
     m.support = Core.ensureSupport(m.support, platform);
-    function pTotal() { return Core.platformTotal(Core.activePlatform(platform, m.support)); }
     var slug = hosted && hosted.slug ? hosted.slug : '';
     var fields = {};      // path -> {wrap, err}
-    var showDet = new Set(); // releases whose feed details are expanded
     var relEls = new Map();   // release -> { badge, title, artist } (updated in place when a check finishes)
     var openRel = null; // the one release shown in full; all the others are folded up to their heading
     var relFolds = []; // {r, set(on)} for the releases drawn now
@@ -189,8 +187,8 @@
     var slugAuto = !!(hosted && !hosted.id); // the feed name follows the title until the user types their own
 
     /* ---------- model <-> options ---------- */
-    // A new feed lives straight in the feed folder: wp-content/pubfeeds/{name}.xml. A feed that already has a
-    // folder of its own keeps it (its address is registered already) and the server sends that address as hosted.url.
+    // A new feed lives straight in the feed folder: wp-content/pfeeds/{name}.xml. A feed that already exists in the
+    // older pubfeeds folder keeps it (its address is registered already) and the server sends that address as hosted.url.
     function hostedUrl() { return cfg.feedBaseUrl + slug + '.xml'; }
     function syncHostedIdentity() {
       if (!hosted) return;
@@ -288,7 +286,7 @@
     // The form is a short process of screens (Basics, Releases, Receiving payment): one is shown at a time, with a
     // a row of tabs that stays at the top of the screen while scrolling, and Back / Next buttons. Moving forward from a screen with a gate is blocked
     // until it passes; moving back is always allowed.
-    var sectionList = [], current = null, stepBars = [];
+    var sectionList = [], current = null, stepBars = [], updateWizard = null;
     function updateSteps() {
       var at = sectionList.indexOf(current);
       stepBars.forEach(function (bar) {
@@ -297,6 +295,7 @@
           t.tabIndex = i === at ? 0 : -1;
         });
       });
+      if (updateWizard) updateWizard();
     }
     function showScreen(d) {
       sectionList.forEach(function (x) { x.hidden = x !== d; });
@@ -358,8 +357,6 @@
       [banner, bannerBottom].forEach(function (box) { if (box.textContent.trim() === FIX_MSG) clear(box); });
     }
     var lintEl = h('div');
-    var totalEl = h('div', { class: 'pfg-total' });
-    var recipsEl = h('div');
     var releasesEl = h('div');
 
     var basicsGrid = h('div', { class: 'pfg-grid' }, [
@@ -444,55 +441,6 @@
     basicsGrid.appendChild(npubField);
     identityKids.forEach(function (k) { basicsGrid.appendChild(k); });
 
-    /* payments */
-    function renderRecipients() {
-      clear(recipsEl);
-      m.value.recipients.forEach(function (r, i) {
-        var base = 'value.recipients.' + i;
-        var item = h('div', { class: 'pfg-item' }, [
-          h('div', { class: 'pfg-item-head' }, [h('strong', { text: 'Recipient ' + (i + 1) }), btn('Remove', 'pfg-btn-small pfg-btn-danger', function () { m.value.recipients.splice(i, 1); renderRecipients(); changed(); })]),
-          h('div', { class: 'pfg-grid' }, [
-            field('Name', base + '.name'),
-            field('Type', base + '.type', { select: ['lnaddress', 'node'], onchange: function () { renderRecipients(); } }),
-            field(r.type === 'node' ? 'Node public key (66 hex)' : 'Lightning address', base + '.address', { placeholder: r.type === 'node' ? '' : 'name@domain.com' }),
-            field('Split (%)', base + '.split', { type: 'number' }),
-            r.type === 'node' ? field('Custom key (optional)', base + '.customKey') : null,
-            r.type === 'node' ? field('Custom value (optional)', base + '.customValue') : null,
-          ].filter(Boolean)),
-        ]);
-        recipsEl.appendChild(item);
-      });
-      updateTotal();
-    }
-    function updateTotal() {
-      var t = 0; m.value.recipients.forEach(function (r) { t += parseInt(r.split, 10) || 0; });
-      var need = 100 - pTotal();
-      if (!m.value.recipients.length) { totalEl.textContent = 'No payment recipients: your feed will have no payment block. This section is optional.'; totalEl.className = 'pfg-total'; return; }
-      totalEl.textContent = 'Your recipients total ' + t + '% of ' + need + '%' + (pTotal() ? ' (support for the developers takes ' + pTotal() + '%)' : '') + '.';
-      totalEl.className = 'pfg-total ' + (t === need ? 'pfg-good' : 'pfg-bad');
-    }
-    /* ---------- "Support the developers (optional)": editable split per configured recipient ---------- */
-    var supportEl = h('div', { class: 'pfg-support' });
-    function renderSupport() {
-      clear(supportEl);
-      if (!platform.length) return;
-      supportEl.appendChild(h('h4', { class: 'pfg-subhead', text: 'Support the developers (optional)' }));
-      supportEl.appendChild(h('p', { class: 'pfg-hint', text: 'These projects each get a small share of what is paid to your feed. Change a share, or set it to 0 to leave one out. They only apply once you have added your own payment recipient above.' }));
-      m.support.forEach(function (row, i) {
-        var p = platform.filter(function (x) { return String(x.address).toLowerCase() === String(row.address).toLowerCase(); })[0] || { name: row.address, address: row.address };
-        var id = 'pfg-support-' + i;
-        var inp = h('input', { id: id, type: 'number', min: '0', max: '99', step: '1', style: 'width:5em', 'aria-describedby': id + '-err' });
-        inp.value = row.split;
-        var err = h('div', { class: 'pfg-error', id: id + '-err' });
-        inp.addEventListener('input', function () { row.split = inp.value === '' ? '' : parseInt(inp.value, 10); updateTotal(); changed(); });
-        var wrap = h('div', { class: 'pfg-support-row' }, [h('div', { class: 'pfg-item-head' }, [
-          h('label', { for: id }, [h('strong', { text: p.name }), ' ', h('span', { class: 'pfg-hint pfg-mono', text: p.address })]),
-          h('span', {}, [inp, ' %']),
-        ]), err]);
-        fields['support.' + i + '.split'] = { wrap: wrap, err: err, input: inp };
-        supportEl.appendChild(wrap);
-      });
-    }
     /* releases */
     function copyText(t, done) { copyTextTo(h, t, done); }
     function roleChips(r) {
@@ -661,21 +609,10 @@
           if (x.feedUrl) { renderReleases(); changed(); readFeed(x.feedUrl); } else { renderReleases(); changed(); }
         }
         searchIn.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); runSearch(); } });
-        // Feed details (title, type, GUID, feed URL, cover image) are grouped and hidden until asked for.
-        var artistIn = h('input', { id: 'pfg-f-releases-' + i + '-artist', type: 'text', autocomplete: 'off', placeholder: 'Not found in the feed' });
-        artistIn.value = (ui.get(r) || {}).artist || ''; artistIn.setAttribute('readonly', '');
-        var detailsGrid = h('div', { class: 'pfg-grid', id: 'pfg-details-' + i, hidden: !showDet.has(r) }, [
-          h('div', { class: 'pfg-field pfg-wide' }, [h('label', { for: artistIn.id, text: 'Artist' }), artistIn, h('div', { class: 'pfg-hint', text: 'Read from the release feed. Shown in the heading; not saved in your feed.' })]),
-          field('Title', base + '.title', { readonly: true }),
-          field('Type', base + '.medium', { select: cfg.mediums || ['music'], readonly: true }),
-          field('Feed GUID', base + '.feedGuid', { wide: true, readonly: true }),
-          field('Feed URL', base + '.feedUrl', { type: 'url', wide: true, readonly: true }),
-          field('Cover image URL', base + '.feedImg', { type: 'url', wide: true, readonly: true }),
-        ]);
-        var detailsToggle = btn('', 'pfg-btn-small', function () { setDetails(!showDet.has(r)); });
-        detailsToggle.setAttribute('aria-controls', 'pfg-details-' + i);
-        function setDetails(on) { if (on) showDet.add(r); else showDet.delete(r); detailsGrid.hidden = !on; detailsToggle.textContent = on ? 'Hide feed details' : 'Show feed details'; detailsToggle.setAttribute('aria-expanded', on ? 'true' : 'false'); }
-        setDetails(showDet.has(r));
+        // The artist read from the release feed is only used in the heading (a detached box holds it); the release's own details
+        // (title, type, GUID, feed URL, cover image) are not shown. Errors about them appear on the release's own error line.
+        var artistIn = h('input', { type: 'text' });
+        artistIn.value = (ui.get(r) || {}).artist || '';
         var removeBtn = btn('Remove', 'pfg-btn-small pfg-btn-danger', function () { ui.delete(r); relEls.delete(r); m.releases.splice(i, 1); renderReleases(); changed(); });
         // The badge shows whether this release's own feed links back to ours (checked once when a saved feed is opened).
         var st1 = ui.get(r) || {};
@@ -684,7 +621,6 @@
         var badgeEl = h('span', { class: 'pfg-rel-badge' }, [releaseBadge(h, st1.status || (st1.checking ? 'checking' : 'unknown'), isPerson ? 'person' : '')]);
         var titleEl = h('strong', { class: 'pfg-fold-title', text: relTitleText(r, i), onclick: function () { foldBtn.click(); } });
         relEls.set(r, { badge: badgeEl, title: titleEl, artist: artistIn, idx: i });
-        ['title', 'medium', 'feedGuid', 'feedUrl', 'feedImg'].forEach(function (k) { if (fields[base + '.' + k]) fields[base + '.' + k].reveal = function () { setDetails(true); }; });
         var foldBtn = btn('', 'pfg-arrow', function () { if (openRel === r) { openRel = null; setFold(true); } else { openOnly(r); try { item.scrollIntoView({ block: 'start' }); } catch (e) { /* not essential */ } } });
         foldBtn.setAttribute('aria-controls', 'pfg-relbody-' + i);
         function setFold(on) { bodyEl.hidden = !!on; foldBtn.textContent = on ? '\u25B8' : '\u25BE'; foldBtn.setAttribute('aria-label', on ? 'Expand release' : 'Collapse release'); foldBtn.setAttribute('aria-expanded', on ? 'false' : 'true'); }
@@ -696,7 +632,7 @@
             searchOut,
             pasteMsg,
           ]),
-          h('div', { hidden: !pop }, [h('div', { class: 'pfg-row' }, [removeBtn, detailsToggle]), detailsGrid]),
+          h('div', { hidden: !pop }, [h('div', { class: 'pfg-row' }, [removeBtn])]),
           isPerson ? null : h('div', { class: 'pfg-field', hidden: !pop }, [h('span', { class: 'pfg-label', text: 'Your role on this release' }), roleChips(r), h('div', { class: 'pfg-hint', text: 'Pick every role that applies. The release feed must list the same roles.' }), h('div', { class: 'pfg-error', id: 'pfg-rel-err-' + i })]),
           isPerson ? h('div', { class: 'pfg-field', hidden: !pop }, [h('span', { class: 'pfg-label', text: 'Your role on this release' }), personRoleChips(r), h('div', { class: 'pfg-hint', text: 'Pick every role that applies. Nothing about roles is written to your feed: the release owner adds you to their feed, and My feed gives you the text to send them.' }), h('div', { class: 'pfg-error', id: 'pfg-rel-err-' + i })]) : null,
           h('div', { hidden: !pop }, [helpEl]),
@@ -716,6 +652,7 @@
         setFold(openRel !== r);
         fields[base + '.rel'] = { wrap: item, err: item.querySelector('#pfg-rel-err-' + i) };
         fields[base + '.roles'] = fields[base + '.rel'];
+        ['title', 'medium', 'feedGuid', 'feedUrl', 'feedImg'].forEach(function (k) { fields[base + '.' + k] = fields[base + '.rel']; });
         releasesEl.appendChild(item);
         refreshReleaseHelp(r);
         if (autoRead.has(r)) { autoRead.delete(r); readFeed(r.feedUrl); }
@@ -744,7 +681,7 @@
     var releases = section(isPerson ? 'Credits' : 'Releases', false, [
       h('p', { class: 'pfg-hint', text: isPerson ? 'Albums and singles you are credited on. Your roles are written in each release\'s own feed, not here: the release owner adds you to their feed.' : 'Albums, singles and shows you published or worked on. Each one is confirmed when its own feed links back to this feed.' }),
       releasesEl,
-      h('div', { class: 'pfg-row' }, [btn('Add release', 'pfg-btn-primary pfg-btn-small', function () {
+      h('div', { class: 'pfg-row' }, [btn('Search for a release you worked on', 'pfg-btn-primary pfg-btn-small', function () {
         var nr = { feedGuid: '', feedUrl: '', medium: 'music', title: '', feedImg: '', rel: [], attrs: {} };
         m.releases.push(nr); openRel = nr;
         renderReleases(); changed();
@@ -752,27 +689,21 @@
       })]),
     ], true);
 
-    /* receiving payment (below Releases, 2026-11-24) */
-    var lockNote = h('div', { class: 'pfg-note' }, [
-      'Payments are not supported when you sign in with a key kept in this browser. To set up payments, use a signer app or a browser extension.',
-    ]);
-    var payments = ctx.paymentsLocked ? section('Receiving payment', false, [lockNote]) : section('Receiving payment', false, [
-      h('p', { class: 'pfg-hint', text: 'Optional. Who receives value (streaming sats and boosts) sent to this feed. If you add anyone, the splits must add up to the total shown.' }),
-      h('div', { class: 'pfg-grid' }, [field('Payment method', 'value.method', { select: ['lnaddress', 'keysend'] }), field('Suggested amount', 'value.suggested', { hint: 'Plain decimal, for example 0.000033333.' })]),
-      recipsEl, totalEl,
-      h('div', { class: 'pfg-row' }, [btn('Add recipient', 'pfg-btn-small', function () {
-        if (m.value.recipients.length >= 10) return;
-        m.value.recipients.push(Core.emptyRecipient(0)); renderRecipients(); changed();
-      })]),
-      supportEl,
-    ]);
-    if (hosted && !ctx.paymentsLocked) payments.insertBefore(note('', 'Changing who gets paid needs a fresh approval from your signer when you save.'), payments.children[1]);
-
     /* actions */
     var actions = h('div', { class: 'pfg-row' });
     var saveBtn, dlBtn, cpBtn;
     if (hosted) {
       saveBtn = btn(hosted.id ? 'Save' : 'Save and publish', 'pfg-btn-primary', save);
+      if (!hosted.id) {
+        // A new feed is a wizard: Previous / Next move between the tabs, and "Save and publish" is on the last one only.
+        var prevBtn = btn('Previous', '', function () { var at = sectionList.indexOf(current); if (at > 0) goTo(sectionList[at - 1]); });
+        var nextBtn = btn('Next', 'pfg-btn-primary', function () { var at = sectionList.indexOf(current); if (at < sectionList.length - 1) goTo(sectionList[at + 1]); });
+        updateWizard = function () {
+          var at = sectionList.indexOf(current), last = sectionList.length - 1;
+          prevBtn.hidden = at <= 0; nextBtn.hidden = at >= last; saveBtn.hidden = at < last;
+        };
+        actions.appendChild(prevBtn); actions.appendChild(nextBtn);
+      }
       actions.appendChild(saveBtn);
     } else {
       dlBtn = btn('Download XML', 'pfg-btn-primary', download);
@@ -847,7 +778,6 @@
     function refresh() {
       var r = clean();
       showErrors(hosted && !hosted.id && !SLUG_RE.test(slug) ? r.errors.filter(function (e) { return e.path !== 'guid' && e.path !== 'feedUrl'; }) : r.errors);
-      updateTotal();
       clear(lintEl);
       var w = Core.lint(r.model);
       if (w.length) lintEl.appendChild(note('warn', h('ul', {}, w.map(function (t) { return h('li', { text: t }); }))));
@@ -975,8 +905,8 @@
     if (hosted && hosted.status && hosted.status !== 'published') container.appendChild(note('warn', 'Status: ' + hosted.status + '. This feed is not public.'));
     kept.forEach(function (n) { container.appendChild(n); });
     buildSteps();
-    [banner, summaryErr, stepsTop, basics, linksSection, releases, payments, lintEl, summaryErrBottom, bannerBottom, actions].forEach(function (n) { if (n) container.appendChild(n); });
-    renderRecipients(); renderSupport(); renderReleases(); autoSlug(); refresh();
+    [banner, summaryErr, stepsTop, basics, linksSection, releases, lintEl, summaryErrBottom, bannerBottom, actions].forEach(function (n) { if (n) container.appendChild(n); });
+    renderReleases(); autoSlug(); refresh();
     dirty = false; // nothing to lose yet
 
     /* ---------- new hosted feed: start from the signed-in Nostr profile ---------- */
@@ -997,7 +927,7 @@
       if (gotNpub) changed(true);
       if (!ctx.host.fetchProfile) return;
       // Hide the form until the profile has loaded, so nothing is typed into a form that is about to be filled in.
-      var hideEls = [stepsTop, basics, linksSection, payments, releases, lintEl, summaryErrBottom, bannerBottom, actions].filter(Boolean);
+      var hideEls = [stepsTop, basics, linksSection, releases, lintEl, summaryErrBottom, bannerBottom, actions].filter(Boolean);
       var loadingEl = h('p', { class: 'pfg-loading', role: 'status', 'aria-live': 'polite', text: 'Loading your Nostr profile to fill in the form…' });
       var loaded = false;
       function reveal() {
@@ -1019,11 +949,6 @@
         if (fillIfEmpty('description', f.about)) filled.push('description');
         if (fillIfEmpty('link', f.website)) filled.push('website');
         if (fillIfEmpty('image', f.picture)) filled.push('image');
-        if (f.lud16 && m.value.recipients.length === 0) {
-          m.value.recipients.push({ name: f.name || 'Publisher', address: f.lud16, split: 100 - pTotal(), type: 'lnaddress' });
-          renderRecipients();
-          filled.push('Lightning address (see Payments)');
-        }
         if (profile && gotNpub) filled.push('npub');
         autoSlug();
         changed(true); dirty = wasDirty; // filled in by us, not edited by the user

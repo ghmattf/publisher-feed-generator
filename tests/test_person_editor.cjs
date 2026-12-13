@@ -4,7 +4,7 @@ const fs = require('fs'); const P = __dirname + '/../plugin/assets/js/';
 const dom = new JSDOM('<div id="c"></div>', { runScripts: 'outside-only', url: 'https://phafe.com/' });
 const w = dom.window; let fails = 0; const ok = (c, m) => { console.log(c ? 'ok  :' : 'FAIL:', m); if (!c) fails++; };
 w.eval(fs.readFileSync(P + 'pfg-core.js', 'utf8')); w.eval(fs.readFileSync(P + 'pfg-editor.js', 'utf8'));
-const cfg = { feedBaseUrl: 'https://phafe.com/wp-content/pubfeeds/', urls: { lookupFeed: 'L/feed', lookupSearch: 'L/search' }, platform: [{ name: 'Phafe.com', address: 'phafe@phafe.com', split: 1, type: 'lnaddress' }, { name: 'musicindex.org', address: 'heycitizen@getalby.com', split: 1, type: 'lnaddress' }, { name: 'Podcastindex.org', address: 'podcastindex@getalby.com', split: 1, type: 'lnaddress' }], defaults: { method: 'lnaddress', suggested: '0.000033333' }, limits: { maxReleases: 200 }, mediums: ['music', 'podcast', 'publisher'], relTokens: ['artist', 'label', 'studio', 'host'] };
+const cfg = { feedBaseUrl: 'https://phafe.com/wp-content/pfeeds/', urls: { lookupFeed: 'L/feed', lookupSearch: 'L/search' }, platform: [{ name: 'Phafe.com', address: 'phafe@phafe.com', split: 1, type: 'lnaddress' }, { name: 'musicindex.org', address: 'heycitizen@getalby.com', split: 1, type: 'lnaddress' }, { name: 'Podcastindex.org', address: 'podcastindex@getalby.com', split: 1, type: 'lnaddress' }], defaults: { method: 'lnaddress', suggested: '0.000033333' }, limits: { maxReleases: 200 }, mediums: ['music', 'podcast', 'publisher'], relTokens: ['artist', 'label', 'studio', 'host'] };
 function h(tag, attrs, kids) { const el = w.document.createElement(tag); Object.keys(attrs || {}).forEach(k => { const v = attrs[k]; if (v == null || v === false) return; if (k === 'class') el.className = v; else if (k === 'text') el.textContent = v; else if (k.startsWith('on')) el.addEventListener(k.slice(2), v); else el.setAttribute(k, v === true ? '' : v); }); [].concat(kids === undefined ? [] : kids).forEach(c => { if (c == null || c === false) return; el.appendChild(typeof c === 'string' ? w.document.createTextNode(c) : c); }); return el; }
 const btn = (l, c, f, e) => h('button', Object.assign({ type: 'button', class: 'pfg-btn ' + (c || ''), onclick: f }, e || {}), l);
 const note = (k, c) => h('div', { class: 'pfg-note pfg-note-' + k }, c); const clear = e => { while (e.firstChild) e.removeChild(e.firstChild); };
@@ -26,7 +26,7 @@ w.DOMParser = D.DOMParser; w.XMLSerializer = D.XMLSerializer;
   w.PFGEditor.render($('#c'), { cfg: Object.assign({}, cfg, { personFeeds: true, companyRelTokens: ['artist', 'label', 'studio'], personRoles: [{ role: 'producer', group: 'creative direction' }, { role: 'musician', group: 'cast' }] }), model: pm, hosted: null, saveDraft() {}, clearDraft() {}, back() {}, h, btn, note, clear });
   await tick();
   const tabs = $$('.pfg-ftab').map(b => b.textContent).filter((t, i, a) => a.indexOf(t) === i);
-  ok(tabs.join('|') === 'Basics|Links|Credits|Receiving payment', 'person editor: screens are Basics, Links, Credits, Receiving payment (got ' + tabs.join('|') + ')');
+  ok(tabs.join('|') === 'Basics|Links|Credits', 'person editor: screens are Basics, Links, Credits (got ' + tabs.join('|') + ')');
   ok($('#pfg-f-links') && /one https:\/\/ address per line/i.test($('#pfg-f-links').parentNode.textContent) && /Your name/.test($('#pfg-f-title').parentNode.textContent), 'person editor: a links box and "Your name"');
   ok(/Your role on this release/.test($('#c').textContent) && $$('.pfg-chip').length === 2 && $$('.pfg-badge').length === 1 && /Not checked/.test($$('.pfg-badge')[0].textContent), 'person editor: no role chips; each credit shows a confirmation badge (not checked yet when unsaved)');
   $$('.pfg-chip').find(c => c.textContent === 'producer').click(); await tick();
@@ -46,7 +46,7 @@ w.DOMParser = D.DOMParser; w.XMLSerializer = D.XMLSerializer;
   w.PFGEditor.render($('#c'), { cfg: Object.assign({}, cfg, { personFeeds: true, relTokens: ['artist', 'label', 'musician', 'producer', 'studio'], companyRelTokens: ['artist', 'label', 'studio'] }), model: cm, hosted: null, saveDraft() {}, clearDraft() {}, back() {}, h, btn, note, clear });
   await tick();
   const tabs = $$('.pfg-ftab').map(b => b.textContent).filter((t, i, a) => a.indexOf(t) === i);
-  ok(tabs.join('|') === 'Basics|Releases|Receiving payment', 'company editor: the screens are unchanged');
+  ok(tabs.join('|') === 'Basics|Releases', 'company editor: the screens are Basics, Releases');
   const chips = $$('.pfg-chip').map(c => c.textContent);
   ok(chips.includes('label') && chips.includes('studio') && chips.includes('artist') && !chips.includes('producer') && chips.includes('musician'), 'company editor: only company roles are offered, but a role already chosen stays (got ' + chips.join(',') + ')');
 }

@@ -333,116 +333,17 @@ class PFG_Feed {
 		}
 		$m['npub'] = $npub;
 
-		// Funding.
-		$f   = self::get( $in, 'funding' );
-		$fu  = self::line( self::get( $f, 'url' ) );
-		$ft  = self::line( self::get( $f, 'text' ) );
-		if ( '' !== $fu && ! self::is_https_url( $fu ) ) {
-			self::err( $errors, 'funding.url', 'Funding link must be an https:// URL.' );
-		}
-		if ( self::len( $ft ) > 100 ) {
-			self::err( $errors, 'funding.text', 'Funding text is too long (100 characters max).' );
-		}
-		if ( '' !== $fu && '' === $ft ) {
-			self::err( $errors, 'funding.text', 'Add the text for the funding link.' );
-		}
+		// Payments (value blocks, "Support the developers" splits and funding links) are no longer written (owner, 2026-12-13,
+		// TODO 140): whatever arrives is dropped, so a feed that had them loses them the next time it is saved.
 		$m['funding'] = array(
-			'url'  => $fu,
-			'text' => $ft,
+			'url'  => '',
+			'text' => '',
 		);
-
-		// Value block.
-		$v      = self::get( $in, 'value' );
-		$method = self::line( self::get( $v, 'method' ) );
-		if ( '' === $method ) {
-			$method = $opts['default_method'];
-		}
-		if ( ! in_array( $method, array( 'keysend', 'lnaddress' ), true ) ) {
-			self::err( $errors, 'value.method', 'Value method must be keysend or lnaddress.' );
-		}
-		$suggested = self::line( self::get( $v, 'suggested' ) );
-		if ( '' !== $suggested && ! preg_match( '/^\d{1,3}(\.\d{1,9})?$/', $suggested ) ) {
-			self::err( $errors, 'value.suggested', 'Suggested amount must be a plain decimal such as 0.000033333 (no scientific notation).' );
-		}
-		$recips     = array();
-		$user_total = 0;
-		$raw        = self::get( $v, 'recipients' );
-		$raw        = is_array( $raw ) ? array_values( $raw ) : array();
-		if ( count( $raw ) > 10 ) {
-			self::err( $errors, 'value.recipients', 'At most 10 payment recipients.' );
-			$raw = array_slice( $raw, 0, 10 );
-		}
-		foreach ( $raw as $i => $r ) {
-			$p    = 'value.recipients.' . $i;
-			$name = self::line( self::get( $r, 'name' ) );
-			$type = 'node' === self::get( $r, 'type' ) ? 'node' : 'lnaddress';
-			$addr = self::line( self::get( $r, 'address' ) );
-			$sp   = self::get( $r, 'split' );
-			$row  = array(
-				'name'    => $name,
-				'address' => $addr,
-				'split'   => 0,
-				'type'    => $type,
-			);
-			if ( '' === $name || self::len( $name ) > 100 ) {
-				self::err( $errors, $p . '.name', 'Each recipient needs a name (100 characters max).' );
-			}
-			if ( 'lnaddress' === $type && ! preg_match( '/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/', $addr ) ) {
-				self::err( $errors, $p . '.address', 'Not a valid lightning address (name@domain).' );
-			}
-			if ( 'node' === $type ) {
-				if ( ! preg_match( '/^[0-9a-fA-F]{66}$/', $addr ) ) {
-					self::err( $errors, $p . '.address', 'A node address must be 66 hex characters.' );
-				}
-				$ck = self::line( self::get( $r, 'customKey' ) );
-				$cv = self::line( self::get( $r, 'customValue' ) );
-				if ( '' !== $ck && ! preg_match( '/^\d{1,20}$/', $ck ) ) {
-					self::err( $errors, $p . '.customKey', 'Custom key must be a number.' );
-				}
-				if ( '' !== $cv && ! preg_match( '/^[\x20-\x7E]{1,128}$/', $cv ) ) {
-					self::err( $errors, $p . '.customValue', 'Custom value must be plain text (128 characters max).' );
-				}
-				$row['customKey']   = $ck;
-				$row['customValue'] = $cv;
-			}
-			if ( is_int( $sp ) || ( is_string( $sp ) && preg_match( '/^\d{1,3}$/', trim( $sp ) ) ) ) {
-				$sp = (int) $sp;
-				if ( $sp < 1 || $sp > 100 ) {
-					self::err( $errors, $p . '.split', 'Split must be between 1 and 100.' );
-				} else {
-					$row['split'] = $sp;
-				}
-			} else {
-				self::err( $errors, $p . '.split', 'Split must be a whole number.' );
-			}
-			$user_total += $row['split'];
-			$recips[]    = $row;
-		}
-		// "Support the developers": the creator chooses a split (0 to 99) for each configured recipient.
-		$support        = self::support_rows( $opts['platform'], self::get( $in, 'support' ), $errors );
-		$platform_total = 0;
-		foreach ( $support as $sr ) {
-			$platform_total += $sr['split'];
-		}
-		if ( $platform_total > 99 ) {
-			self::err( $errors, 'support', 'Support splits must total less than 100%.' );
-		}
-		$m['support'] = $support;
-		// Payments are optional. With no recipients there is no value block at all.
-		if ( $recips && $user_total + $platform_total !== 100 ) {
-			$need = 100 - $platform_total;
-			self::err(
-				$errors,
-				'value.recipients',
-				$platform_total
-					? sprintf( 'Your recipients must total %d%% - it currently totals %d%%. (Support for the developers currently totals %d%%.)', $need, $user_total, $platform_total )
-					: sprintf( 'Your recipients must total 100%% - it currently totals %d%%.', $user_total )
-			);
-		}
-		$m['value'] = array(
-			'method'     => $method,
-			'suggested'  => $suggested,
-			'recipients' => $recips,
+		$m['support'] = array();
+		$m['value']   = array(
+			'method'     => $opts['default_method'],
+			'suggested'  => '',
+			'recipients' => array(),
 		);
 
 		// Releases (podcast:remoteItem entries).

@@ -473,54 +473,11 @@
     }
     m.npub = npub;
 
-    var f = get(input, 'funding'), fu = line(get(f, 'url')), ft = line(get(f, 'text'));
-    if (fu !== '' && !isHttpsUrl(fu)) err('funding.url', 'Funding link must be an https:// URL.');
-    if (len(ft) > 100) err('funding.text', 'Funding text is too long (100 characters max).');
-    if (fu !== '' && ft === '') err('funding.text', 'Add the text for the funding link.');
-    m.funding = { url: fu, text: ft };
-
-    var v = get(input, 'value'), method = line(get(v, 'method'));
-    if (method === '') method = opts.defaultMethod;
-    if (method !== 'keysend' && method !== 'lnaddress') err('value.method', 'Value method must be keysend or lnaddress.');
-    var suggested = line(get(v, 'suggested'));
-    if (suggested !== '' && !/^\d{1,3}(\.\d{1,9})?$/.test(suggested)) err('value.suggested', 'Suggested amount must be a plain decimal such as 0.000033333 (no scientific notation).');
-    var recips = [], userTotal = 0, raw = get(v, 'recipients');
-    raw = Array.isArray(raw) ? raw.slice() : [];
-    if (raw.length > 10) { err('value.recipients', 'At most 10 payment recipients.'); raw = raw.slice(0, 10); }
-    raw.forEach(function (r, i) {
-      var p = 'value.recipients.' + i, name = line(get(r, 'name')), type = get(r, 'type') === 'node' ? 'node' : 'lnaddress', addr = line(get(r, 'address')), sp = get(r, 'split');
-      var row = { name: name, address: addr, split: 0, type: type };
-      if (name === '' || len(name) > 100) err(p + '.name', 'Each recipient needs a name (100 characters max).');
-      if (type === 'lnaddress' && !/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(addr)) err(p + '.address', 'Not a valid lightning address (name@domain).');
-      if (type === 'node') {
-        if (!/^[0-9a-fA-F]{66}$/.test(addr)) err(p + '.address', 'A node address must be 66 hex characters.');
-        var ck = line(get(r, 'customKey')), cv = line(get(r, 'customValue'));
-        if (ck !== '' && !/^\d{1,20}$/.test(ck)) err(p + '.customKey', 'Custom key must be a number.');
-        if (cv !== '' && !/^[\x20-\x7E]{1,128}$/.test(cv)) err(p + '.customValue', 'Custom value must be plain text (128 characters max).');
-        row.customKey = ck; row.customValue = cv;
-      }
-      if ((typeof sp === 'number' && Number.isInteger(sp)) || (typeof sp === 'string' && /^\d{1,3}$/.test(sp.trim()))) {
-        sp = parseInt(sp, 10);
-        if (sp < 1 || sp > 100) err(p + '.split', 'Split must be between 1 and 100.');
-        else row.split = sp;
-      } else {
-        err(p + '.split', 'Split must be a whole number.');
-      }
-      userTotal += row.split;
-      recips.push(row);
-    });
-    // "Support the developers": the creator chooses a split (0 to 99) for each configured recipient.
-    var support = supportRows(opts.platform, get(input, 'support'), err), pTotal = 0;
-    support.forEach(function (s) { pTotal += s.split; });
-    if (pTotal > 99) err('support', 'Support splits must total less than 100%.');
-    m.support = support;
-    // Payments are optional. With no recipients there is no value block at all.
-    if (recips.length && userTotal + pTotal !== 100) {
-      err('value.recipients', pTotal
-        ? 'Your recipients must total ' + (100 - pTotal) + '% - it currently totals ' + userTotal + '%. (Support for the developers currently totals ' + pTotal + '%.)'
-        : 'Your recipients must total 100% - it currently totals ' + userTotal + '%.');
-    }
-    m.value = { method: method, suggested: suggested, recipients: recips };
+    // Payments (value blocks, "Support the developers" splits and funding links) are no longer written (owner, 2026-12-13,
+    // TODO 140): whatever arrives is dropped, so a feed that had them loses them the next time it is saved.
+    m.funding = { url: '', text: '' };
+    m.support = [];
+    m.value = { method: opts.defaultMethod, suggested: '', recipients: [] };
 
     var releases = [], rraw = get(input, 'releases');
     rraw = Array.isArray(rraw) ? rraw.slice() : [];
@@ -820,10 +777,7 @@
     if (medium === null) return { error: 'This feed has no podcast:medium. Only publisher feeds (podcast:medium "publisher") can be edited here.' };
     if (medium !== 'publisher') return { error: 'This is a "' + medium + '" feed. Only publisher feeds (podcast:medium "publisher") can be edited here.' };
     if (!m.language) m.language = 'en';
-    if (dropped.length) {
-      var uniq = dropped.filter(function (d, i) { return dropped.indexOf(d) === i; });
-      notes.push('These parts of the payment block are not supported and will be dropped: ' + uniq.join(', ') + '.');
-    }
+    if (dropped.length || m.value.recipients.length || m.funding.url !== '') notes.push('Payment details (podcast:value and podcast:funding) are no longer supported here and will be removed when you save or download this feed.');
     if (pres.channel.length) notes.push('Kept as-is (not editable here): ' + pres.names.filter(function (n, i) { return pres.names.indexOf(n) === i; }).join(', ') + '.');
     m.preserved = pres;
     // What a hosted save would drop, for the warning shown before saving (hosted feeds keep no extra tags or attributes).

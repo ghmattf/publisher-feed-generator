@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 class PFG_Installer {
 
 	const DB_VERSION_OPTION = 'pfg_db_version';
-	const DB_VERSION        = '6';
+	const DB_VERSION        = '7';
 
 	/**
 	 * Table name helper.
@@ -44,6 +44,9 @@ class PFG_Installer {
 			self::create_tables();
 			if ( get_option( self::DB_VERSION_OPTION ) && version_compare( (string) get_option( self::DB_VERSION_OPTION ), '2', '<' ) ) {
 				PFG_Storage::record_legacy_feeds(); // v2: existing feeds stay in uploads; only new feeds use /wp-content/pubfeeds/.
+			}
+			if ( get_option( self::DB_VERSION_OPTION ) && version_compare( (string) get_option( self::DB_VERSION_OPTION ), '7', '<' ) ) {
+				PFG_Storage::record_pubfeeds(); // v7: new feeds go to /wp-content/pfeeds/; feeds made before stay in pubfeeds/.
 			}
 			update_option( self::DB_VERSION_OPTION, self::DB_VERSION );
 		}
