@@ -26,7 +26,7 @@ w.DOMParser = D.DOMParser; w.XMLSerializer = D.XMLSerializer;
   w.PFGEditor.render($('#c'), { cfg: Object.assign({}, cfg, { personFeeds: true, companyRelTokens: ['artist', 'label', 'studio'], personRoles: [{ role: 'producer', group: 'creative direction' }, { role: 'musician', group: 'cast' }] }), model: pm, hosted: null, saveDraft() {}, clearDraft() {}, back() {}, h, btn, note, clear });
   await tick();
   const tabs = $$('.pfg-ftab').map(b => b.textContent).filter((t, i, a) => a.indexOf(t) === i);
-  ok(tabs.join('|') === 'Basics|Links|Credits|Receiving payment', 'person editor: screens are Basics, Links, Credits, Receiving payment (got ' + tabs.join('|') + ')');
+  ok(tabs.join('|') === 'Basics|Links|Credits', 'person editor: screens are Basics, Links, Credits (got ' + tabs.join('|') + ')');
   ok($('#pfg-f-links') && /one https:\/\/ address per line/i.test($('#pfg-f-links').parentNode.textContent) && /Your name/.test($('#pfg-f-title').parentNode.textContent), 'person editor: a links box and "Your name"');
   ok(/Your role on this release/.test($('#c').textContent) && $$('.pfg-chip').length === 2 && $$('.pfg-badge').length === 1 && /Not checked/.test($$('.pfg-badge')[0].textContent), 'person editor: no role chips; each credit shows a confirmation badge (not checked yet when unsaved)');
   $$('.pfg-chip').find(c => c.textContent === 'producer').click(); await tick();
@@ -46,7 +46,7 @@ w.DOMParser = D.DOMParser; w.XMLSerializer = D.XMLSerializer;
   w.PFGEditor.render($('#c'), { cfg: Object.assign({}, cfg, { personFeeds: true, relTokens: ['artist', 'label', 'musician', 'producer', 'studio'], companyRelTokens: ['artist', 'label', 'studio'] }), model: cm, hosted: null, saveDraft() {}, clearDraft() {}, back() {}, h, btn, note, clear });
   await tick();
   const tabs = $$('.pfg-ftab').map(b => b.textContent).filter((t, i, a) => a.indexOf(t) === i);
-  ok(tabs.join('|') === 'Basics|Releases|Receiving payment', 'company editor: the screens are unchanged');
+  ok(tabs.join('|') === 'Basics|Releases', 'company editor: the screens are Basics, Releases');
   const chips = $$('.pfg-chip').map(c => c.textContent);
   ok(chips.includes('label') && chips.includes('studio') && chips.includes('artist') && !chips.includes('producer') && chips.includes('musician'), 'company editor: only company roles are offered, but a role already chosen stays (got ' + chips.join(',') + ')');
 }

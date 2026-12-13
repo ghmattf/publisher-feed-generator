@@ -177,7 +177,6 @@
     m.funding = m.funding || { url: '', text: '' };
     var platform = cfg.platform || []; // configured "Support the developers" recipients; the creator chooses each split (m.support)
     m.support = Core.ensureSupport(m.support, platform);
-    function pTotal() { return Core.platformTotal(Core.activePlatform(platform, m.support)); }
     var slug = hosted && hosted.slug ? hosted.slug : '';
     var fields = {};      // path -> {wrap, err}
     var relEls = new Map();   // release -> { badge, title, artist } (updated in place when a check finishes)
@@ -358,8 +357,6 @@
       [banner, bannerBottom].forEach(function (box) { if (box.textContent.trim() === FIX_MSG) clear(box); });
     }
     var lintEl = h('div');
-    var totalEl = h('div', { class: 'pfg-total' });
-    var recipsEl = h('div');
     var releasesEl = h('div');
 
     var basicsGrid = h('div', { class: 'pfg-grid' }, [
@@ -444,55 +441,6 @@
     basicsGrid.appendChild(npubField);
     identityKids.forEach(function (k) { basicsGrid.appendChild(k); });
 
-    /* payments */
-    function renderRecipients() {
-      clear(recipsEl);
-      m.value.recipients.forEach(function (r, i) {
-        var base = 'value.recipients.' + i;
-        var item = h('div', { class: 'pfg-item' }, [
-          h('div', { class: 'pfg-item-head' }, [h('strong', { text: 'Recipient ' + (i + 1) }), btn('Remove', 'pfg-btn-small pfg-btn-danger', function () { m.value.recipients.splice(i, 1); renderRecipients(); changed(); })]),
-          h('div', { class: 'pfg-grid' }, [
-            field('Name', base + '.name'),
-            field('Type', base + '.type', { select: ['lnaddress', 'node'], onchange: function () { renderRecipients(); } }),
-            field(r.type === 'node' ? 'Node public key (66 hex)' : 'Lightning address', base + '.address', { placeholder: r.type === 'node' ? '' : 'name@domain.com' }),
-            field('Split (%)', base + '.split', { type: 'number' }),
-            r.type === 'node' ? field('Custom key (optional)', base + '.customKey') : null,
-            r.type === 'node' ? field('Custom value (optional)', base + '.customValue') : null,
-          ].filter(Boolean)),
-        ]);
-        recipsEl.appendChild(item);
-      });
-      updateTotal();
-    }
-    function updateTotal() {
-      var t = 0; m.value.recipients.forEach(function (r) { t += parseInt(r.split, 10) || 0; });
-      var need = 100 - pTotal();
-      if (!m.value.recipients.length) { totalEl.textContent = 'No payment recipients: your feed will have no payment block. This section is optional.'; totalEl.className = 'pfg-total'; return; }
-      totalEl.textContent = 'Your recipients total ' + t + '% of ' + need + '%' + (pTotal() ? ' (support for the developers takes ' + pTotal() + '%)' : '') + '.';
-      totalEl.className = 'pfg-total ' + (t === need ? 'pfg-good' : 'pfg-bad');
-    }
-    /* ---------- "Support the developers (optional)": editable split per configured recipient ---------- */
-    var supportEl = h('div', { class: 'pfg-support' });
-    function renderSupport() {
-      clear(supportEl);
-      if (!platform.length) return;
-      supportEl.appendChild(h('h4', { class: 'pfg-subhead', text: 'Support the developers (optional)' }));
-      supportEl.appendChild(h('p', { class: 'pfg-hint', text: 'These projects each get a small share of what is paid to your feed. Change a share, or set it to 0 to leave one out. They only apply once you have added your own payment recipient above.' }));
-      m.support.forEach(function (row, i) {
-        var p = platform.filter(function (x) { return String(x.address).toLowerCase() === String(row.address).toLowerCase(); })[0] || { name: row.address, address: row.address };
-        var id = 'pfg-support-' + i;
-        var inp = h('input', { id: id, type: 'number', min: '0', max: '99', step: '1', style: 'width:5em', 'aria-describedby': id + '-err' });
-        inp.value = row.split;
-        var err = h('div', { class: 'pfg-error', id: id + '-err' });
-        inp.addEventListener('input', function () { row.split = inp.value === '' ? '' : parseInt(inp.value, 10); updateTotal(); changed(); });
-        var wrap = h('div', { class: 'pfg-support-row' }, [h('div', { class: 'pfg-item-head' }, [
-          h('label', { for: id }, [h('strong', { text: p.name }), ' ', h('span', { class: 'pfg-hint pfg-mono', text: p.address })]),
-          h('span', {}, [inp, ' %']),
-        ]), err]);
-        fields['support.' + i + '.split'] = { wrap: wrap, err: err, input: inp };
-        supportEl.appendChild(wrap);
-      });
-    }
     /* releases */
     function copyText(t, done) { copyTextTo(h, t, done); }
     function roleChips(r) {
@@ -741,22 +689,6 @@
       })]),
     ], true);
 
-    /* receiving payment (below Releases, 2026-11-24) */
-    var lockNote = h('div', { class: 'pfg-note' }, [
-      'Payments are not supported when you sign in with a key kept in this browser. To set up payments, use a signer app or a browser extension.',
-    ]);
-    var payments = ctx.paymentsLocked ? section('Receiving payment', false, [lockNote]) : section('Receiving payment', false, [
-      h('p', { class: 'pfg-hint', text: 'Optional. Who receives value (streaming sats and boosts) sent to this feed. If you add anyone, the splits must add up to the total shown.' }),
-      h('div', { class: 'pfg-grid' }, [field('Payment method', 'value.method', { select: ['lnaddress', 'keysend'] }), field('Suggested amount', 'value.suggested', { hint: 'Plain decimal, for example 0.000033333.' })]),
-      recipsEl, totalEl,
-      h('div', { class: 'pfg-row' }, [btn('Add recipient', 'pfg-btn-small', function () {
-        if (m.value.recipients.length >= 10) return;
-        m.value.recipients.push(Core.emptyRecipient(0)); renderRecipients(); changed();
-      })]),
-      supportEl,
-    ]);
-    if (hosted && !ctx.paymentsLocked) payments.insertBefore(note('', 'Changing who gets paid needs a fresh approval from your signer when you save.'), payments.children[1]);
-
     /* actions */
     var actions = h('div', { class: 'pfg-row' });
     var saveBtn, dlBtn, cpBtn;
@@ -846,7 +778,6 @@
     function refresh() {
       var r = clean();
       showErrors(hosted && !hosted.id && !SLUG_RE.test(slug) ? r.errors.filter(function (e) { return e.path !== 'guid' && e.path !== 'feedUrl'; }) : r.errors);
-      updateTotal();
       clear(lintEl);
       var w = Core.lint(r.model);
       if (w.length) lintEl.appendChild(note('warn', h('ul', {}, w.map(function (t) { return h('li', { text: t }); }))));
@@ -974,8 +905,8 @@
     if (hosted && hosted.status && hosted.status !== 'published') container.appendChild(note('warn', 'Status: ' + hosted.status + '. This feed is not public.'));
     kept.forEach(function (n) { container.appendChild(n); });
     buildSteps();
-    [banner, summaryErr, stepsTop, basics, linksSection, releases, payments, lintEl, summaryErrBottom, bannerBottom, actions].forEach(function (n) { if (n) container.appendChild(n); });
-    renderRecipients(); renderSupport(); renderReleases(); autoSlug(); refresh();
+    [banner, summaryErr, stepsTop, basics, linksSection, releases, lintEl, summaryErrBottom, bannerBottom, actions].forEach(function (n) { if (n) container.appendChild(n); });
+    renderReleases(); autoSlug(); refresh();
     dirty = false; // nothing to lose yet
 
     /* ---------- new hosted feed: start from the signed-in Nostr profile ---------- */
@@ -996,7 +927,7 @@
       if (gotNpub) changed(true);
       if (!ctx.host.fetchProfile) return;
       // Hide the form until the profile has loaded, so nothing is typed into a form that is about to be filled in.
-      var hideEls = [stepsTop, basics, linksSection, payments, releases, lintEl, summaryErrBottom, bannerBottom, actions].filter(Boolean);
+      var hideEls = [stepsTop, basics, linksSection, releases, lintEl, summaryErrBottom, bannerBottom, actions].filter(Boolean);
       var loadingEl = h('p', { class: 'pfg-loading', role: 'status', 'aria-live': 'polite', text: 'Loading your Nostr profile to fill in the form…' });
       var loaded = false;
       function reveal() {
@@ -1018,11 +949,6 @@
         if (fillIfEmpty('description', f.about)) filled.push('description');
         if (fillIfEmpty('link', f.website)) filled.push('website');
         if (fillIfEmpty('image', f.picture)) filled.push('image');
-        if (f.lud16 && m.value.recipients.length === 0) {
-          m.value.recipients.push({ name: f.name || 'Publisher', address: f.lud16, split: 100 - pTotal(), type: 'lnaddress' });
-          renderRecipients();
-          filled.push('Lightning address (see Payments)');
-        }
         if (profile && gotNpub) filled.push('npub');
         autoSlug();
         changed(true); dirty = wasDirty; // filled in by us, not edited by the user

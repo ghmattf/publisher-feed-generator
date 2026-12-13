@@ -30,9 +30,7 @@ ok($$('.pfg-pre').length === 0 && !/^Preview$/m.test($$('summary').map(e => e.te
 set('#pfg-f-title', ''); await tick();
 ok(/required/i.test($('#pfg-f-title-err').textContent), 'blank title -> inline error');
 click('Download XML'); await tick(); ok(dl.xml === null, 'download refused while invalid');
-set('#pfg-f-title', 'Phafe Records'); set('#pfg-f-value-recipients-0-split', '50'); await tick();
-ok(/must total \d+%/.test($$('.pfg-error, .pfg-note-bad, .pfg-total').map(e => e.textContent).join('') + $$('.pfg-note-bad').map(e => e.textContent).join('')) , 'recipient splits not matching the required total are reported');
-set('#pfg-f-value-recipients-0-split', '98'); await tick();
+set('#pfg-f-title', 'Phafe Records'); await tick();
 click('Download XML'); await tick();
 console.log('DBG', dl.name, !!dl.xml, dl.xml&&dl.xml.includes('foo:thing'), dl.xml&&dl.xml.includes('<title>Phafe Records</title>'), $$('.pfg-error').map(e=>e.textContent).filter(Boolean), $$('.pfg-note-bad').map(e=>e.textContent));
 ok(dl.xml && dl.xml.includes('<title>Phafe Records</title>') && dl.xml.includes('foo:thing') && dl.name === 'publisher.xml', 'valid download: edited title, preserved content, default filename when no feed URL');
@@ -61,9 +59,7 @@ ok($('#pfg-f-guid').value === w.PFGCore.guidForUrl('https://example.com/pub.xml'
   set('#pfg-f-title', 'No Pay'); set('#pfg-f-description', 'D'); set('#pfg-f-slug', 'no-pay-label'); set('#pfg-f-ownerEmail', 'a@b.co'); await tick();
   click('Save and publish'); await tick();
 ok(![...$('#c').querySelectorAll('h2')].some(e => e.textContent === 'New feed'), 'item 87: a new hosted feed has no "New feed" heading');
-  ok(s2 && s2.feed.value.recipients.length === 0, 'feed with no payments saves (client sends no recipients)');
-  click('Add recipient'); await tick(); click('Save'); await tick();
-  ok(/total/i.test($('#c').textContent) && /97%/.test($('#c').textContent), 'once a recipient is added, totals are enforced again (97% with the default support)');
+  ok(s2 && s2.feed.value.recipients.length === 0 && !$$('button').some(b => b.textContent === 'Add recipient') && !$$('.pfg-ftab').some(b => /payment/i.test(b.textContent)), 'a new feed saves with no payments, and there is no payments tab or Add recipient button (TODO 140)');
 }
   { const npubShown = () => [...$$('#c button')].some(b => b.textContent === 'Get your npub' && b.parentNode.style.display !== 'none');
     // signed in with a browser key even though the form was built without the lock (or before anyone signed in)
@@ -106,12 +102,12 @@ ok(![...$('#c').querySelectorAll('h2')].some(e => e.textContent === 'New feed'),
   w.PFGEditor.render($('#c'), { cfg, model: w.PFGCore.emptyModel({ defaults: cfg.defaults }), hosted: null, importNotes: [], saveDraft() {}, clearDraft() {}, back() {}, h, btn, note, clear });
   const secs = () => $$('section.pfg-section'), openOnes = () => secs().filter(d => !d.hidden).map(d => d.getAttribute('data-title'));
   const bars = () => $$('.pfg-ftabs'), stepsOf = bar => [...bar.querySelectorAll('[role="tab"]')], curStep = bar => stepsOf(bar).filter(t => t.getAttribute('aria-selected') === 'true').map(t => t.textContent).join();
-  ok(secs().map(d => d.getAttribute('data-title')).join() === 'Basics,Releases,Receiving payment' && openOnes().join() === 'Basics', 'screens: Basics, Releases, Receiving payment; only Basics is shown at first');
+  ok(secs().map(d => d.getAttribute('data-title')).join() === 'Basics,Releases' && openOnes().join() === 'Basics', 'screens: Basics, Releases; only Basics is shown at first');
   ok(bars().length === 1 && bars()[0].compareDocumentPosition(secs()[0]) & 4 && !$('.pfg-ftabs-bottom'), 'tabs: one row, above the screens; none at the bottom');
   { const css = require('fs').readFileSync(require('path').join(__dirname, '../plugin/assets/css/generator.css'), 'utf8');
     ok(/\.pfg-ftabs \{[^}]*position: sticky;[^}]*top: var\(--pfg-sticky-top, 0\)/.test(css) && !/ftabs-bottom/.test(css), 'tabs: the stylesheet keeps the tabs at the top of the screen while scrolling (sticky), with no bottom row');
     ok(bars()[0].parentNode === $('#c'), 'tabs: the row sits directly in the form, so it stays in view for the whole form'); }
-  ok(bars().every(b => stepsOf(b).map(li => li.textContent).join() === 'Basics,Releases,Receiving payment' && curStep(b) === 'Basics' && b.getAttribute('role') === 'tablist' && b.querySelectorAll('[aria-selected="true"]').length === 1 && stepsOf(b).every(t => t.getAttribute('role') === 'tab')), 'tabs: lists the three steps and marks Basics as the current one ');
+  ok(bars().every(b => stepsOf(b).map(li => li.textContent).join() === 'Basics,Releases' && curStep(b) === 'Basics' && b.getAttribute('role') === 'tablist' && b.querySelectorAll('[aria-selected="true"]').length === 1 && stepsOf(b).every(t => t.getAttribute('role') === 'tab')), 'tabs: lists the three steps and marks Basics as the current one ');
   ok(secs().every(d => !d.querySelector('.pfg-next, :scope > button')) && ![...$$('#c section button')].some(b => b.textContent === 'Next'), 'item 103: no Next / Back buttons inside the screens (the tabs do that)');
   const idxOf = d => secs().indexOf(d);
   const press = (d, label) => stepsOf(bars()[0])[idxOf(d) + (label === 'Next' ? 1 : -1)].click();
@@ -125,20 +121,19 @@ ok(![...$('#c').querySelectorAll('h2')].some(e => e.textContent === 'New feed'),
   set('#pfg-f-description', 'We make records.'); await tick();
   press(secs()[0], 'Next'); ok(openOnes().join() === 'Releases' && bars().every(b => curStep(b) === 'Releases'), 'Next shows the next screen and hides the one before, once Title and Description are filled in; both bars follow');
   press(secs()[1], 'Back'); ok(openOnes().join() === 'Basics' && bars().every(b => curStep(b) === 'Basics'), 'Back returns to the screen before');
-  step(bars()[0], 2).click(); await tick(); ok(openOnes().join() === 'Receiving payment' && bars().every(b => curStep(b) === 'Receiving payment'), 'a tab jumps to that screen');
-  step(bars()[0], 1).click(); await tick(); ok(openOnes().join() === 'Releases', 'a tab jumps back too');
+  step(bars()[0], 1).click(); await tick(); ok(openOnes().join() === 'Releases' && bars().every(b => curStep(b) === 'Releases'), 'a tab jumps to that screen');
+  step(bars()[0], 0).click(); await tick(); ok(openOnes().join() === 'Basics', 'a tab jumps back too');
   const scrolled = []; w.HTMLElement.prototype.scrollIntoView = function () { scrolled.push(this.className); };
-  press(secs()[1], 'Next'); ok(scrolled.pop() === 'pfg-ftabs' && openOnes().join() === 'Receiving payment', 'Next from Releases shows Receiving payment and scrolls to the top of the screen');
-  press(secs()[2], 'Back'); ok(openOnes().join() === 'Releases' && scrolled.pop() === 'pfg-ftabs', 'Back scrolls to the top as well');
-  press(secs()[1], 'Back'); press(secs()[0], 'Next'); ok(openOnes().length === 1, 'exactly one screen is shown at a time');
+  press(secs()[0], 'Next'); ok(scrolled.pop() === 'pfg-ftabs' && openOnes().join() === 'Releases', 'Next from Basics shows Releases and scrolls to the top of the screen');
+  press(secs()[1], 'Back'); ok(openOnes().join() === 'Basics' && scrolled.pop() === 'pfg-ftabs', 'Back scrolls to the top as well');
+  press(secs()[0], 'Next'); press(secs()[1], 'Back'); ok(openOnes().length === 1, 'exactly one screen is shown at a time');
   { // keyboard: Left / Right move between the tabs; the selected tab is the one in the tab order
     const key = (el, k) => el.dispatchEvent(new w.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
     press(secs()[1], 'Back'); // Basics
     key(stepsOf(bars()[0])[0], 'ArrowRight'); ok(openOnes().join() === 'Releases' && curStep(bars()[0]) === 'Releases', 'tabs: Right arrow shows the next screen');
-    key(stepsOf(bars()[0])[1], 'ArrowRight'); ok(openOnes().join() === 'Receiving payment', 'tabs: Right arrow works from the middle tab too');
-    key(stepsOf(bars()[0])[2], 'ArrowRight'); ok(openOnes().join() === 'Receiving payment', 'tabs: Right arrow on the last tab stays put');
-    key(stepsOf(bars()[0])[2], 'ArrowLeft'); ok(openOnes().join() === 'Releases', 'tabs: Left arrow shows the screen before');
-    ok(bars().every(b => stepsOf(b).map(t => t.tabIndex).join() === '-1,0,-1') && secs().every(d => d.getAttribute('role') === 'tabpanel' && d.getAttribute('aria-label') === d.getAttribute('data-title')), 'tabs: only the selected tab is in the tab order; each screen is a labelled tab panel');
+    key(stepsOf(bars()[0])[1], 'ArrowRight'); ok(openOnes().join() === 'Releases', 'tabs: Right arrow on the last tab stays put');
+    key(stepsOf(bars()[0])[1], 'ArrowLeft'); ok(openOnes().join() === 'Basics', 'tabs: Left arrow shows the screen before');
+    ok(bars().every(b => stepsOf(b).map(t => t.tabIndex).join() === '0,-1') && secs().every(d => d.getAttribute('role') === 'tabpanel' && d.getAttribute('aria-label') === d.getAttribute('data-title')), 'tabs: only the selected tab is in the tab order; each screen is a labelled tab panel');
   }
   set('#pfg-f-title', ''); click('Download XML'); await tick(); ok(openOnes().join() === 'Basics', 'a failed save/download shows the screen holding the first error');
   ok(!$$('label').some(l => l.textContent === 'Category') && !$('#pfg-f-category') && w.PFGCore.emptyModel({}).category === 'Music', 'Category is hidden and stays set to Music');
@@ -184,8 +179,8 @@ ok(![...$('#c').querySelectorAll('h2')].some(e => e.textContent === 'New feed'),
   set('#pfg-f-title', 'Acme'); set('#pfg-f-description', 'Desc'); set('#pfg-f-ownerEmail', 'a@b.co'); set('#pfg-f-link', 'not-a-url'); await tick();
   click('Save and publish'); await tick();
   ok(fixNotes().length === 2, 'message clearing: the message is shown at the top and again just above the buttons');
-  stepBtn(2).click(); await tick();
-  ok(fixNotes().length === 0 && !secs()[2].hidden, 'message clearing: moving to another screen clears it');
+  stepBtn(1).click(); await tick();
+  ok(fixNotes().length === 0 && !secs()[1].hidden, 'message clearing: moving to another screen clears it');
   set('#pfg-f-link', ''); await tick(); click('Save and publish'); await tick();
   const okNotes = () => [...$$('#c .pfg-note-ok')].filter(n => /Published at/.test(n.textContent));
   ok(okNotes().length === 0 && fixNotes().length === 0, 'item 102: a saved feed shows no "Published at" message');
@@ -262,14 +257,8 @@ let sent = null;
 const host = { createFeed: async (slug, feed) => { sent = { slug, feed }; return { id: 9, slug, status: 'published', url: cfg.feedBaseUrl + slug + '.xml' }; }, updateFeed: async () => ({}) };
 w.document.querySelector('#c').innerHTML = '';
 w.PFGEditor.render($('#c'), { cfg, model: withRel(w.PFGCore.emptyModel({ defaults: cfg.defaults, platformApplied: cfg.platform })), hosted: { id: null }, host, hostingOn: true, importNotes: [], saveDraft() {}, clearDraft() {}, back() {}, needSignIn() {}, h, btn, note, clear });
-ok(/optional/i.test($('.pfg-total').textContent), 'payments empty and optional by default');
-click('Add recipient'); await tick();
-ok([...$$('.pfg-subhead')].some(e => e.textContent === 'Support the developers (optional)') && $$('.pfg-locked').length === 0, 'support heading shown, nothing locked');
-ok([0, 1, 2].map(i => $('#pfg-support-' + i)).every(e => e && e.value === '1' && !e.disabled && !e.readOnly) && /Phafe\.com[\s\S]*musicindex\.org[\s\S]*Podcastindex\.org/.test($('.pfg-support').textContent), 'three support recipients (Phafe.com, musicindex.org, Podcastindex.org) default to an editable 1%');
-ok(/97%/.test($('.pfg-total').textContent) && /takes 3%/.test($('.pfg-total').textContent), 'recipient total target is 97%');
-set('#pfg-support-1', '0'); await tick(); ok(/of 98%/.test($('.pfg-total').textContent), 'setting a support share to 0 raises the target to 98%');
-set('#pfg-support-1', '1'); await tick();
-set('#pfg-f-title', 'Acme'); set('#pfg-f-description', 'Desc'); set('#pfg-f-ownerEmail', 'a@b.co'); set('#pfg-f-value-recipients-0-name', 'Acme'); set('#pfg-f-value-recipients-0-address', 'acme@getalby.com'); set('#pfg-f-value-recipients-0-split', '97');
+ok(!$('.pfg-total') && !$('.pfg-support') && ![...$$('button')].some(b => b.textContent === 'Add recipient'), 'no payment section at all (TODO 140)');
+set('#pfg-f-title', 'Acme'); set('#pfg-f-description', 'Desc'); set('#pfg-f-ownerEmail', 'a@b.co');
 ok($('#pfg-f-slug').value === 'acme', 'feed name made from the title as it is typed');
 ok(!$('#pfg-f-newFeedUrl'), 'hosted editor: no New feed URL field (it is the Move feed button in My feeds)');
 ok(![...$$('button')].some(b => b.textContent === 'Add person') && !$('#pfg-f-funding-url'), 'the People and Support link entries are gone from the editor');
@@ -284,7 +273,7 @@ set('#pfg-f-slug', 'acme-records'); set('#pfg-f-description', ''); await tick();
 click('Save and publish'); await tick();
 ok(!sent && scrolled2.pop() === 'pfg-f-description' && $$('section.pfg-section').filter(d => !d.hidden).map(d => d.getAttribute('data-title')).join() === 'Basics', 'Save with a missing Description opens Basics and scrolls to the first error');
 set('#pfg-f-description', 'Desc'); await tick(); click('Save and publish'); await tick();
-ok(sent && Array.isArray(sent.feed.support) && sent.feed.support.length === 3 && sent.feed.support.every(x => x.split === 1), 'support splits are sent with the feed');
+ok(sent && sent.feed.value.recipients.length === 0 && sent.feed.funding.url === '', 'no payment details are sent with the feed');
 ok(sent && sent.slug === 'acme-records' && sent.feed.feedUrl === cfg.feedBaseUrl + 'acme-records.xml' && sent.feed.guid === w.PFGCore.guidForUrl(cfg.feedBaseUrl + 'acme-records.xml'), 'hosted create sends slug with the flat feed address and its derived guid');
 ok(!/Published at/.test($('#c').textContent), 'item 102: no "Published at" message after saving');
 
@@ -307,8 +296,7 @@ ok($('label[for="pfg-f-image"]').textContent.trim() === 'Profile pic URL (square
   await setv('http://acme.example/logo.png'); }
 ok($('#pfg-f-link').value === 'http://acme.example' && $('#pfg-f-image').value === 'http://acme.example/logo.png', 'profile website and picture fill Website and Image URL (http allowed)');
 ok($('#pfg-f-npub').value === NPUB, 'signed-in npub fills Your npub');
-ok($('#pfg-f-value-recipients-0-address').value === 'acme@getalby.com' && $('#pfg-f-value-recipients-0-split').value === '97' && $('#pfg-f-value-recipients-0-name').value === 'Acme Records', 'lud16 becomes a lnaddress payment recipient taking the non-support share (97)');
-ok($$('section.pfg-section').find(d => d.getAttribute('data-title') === 'Receiving payment').hidden && /Lightning address/.test($('.pfg-note-ok').textContent), 'a profile Lightning address does not pull the Payments section open (the banner says it was filled)');
+ok(!$('#pfg-f-value-recipients-0-address') && !/Lightning address/.test($('#c').textContent), 'a profile Lightning address is ignored: no payment recipient is created');
 ok(/Filled in from your Nostr profile/.test($('.pfg-note-ok').textContent), 'banner says what was filled');
 ok(!/lud06|LNURL/i.test($('#c').textContent), 'lud06/LNURL is ignored');
 // typed values are never overwritten, even if the profile arrives later
@@ -375,7 +363,7 @@ ok($('#pfg-f-npub').value === '' && /cannot connect to a signer/.test($('#c').te
 {
   const host3 = { getSession: () => ({ kind: 'browser', pubkey: 'ab', npub: 'npub1x' }) };
   { $('#c').innerHTML = ''; w.PFGEditor.render($('#c'), { cfg, model: withRel(w.PFGCore.emptyModel({ defaults: cfg.defaults })), hosted: { id: null }, host: host3, hostingOn: true, paymentsLocked: true, importNotes: [], saveDraft() {}, clearDraft() {}, back() {}, needSignIn() {}, h, btn, note, clear });
-    ok(/Payments are not supported/.test($('#c').textContent) && ![...$$('#c a')].some(a => a.textContent === 'More...'), 'TODO 123: the payments note has no "More..." link'); }
+    ok(!/Payments are not supported/.test($('#c').textContent), 'TODO 140: there is no payments note any more'); }
 }
 // --- releases: existing ones start collapsed, only one is open at a time, the open one is scrolled to
 {
