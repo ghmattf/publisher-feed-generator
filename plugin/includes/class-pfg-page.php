@@ -286,8 +286,8 @@ class PFG_Page {
 	}
 
 	/**
-	 * Read each release's feed and work out its badge and artist. Keyed by lower-case release GUID. Cached for an hour
-	 * (five minutes when nothing could be read), and limited in time so a slow release feed cannot hold the page up.
+	 * Read each release's feed and work out its badge and artist. Keyed by lower-case release GUID. Cached for an hour when
+	 * all are confirmed, otherwise five minutes, and limited in time so a slow release feed cannot hold the page up.
 	 */
 	public static function compute_checks( $feed, $m ) {
 		$rels = array_slice( self::releases_of( $m ), 0, self::MAX_CHECK );
@@ -318,7 +318,14 @@ class PFG_Page {
 			}
 			$out[ $g ] = $res;
 		}
-		set_transient( $key, $out, $any || ! $rels ? self::TTL_CHECK : 300 );
+		// An hour only when every release is confirmed; otherwise five minutes, so a release owner's fix shows up soon.
+		$all_ok = $any;
+		foreach ( $out as $o ) {
+			if ( 'confirmed' !== $o['status'] ) {
+				$all_ok = false;
+			}
+		}
+		set_transient( $key, $out, $all_ok || ! $rels ? self::TTL_CHECK : 300 );
 		return $out;
 	}
 
