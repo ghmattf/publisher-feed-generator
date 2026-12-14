@@ -52,7 +52,7 @@
 .pfg-bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid var(--pfg-border); margin-bottom: 20px; }
 .pfg-app h1.pfg-bar-title { margin: 0; font-size: 1.4em; line-height: 1.25; font-weight: 600; color: inherit; }
 .pfg-bar-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.pfg-who { color: var(--pfg-muted); font-size: .9em; word-break: break-all; }
+.pfg-who { color: var(--pfg-muted); font-size: .9em; overflow-wrap: break-word; }
 .pfg-section { background: var(--pfg-surface); border: 1px solid var(--pfg-border); border-radius: var(--pfg-radius); padding: 16px; margin-bottom: 0; }
 .pfg-section[hidden] { display: none !important; }
 .pfg-next { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 8px; }
@@ -153,6 +153,11 @@ body.admin-bar .pfg-ftabs { top: var(--pfg-sticky-top, 32px); }
   .pfg-table td { display: block; border: 0; padding: 2px 0; }
 }
 
+/* wide screens: a theme usually caps the page column, so centre on the column and grow past it (computer screens only) */
+@media (min-width: 1100px) {
+  .pfg-app:not(.pfg-overlay) { width: min(1440px, calc(100vw - 48px)); max-width: none; margin-left: calc(50% - min(1440px, calc(100vw - 48px)) / 2); margin-right: 0; }
+}
+
 /* modal */
 /* .pfg-overlay also carries .pfg-app (it sits outside #pfg-app), so cancel that class's centring and width cap. */
 .pfg-overlay { max-width: none; margin: 0; position: fixed; inset: 0; z-index: 100000; background: rgba(0, 0, 0, .55); display: flex; align-items: flex-start; justify-content: center; overflow-y: auto; padding: 24px 16px; }
@@ -192,8 +197,8 @@ body.admin-bar .pfg-ftabs { top: var(--pfg-sticky-top, 32px); }
 
 /* phones (computer layout is not affected) */
 @media (max-width: 600px) {
-  /* full width: break out of the theme's content column (the page's own side padding comes from the theme) */
-  .pfg-app:not(.pfg-overlay) { width: 100vw; max-width: 100vw; margin-left: calc(50% - 50vw); margin-right: calc(50% - 50vw); padding-left: 8px; padding-right: 8px; border-radius: 0; }
+  /* phones: little side padding (the theme's own page padding is a theme setting) */
+  .pfg-app:not(.pfg-overlay) { padding-left: 4px; padding-right: 4px; border-radius: 0; }
   /* release heading: arrow, art and title on the first line; buttons and badge below */
   .pfg-rel-head { flex-wrap: wrap; }
   .pfg-rel-head .pfg-fold-title { flex: 1 1 0; }
