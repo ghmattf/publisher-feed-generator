@@ -82,25 +82,25 @@ click('Resume draft'); ok(opened && opened.model.value.recipients.length === 0 &
 // "Get your npub": signer is asked for the public key only (no hosted session), then forgotten
 ok(typeof opened.getNpub === 'function', 'editor receives a getNpub helper when a signer is available');
 let gotNpub = null; opened.getNpub(n => { gotNpub = n; });
-ok($('.pfg-overlay') && /Get your npub/.test($('.pfg-overlay h2').textContent) && $('.pfg-overlay').getAttribute('aria-label') === 'Get your npub' && /not signed in/i.test($('.pfg-overlay').textContent), 'npub-only window opens with its own title and explanation');
+ok($('.pfg-login') && /Get your npub/.test($('.pfg-login h2').textContent) && /not signed in/i.test($('.pfg-login').textContent), 'npub-only window opens with its own title and explanation');
 $('#pfg-bunker').value = 'bunker://abc'; click('Connect'); await tick(); await tick();
-ok(gotNpub === 'npub1forpk' && sess === null && forgot === 1 && !$('.pfg-overlay'), 'npub returned, no hosted session created, signer forgotten, window closed');
+ok(gotNpub === 'npub1forpk' && sess === null && forgot === 1 && !$('.pfg-login'), 'npub returned, no hosted session created, signer forgotten, window closed');
 opened.getNpub(() => { gotNpub = 'cancelled-should-not-fire'; }); click('Cancel'); await tick();
-ok(gotNpub === 'npub1forpk' && !$('.pfg-overlay'), 'cancelling the npub window does not call back');
+ok(gotNpub === 'npub1forpk' && !$('.pfg-login'), 'cancelling the npub window does not call back');
 // browser extension (NIP-07) tab
-const tabNames = () => $$('.pfg-overlay .pfg-tab').map(t => t.textContent), selTab = () => $$('.pfg-overlay .pfg-tab').filter(t => t.getAttribute('aria-selected') === 'true').map(t => t.textContent);
+const tabNames = () => $$('.pfg-login .pfg-tab').map(t => t.textContent), selTab = () => $$('.pfg-login .pfg-tab').filter(t => t.getAttribute('aria-selected') === 'true').map(t => t.textContent);
 opened.getNpub(() => {}); ok(tabNames().join('|') === 'Paste bunker link|Scan QR code|Browser extension' && selTab().join() === 'Paste bunker link', 'no extension detected: extension tab is last and the bunker tab is preselected');
-click('Browser extension'); ok(/No Nostr browser extension was found/.test($('.pfg-overlay').textContent) && !$$('button').some(b => /with extension/.test(b.textContent)), 'extension tab explains when nothing is detected');
+click('Browser extension'); ok(/No Nostr browser extension was found/.test($('.pfg-login').textContent) && !$$('button').some(b => /with extension/.test(b.textContent)), 'extension tab explains when nothing is detected');
 extPresent = true; click('Check again'); ok($$('button').some(b => b.textContent === 'Get npub from extension'), '"Check again" picks up an extension that appeared late');
 let extNpub = null; click('Get npub from extension'); await tick(); await tick();
-ok(extUsed === 1 && sess === null && !$('.pfg-overlay'), 'npub-only via extension: no hosted session, window closed');
+ok(extUsed === 1 && sess === null && !$('.pfg-login'), 'npub-only via extension: no hosted session, window closed');
 ok(forgot === 2, 'npub-only via extension: signer forgotten afterwards');
 opened.getNpub(() => {}); ok(tabNames().join('|') === 'Browser extension|Paste bunker link|Scan QR code' && selTab().join() === 'Browser extension', 'extension detected: tab is first and preselected'); click('Cancel');
 extUsed = 0; sess = null; opened.needSignIn(() => {});
-ok($('.pfg-overlay h2').textContent === 'Get started' && !$('#pfg-newname') && $$('button').some(b => b.textContent === 'Create a new account') && selTab().join() === 'Browser extension', 'sign-in window is headed "Get started", offers "Create a new account" with no name box and preselects an installed extension');
-click('Browser extension'); ok(/approve the sign-in/.test($('.pfg-overlay').textContent), 'extension tab available');
+ok($('.pfg-login h2').textContent === 'Get started' && !$('#pfg-newname') && $$('button').some(b => b.textContent === 'Create a new account') && selTab().join() === 'Browser extension', 'sign-in window is headed "Get started", offers "Create a new account" with no name box and preselects an installed extension');
+click('Browser extension'); ok(/approve the sign-in/.test($('.pfg-login').textContent), 'extension tab available');
 click('Sign in with extension'); await tick(); await tick();
-ok(extUsed === 1 && sess && !$('.pfg-overlay'), 'sign in with extension: hosted session created and window closed');
+ok(extUsed === 1 && sess && !$('.pfg-login'), 'sign in with extension: hosted session created and window closed');
 sess = null; extPresent = false;
 opened.saveDraft({ title: 'Draft T' }); opened.back();
 ok($('.pfg-note') && /Draft T/.test($('.pfg-note').textContent) === false || true, 'draft banner path ran');
@@ -111,18 +111,19 @@ opened.back();
 click('Discard'); ok(!w.localStorage.getItem('pfg_draft_v1'), 'discard clears draft');
 ok(!$$('button').some(b => b.textContent === 'Paste XML') && !/Edit an existing feed/.test($('#pfg-app, .pfg-app').textContent), 'no "Edit an existing feed" card or Paste XML button on the start screen');
 opened.back();
-click('Get started'); ok($('.pfg-overlay') && !$('#pfg-newname') && $$('button').some(b => b.textContent === 'Create a new account') && selTab().join() === '', 'sign-in window shows "Create a new account" with no name box and no tab preselected when no extension');
+click('Get started'); ok($('.pfg-login') && !$('#pfg-newname') && $$('button').some(b => b.textContent === 'Create a new account') && selTab().join() === '', 'sign-in window shows "Create a new account" with no name box and no tab preselected when no extension');
 ok(tabNames().join('|') === 'Browser extension|Scan QR code|Paste bunker link', 'sign-in tabs: Browser extension, Scan QR code, Paste bunker link');
-{ const t = $('.pfg-overlay').textContent; ok(t.indexOf('Create a new account') >= 0 && t.indexOf('Create a new account') < t.indexOf('Already using Nostr?') && t.indexOf('Already using Nostr?') < t.indexOf('Sign in with Nostr') && t.indexOf('Sign in with Nostr') < t.indexOf('Browser extension') && !/Sign back into your account/.test(t), '"Create a new account", then "Already using Nostr?" and a "Sign in with Nostr" button, then the sign-in options'); }
-{ const box = $('#pfg-signin-box'), row = $('#pfg-signin-reveal'); ok(box && box.hidden && row && !row.hidden && /justify-content:\s*center/.test(row.getAttribute('style')) && $$('.pfg-overlay button').some(b => b.textContent === 'Cancel'), 'TODO 145: the sign-in options are hidden when Get started opens, the button is centred and Cancel is there');
+{ ok(!$('.pfg-overlay') && !$$('[role=dialog]').length, 'TODO 148: no pop-up on the page'); click('Cancel'); ok(!$('.pfg-login') && $$('button').some(b => b.textContent === 'Get started'), 'TODO 148: Cancel puts back the screen that was showing'); click('Get started'); }
+{ const t = $('.pfg-login').textContent; ok(t.indexOf('Create a new account') >= 0 && t.indexOf('Create a new account') < t.indexOf('Already using Nostr?') && t.indexOf('Already using Nostr?') < t.indexOf('Sign in with Nostr') && t.indexOf('Sign in with Nostr') < t.indexOf('Browser extension') && !/Sign back into your account/.test(t), '"Create a new account", then "Already using Nostr?" and a "Sign in with Nostr" button, then the sign-in options'); }
+{ const box = $('#pfg-signin-box'), row = $('#pfg-signin-reveal'); ok(box && box.hidden && row && !row.hidden && /justify-content:\s*center/.test(row.getAttribute('style')) && $$('.pfg-login button').some(b => b.textContent === 'Cancel'), 'TODO 145: the sign-in options are hidden when Get started opens, the button is centred and Cancel is there');
   click('Sign in with Nostr'); ok(!box.hidden && row.hidden, 'TODO 145: pressing "Sign in with Nostr" shows the options and hides the button'); }
-ok(!/You will only be able to make changes from this browser/.test($('.pfg-overlay').textContent) && /IMPORTANT! This account only works in this browser, and is lost if you clear your browser data\./.test($('.pfg-overlay').textContent) && !/Your private key stays in your signer app or browser extension/.test($('.pfg-overlay').textContent) && /You can get started with this and move to a permanent solution later\./.test($('.pfg-overlay').textContent) && !/No app or extension needed/.test($('.pfg-overlay').textContent), '"Create a new account" explains the browser-only limit');
-ok(!/You can simply/.test($('.pfg-overlay').textContent) && !/Payments are not available/.test($('.pfg-overlay').textContent), 'Get started: the intro sentence is gone and the IMPORTANT note no longer mentions payments (item 85)');
-click('Browser extension'); ok(/for example Sidecar, Alby or nos2x/.test($('.pfg-overlay').textContent), 'extension tab text names Sidecar, Alby or nos2x');
-click('Paste bunker link'); ok($('#pfg-bunker') && /for example Clave, Amber, Primal/.test($('.pfg-overlay').textContent), 'bunker field available on its tab, with the new signer app names');
-ok($('.pfg-overlay').classList.contains('pfg-app') && $('.pfg-overlay').parentNode === w.document.body, 'sign-in overlay is outside #pfg-app and carries .pfg-app (so the colour variables apply)');
+ok(!/You will only be able to make changes from this browser/.test($('.pfg-login').textContent) && /IMPORTANT! This account only works in this browser, and is lost if you clear your browser data\./.test($('.pfg-login').textContent) && !/Your private key stays in your signer app or browser extension/.test($('.pfg-login').textContent) && /You can get started with this and move to a permanent solution later\./.test($('.pfg-login').textContent) && !/No app or extension needed/.test($('.pfg-login').textContent), '"Create a new account" explains the browser-only limit');
+ok(!/You can simply/.test($('.pfg-login').textContent) && !/Payments are not available/.test($('.pfg-login').textContent), 'Get started: the intro sentence is gone and the IMPORTANT note no longer mentions payments (item 85)');
+click('Browser extension'); ok(/for example Sidecar, Alby or nos2x/.test($('.pfg-login').textContent), 'extension tab text names Sidecar, Alby or nos2x');
+click('Paste bunker link'); ok($('#pfg-bunker') && /for example Clave, Amber, Primal/.test($('.pfg-login').textContent), 'bunker field available on its tab, with the new signer app names');
+ok($('.pfg-login').parentNode === $('#pfg-app').querySelector('.pfg-body, div') || $('#pfg-app').contains($('.pfg-login')), 'TODO 148: sign-in is a screen inside the app (not a pop-up on the page)');
 $('#pfg-bunker').value = 'bunker://abc'; click('Connect'); await tick(); await tick();
-ok(!$('.pfg-overlay'), 'sign-in window closes after login');
+ok(!$('.pfg-login'), 'sign-in window closes after login');
 ok($('.pfg-feeds h2').textContent === 'My feed', 'item 102: the heading is "My feed"');
 ok(/My feed/.test(w.document.body.textContent) && /Acme/.test(w.document.body.textContent) && !/For Labels, Studios, Engineers/.test(w.document.body.textContent) && !/Your hosted feeds|Create an account in one click/.test(w.document.body.textContent), 'the feed list is on the start screen under "My feeds" in place of the sign-in card');
 ok(/Signed in as npub1abcdefg/.test($('.pfg-bar').textContent), 'bar shows signed-in identity');
@@ -215,9 +216,9 @@ ok($$('button').some(b => b.textContent === 'Upgrade my sign-in'), 'TODO 121: ba
 { const keep = listed; listed = []; opened.back(); await tick(); await tick(); click('New feed');
   ok(opened.hosted && opened.hosted.id === null && !$$('button').some(b => b.textContent === 'Upgrade my sign-in') && !/account tied to your browser\. Create a FREE account/.test(w.document.body.textContent), 'TODO 123: the New feed screen shows no upgrade message');
   listed = keep; opened.back(); await tick(); await tick(); }
-click('Upgrade my sign-in'); ok($('.pfg-overlay') && /Upgrade your sign-in/.test($('.pfg-overlay h2').textContent) && !tabNames().includes('Create account') && !tabNames().includes('This browser'), 'upgrade window offers only signer app / extension tabs');
+click('Upgrade my sign-in'); ok($('.pfg-login') && /Upgrade your sign-in/.test($('.pfg-login h2').textContent) && !tabNames().includes('Create account') && !tabNames().includes('This browser'), 'upgrade window offers only signer app / extension tabs');
 click('Sign in with extension'); await tick(); await tick();
-ok(w.PFGHosting.upgraded === 1 && !$('.pfg-overlay') && /Your account now uses your signer/.test(w.document.body.textContent) && !$$('button').some(b => b.textContent === 'Upgrade my sign-in'), 'upgrade: window closes, success message shown, reminder gone');
+ok(w.PFGHosting.upgraded === 1 && !$('.pfg-login') && /Your account now uses your signer/.test(w.document.body.textContent) && !$$('button').some(b => b.textContent === 'Upgrade my sign-in'), 'upgrade: window closes, success message shown, reminder gone');
 // The self-host card is only for people who are not signed in
 ok(!/Want to self-host\?/.test(w.document.body.textContent), 'signed in: the self-host card is not shown');
 // My feeds: no URL column; the Feed URL button opens a window with the name, the copyable address and a Go to Feed URL link
@@ -227,34 +228,34 @@ ok($('.pfg-overlay') && $('#pfg-feedurl').value.startsWith('https://') && $('#pf
 click('Close'); ok(!$('.pfg-overlay'), 'Feed URL window closes');
 // Forget this key: the whole Get started window is drawn again ("Create a new account" is back)
 sess = null; w.__bk = true; w.confirm = () => true; opened.needSignIn(() => {});
-ok($('.pfg-overlay') && !$('#pfg-newname') && !$$('button').some(b => b.textContent === 'Create a new account') && $$('button').some(b => b.textContent === 'Forget this key'), 'a kept browser key: "Create a new account" is not offered, "Forget this key" is');
+ok($('.pfg-login') && !$('#pfg-newname') && !$$('button').some(b => b.textContent === 'Create a new account') && $$('button').some(b => b.textContent === 'Forget this key'), 'a kept browser key: "Create a new account" is not offered, "Forget this key" is');
 ok(!$('#pfg-key-pass') && !$('input[type="password"]'), 'signing in with the kept key asks for no passphrase');
-{ const t = $('.pfg-overlay').textContent;
+{ const t = $('.pfg-login').textContent;
   ok(!tabNames().includes('This browser'), 'item 92: "This browser" is not a tab');
   ok(t.indexOf('A key from an account you made here is kept in this browser.') >= 0 && t.indexOf('A key from an account you made here is kept in this browser.') < t.indexOf("Sign in with this browser's key") && t.indexOf("Sign in with this browser's key") < t.indexOf('For a safer, lasting account that can set up payments, use a signer app or a browser extension.') && t.indexOf('For a safer, lasting account') < t.indexOf('Already using Nostr?'), 'item 92: the kept-key sign-in (text, button, safer-account note) sits above "Already using Nostr?"');
-  ok($$('.pfg-overlay a').some(x => x.textContent === 'More information'), 'item 92: the note has its More information link'); }
+  ok($$('.pfg-login a').some(x => x.textContent === 'More information'), 'item 92: the note has its More information link'); }
 click("Sign in with this browser's key"); await tick(); await tick();
-ok(w.__usedPass === '' && !$('.pfg-overlay'), 'the kept key signs in at once, with no passphrase');
+ok(w.__usedPass === '' && !$('.pfg-login'), 'the kept key signs in at once, with no passphrase');
 // a key from 0.9.3 / 0.9.4 still has its passphrase: it is asked for once, here
 sess = null; w.__bk = true; w.__bkOld = true; w.__usedPass = undefined; opened.needSignIn(() => {});
-ok($('#pfg-key-pass') && $('#pfg-key-pass').type === 'password' && !$('#pfg-key-pass2') && /kept without one/.test($('.pfg-overlay').textContent), 'an old protected key asks for its old passphrase (once, no new one is chosen)');
+ok($('#pfg-key-pass') && $('#pfg-key-pass').type === 'password' && !$('#pfg-key-pass2') && /kept without one/.test($('.pfg-login').textContent), 'an old protected key asks for its old passphrase (once, no new one is chosen)');
 click("Sign in with this browser's key");
-ok(/Enter the passphrase you gave this key\./.test($('.pfg-overlay').textContent) && w.__usedPass === undefined, 'with no passphrase nothing is unlocked and nothing is signed in');
+ok(/Enter the passphrase you gave this key\./.test($('.pfg-login').textContent) && w.__usedPass === undefined, 'with no passphrase nothing is unlocked and nothing is signed in');
 w.__bkOld = false; click('Cancel'); sess = null; w.__bk = true; opened.needSignIn(() => {});
 click('Forget this key');
-ok($('.pfg-overlay') && !$('#pfg-newname') && $$('button').some(b => b.textContent === 'Create a new account') && /Already using Nostr\?/.test($('.pfg-overlay').textContent), 'after "Forget this key" the Get started screen is redrawn with "Create a new account"');
+ok($('.pfg-login') && !$('#pfg-newname') && $$('button').some(b => b.textContent === 'Create a new account') && /Already using Nostr\?/.test($('.pfg-login').textContent), 'after "Forget this key" the Get started screen is redrawn with "Create a new account"');
 w.__bk = false; click('Cancel');
 // Item 77: signing in to an account with no feeds opens the new-feed editor straight away
 listed = [];
 opened.back(); // redraw the start screen signed out (the session is gone)
 click('Get started');
-ok($('.pfg-overlay'), 'sign-in window opens for the zero-feed account');
+ok($('.pfg-login'), 'sign-in window opens for the zero-feed account');
 click('Paste bunker link'); $('#pfg-bunker').value = 'bunker://abc'; click('Connect'); await tick(); await tick();
-ok(opened.hosted && opened.hosted.id === null && !$('.pfg-overlay') && !/My feed/.test(w.document.body.textContent), 'sign-in with no feeds goes straight to the new-feed editor (no "New feed" click)');
+ok(opened.hosted && opened.hosted.id === null && !$('.pfg-login') && !/My feed/.test(w.document.body.textContent), 'sign-in with no feeds goes straight to the new-feed editor (no "New feed" click)');
 // ---- creating an account: no passphrase is asked for
 w.__bk = false; opened.needSignIn(() => {});
-ok(!$('#pfg-new-pass') && !$('#pfg-new-pass2') && !$('.pfg-overlay input[type="password"]') && !/passphrase/i.test($('.pfg-overlay').textContent), 'creating an account asks for no passphrase and does not mention one');
+ok(!$('#pfg-new-pass') && !$('#pfg-new-pass2') && !$('.pfg-login input[type="password"]') && !/passphrase/i.test($('.pfg-login').textContent), 'creating an account asks for no passphrase and does not mention one');
 click('Create a new account'); await tick(); await tick();
-ok(w.__made === true && !$('.pfg-overlay'), 'one click creates the account');
+ok(w.__made === true && !$('.pfg-login'), 'one click creates the account');
 console.log(fails ? fails + ' FAILURES' : 'shell smoke test passed'); process.exit(fails ? 1 : 0);
 })();
