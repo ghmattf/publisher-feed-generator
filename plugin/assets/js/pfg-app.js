@@ -102,7 +102,7 @@
   })();
 
   function renderBar() {
-    creditEl.hidden = kindEl.hidden = (view === 'kind'); // TODO 146: no "Congratulations" or "Upgrade my sign-in" on "Who is this feed for?"
+    creditEl.hidden = (view === 'kind'); kindEl.hidden = (view === 'kind' || view === 'login'); // TODO 146: no "Congratulations" or "Upgrade my sign-in" on "Who is this feed for?"
     clear(barEl);
     var s = hostingOn ? Host.getSession() : null;
     barEl.appendChild(h('h1', { class: 'pfg-bar-title', text: 'Get your music credits linked!' }));
@@ -588,16 +588,19 @@
     var attempt = null, closed = false;
     var status = h('div', { 'aria-live': 'polite' });
     var panel = h('div');
-    // The overlay is attached to <body>, outside #pfg-app, so it needs the app class to get the colour variables and base styles.
-    var overlay = h('div', { class: 'pfg-app pfg-overlay' + (root && root.classList.contains('pfg-light') ? ' pfg-light' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': npubOnly ? 'Get your npub' : 'Get started' });
-    var modal = h('div', { class: 'pfg-modal' });
-    overlay.appendChild(modal);
+    // TODO 148: sign-in is a screen like the others (not a pop-up). Cancel puts back the screen that was showing.
+    var modal = h('div', { class: 'pfg-login' });
+    var prevNode = bodyEl.firstChild, prevView = view;
 
     function close() {
       closed = true;
       if (attempt) { try { attempt.cancel(); } catch (e) { /* ignore */ } attempt = null; }
-      if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
       document.removeEventListener('keydown', onKey);
+      if (modal.parentNode === bodyEl) { // still showing: go back to where the person was
+        clear(bodyEl);
+        if (prevNode) bodyEl.appendChild(prevNode);
+        view = prevView; renderBar();
+      }
     }
     function onKey(ev) { if (ev.key === 'Escape') close(); }
     document.addEventListener('keydown', onKey);
@@ -714,23 +717,24 @@
       ? 'Connect your signer app or browser extension so we can read your public key (npub). You are not signed in and nothing is saved on this site. Your private key stays in your signer.'
       : '';
     if (intro) { modal.appendChild(h('p', { class: 'pfg-hint', text: intro })); }
-    if (newFirst) {
-      modal.appendChild(createBlock);
-      modal.appendChild(h('h3', { text: 'Already using Nostr?' }));
-    }
     // On the Get started screen the sign-in options stay hidden until "Sign in with Nostr" is pressed.
     var signinBox = h('div', { id: 'pfg-signin-box' }, [tabs, panel]);
     if (newFirst) {
+      // TODO 149: "Get started" (new account / this browser's key) and "Already using Nostr?" each sit on their own card.
       signinBox.hidden = true;
       var revealRow = h('div', { class: 'pfg-row', id: 'pfg-signin-reveal', style: 'justify-content:center; margin-top:10px' }, [
         btn('Sign in with Nostr', 'pfg-btn-primary', function () { revealRow.hidden = true; signinBox.hidden = false; }),
       ]);
-      modal.appendChild(revealRow);
+      modal.appendChild(h('div', { class: 'pfg-cards' }, [
+        h('div', { class: 'pfg-card', id: 'pfg-card-new' }, [createBlock]),
+        h('div', { class: 'pfg-card', id: 'pfg-card-nostr' }, [h('h3', { text: 'Already using Nostr?' }), revealRow, signinBox]),
+      ]));
+    } else {
+      modal.appendChild(signinBox);
     }
-    modal.appendChild(signinBox);
     modal.appendChild(status);
     modal.appendChild(h('div', { class: 'pfg-row', style: 'margin-top:12px' }, [btn('Cancel', '', close)]));
-    document.body.appendChild(overlay);
+    mount(modal, 'login');
     if (newFirst) { if (extFirst) { sel(tExt); tabExtension(); } } else if (extFirst) { sel(tExt); tabExtension(); } else { sel(tPaste); tabPaste(); }
   }
 

@@ -221,3 +221,9 @@ body.admin-bar .pfg-ftabs { top: var(--pfg-sticky-top, 32px); }
   .pfg-app .pfg-btn-small, .pfg-app .pfg-chip { min-height: 44px; }
   .pfg-app .pfg-arrow { min-width: 44px; min-height: 44px; }
 }
+
+/* sign-in screen (TODO 148): a normal screen, kept to a readable width */
+.pfg-login { max-width: 560px; margin: 0 auto; }
+.pfg-login .pfg-card p { color: var(--pfg-text); flex: none; }
+.pfg-login .pfg-card p.pfg-hint { color: var(--pfg-muted); }
+.pfg-login .pfg-card h3 { margin-top: 0; }
