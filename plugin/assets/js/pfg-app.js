@@ -717,20 +717,21 @@
       ? 'Connect your signer app or browser extension so we can read your public key (npub). You are not signed in and nothing is saved on this site. Your private key stays in your signer.'
       : '';
     if (intro) { modal.appendChild(h('p', { class: 'pfg-hint', text: intro })); }
-    if (newFirst) {
-      modal.appendChild(createBlock);
-      modal.appendChild(h('h3', { text: 'Already using Nostr?' }));
-    }
     // On the Get started screen the sign-in options stay hidden until "Sign in with Nostr" is pressed.
     var signinBox = h('div', { id: 'pfg-signin-box' }, [tabs, panel]);
     if (newFirst) {
+      // TODO 149: "Get started" (new account / this browser's key) and "Already using Nostr?" each sit on their own card.
       signinBox.hidden = true;
       var revealRow = h('div', { class: 'pfg-row', id: 'pfg-signin-reveal', style: 'justify-content:center; margin-top:10px' }, [
         btn('Sign in with Nostr', 'pfg-btn-primary', function () { revealRow.hidden = true; signinBox.hidden = false; }),
       ]);
-      modal.appendChild(revealRow);
+      modal.appendChild(h('div', { class: 'pfg-cards' }, [
+        h('div', { class: 'pfg-card', id: 'pfg-card-new' }, [createBlock]),
+        h('div', { class: 'pfg-card', id: 'pfg-card-nostr' }, [h('h3', { text: 'Already using Nostr?' }), revealRow, signinBox]),
+      ]));
+    } else {
+      modal.appendChild(signinBox);
     }
-    modal.appendChild(signinBox);
     modal.appendChild(status);
     modal.appendChild(h('div', { class: 'pfg-row', style: 'margin-top:12px' }, [btn('Cancel', '', close)]));
     mount(modal, 'login');
