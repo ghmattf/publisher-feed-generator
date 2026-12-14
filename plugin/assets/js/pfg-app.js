@@ -102,6 +102,7 @@
   })();
 
   function renderBar() {
+    creditEl.hidden = kindEl.hidden = (view === 'kind'); // TODO 146: no "Congratulations" or "Upgrade my sign-in" on "Who is this feed for?"
     clear(barEl);
     var s = hostingOn ? Host.getSession() : null;
     barEl.appendChild(h('h1', { class: 'pfg-bar-title', text: 'Get your music credits linked!' }));
@@ -685,7 +686,7 @@
         }),
       ]));
       createBlock.appendChild(h('p', { class: 'pfg-hint', style: 'margin-top:12px' }, ['For a safer, lasting account that can set up payments, use a signer app or a browser extension. ', moreInfoLink()]));
-      createBlock.appendChild(h('div', { class: 'pfg-row' }, [btn('Forget this key', 'pfg-btn-small pfg-btn-danger', function () {
+      createBlock.appendChild(h('div', { class: 'pfg-row', style: 'margin-bottom:24px' }, [btn('Forget this key', 'pfg-btn-small pfg-btn-danger', function () {
         if (window.confirm('Forget the key kept in this browser? You will not be able to sign in to that account again, and its feeds will be out of reach.')) { Host.forgetBrowserKey(); close(); openLogin(after, opts); }
       })]));
     } else {
@@ -716,10 +717,17 @@
     if (newFirst) {
       modal.appendChild(createBlock);
       modal.appendChild(h('h3', { text: 'Already using Nostr?' }));
-      modal.appendChild(h('p', { text: 'Sign back into your account' }));
     }
-    modal.appendChild(tabs);
-    modal.appendChild(panel);
+    // On the Get started screen the sign-in options stay hidden until "Sign in with Nostr" is pressed.
+    var signinBox = h('div', { id: 'pfg-signin-box' }, [tabs, panel]);
+    if (newFirst) {
+      signinBox.hidden = true;
+      var revealRow = h('div', { class: 'pfg-row', id: 'pfg-signin-reveal', style: 'justify-content:center; margin-top:10px' }, [
+        btn('Sign in with Nostr', 'pfg-btn-primary', function () { revealRow.hidden = true; signinBox.hidden = false; }),
+      ]);
+      modal.appendChild(revealRow);
+    }
+    modal.appendChild(signinBox);
     modal.appendChild(status);
     modal.appendChild(h('div', { class: 'pfg-row', style: 'margin-top:12px' }, [btn('Cancel', '', close)]));
     document.body.appendChild(overlay);

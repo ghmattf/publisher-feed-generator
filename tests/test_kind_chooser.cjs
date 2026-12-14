@@ -33,5 +33,13 @@ ok(opened && opened.hosted && opened.hosted.id === null && opened.model.kind ===
 opened.back(); await tick(); await tick();
 ok($$('button').some(b => b.textContent === 'New feed'), 'the zero-feed My feed screen offers New feed');
 click('New feed'); ok(/Who is this feed for\?/.test(w.document.body.textContent) && $$('.pfg-kind').length === 1, 'the New feed button asks who the feed is for as well');
+// TODO 146: no "Upgrade my sign-in" reminder on this screen, but it is there on the others
+sess = { npub: 'npub1abcdefghijklmnopqrstuvwxyz', csrf: 'c', feeds: [], kind: 'browser' };
+click('Back'); await tick();
+{ const b = () => $$('button').find(x => x.textContent === 'Upgrade my sign-in');
+  ok(b() && !b().closest('[hidden]'), 'TODO 146: the "Upgrade my sign-in" reminder shows on My feed');
+  click('New feed'); await tick();
+  ok(/Who is this feed for\?/.test(w.document.body.textContent) && b() && b().closest('[hidden]'), 'TODO 146: it is hidden on "Who is this feed for?"');
+  click('Back'); await tick(); ok(b() && !b().closest('[hidden]'), 'TODO 146: and it comes back on My feed'); }
 console.log(fails ? fails + ' FAILED' : 'all ok'); process.exit(fails ? 1 : 0);
 })();
