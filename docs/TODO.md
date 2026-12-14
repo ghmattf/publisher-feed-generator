@@ -56,3 +56,11 @@ Findings from the owner-requested security audit of 0.9.12. Do not implement unt
 
 144. ON HOLD (owner, 2026-12-14). Move the public page (the nicely presented list of releases for a feed) from /pubfeed/{slug}/ to /pfeeds/{slug}/. Not started; the owner said to hold off. Plan when resumed: new address used for "View my page" and share links; /pubfeed/{slug}/ stays and redirects to the new one so shared links (and person-feed credit links) keep working; flush rewrite rules once on upgrade (database version bump); check the page address does not clash with the /wp-content/pfeeds/ XML folder or the Cloudflare rules; update tests and docs.
 
+
+147. Owner to do (theme CSS, not plugin code; owner, 2026-12-14). Add in Appearance > Customize > Additional CSS. Phone only, so the computer layout is untouched.
+   (a) Hamburger hidden by rounded screen corners: applies to ALL pages on phones, so no body:has() limit:
+   @media (max-width: 600px) { header.wp-block-template-part { padding-left: max(14px, env(safe-area-inset-left)); padding-right: max(14px, env(safe-area-inset-right)); } }
+   If the menu does not move, use .wp-block-navigation__responsive-container-open with margin-left: 14px instead. The 14px is the "small amount to the right"; raise or lower it.
+   (b) Side space the theme leaves around the plugin page (only if it still shows): scope it to pages with the plugin so the rest of the site is unchanged:
+   @media (max-width: 600px) { body:has(#pfg-app) main, body:has(#pfg-app) .wp-block-post-content { padding-left: 0; padding-right: 0; } }
+   Check: the class names are the usual block-theme ones and were not checked against the phafe.com theme; if a rule does nothing, inspect the header on a phone and adjust the selector.
