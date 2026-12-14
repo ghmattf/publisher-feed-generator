@@ -102,6 +102,7 @@
   })();
 
   function renderBar() {
+    creditEl.hidden = kindEl.hidden = (view === 'kind'); // TODO 146: no "Congratulations" or "Upgrade my sign-in" on "Who is this feed for?"
     clear(barEl);
     var s = hostingOn ? Host.getSession() : null;
     barEl.appendChild(h('h1', { class: 'pfg-bar-title', text: 'Get your music credits linked!' }));

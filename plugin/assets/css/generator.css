@@ -16,7 +16,7 @@
   --pfg-radius: 8px;
   --pfg-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   box-sizing: border-box;
-  max-width: 960px;
+  max-width: 1440px;
   margin: 0 auto;
   padding: 0 16px;
   color: var(--pfg-text);
@@ -192,6 +192,8 @@ body.admin-bar .pfg-ftabs { top: var(--pfg-sticky-top, 32px); }
 
 /* phones (computer layout is not affected) */
 @media (max-width: 600px) {
+  /* full width: break out of the theme's content column (the page's own side padding comes from the theme) */
+  .pfg-app:not(.pfg-overlay) { width: 100vw; max-width: 100vw; margin-left: calc(50% - 50vw); margin-right: calc(50% - 50vw); padding-left: 8px; padding-right: 8px; border-radius: 0; }
   /* release heading: arrow, art and title on the first line; buttons and badge below */
   .pfg-rel-head { flex-wrap: wrap; }
   .pfg-rel-head .pfg-fold-title { flex: 1 1 0; }
