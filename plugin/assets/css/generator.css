@@ -153,9 +153,9 @@ body.admin-bar .pfg-ftabs { top: var(--pfg-sticky-top, 32px); }
   .pfg-table td { display: block; border: 0; padding: 2px 0; }
 }
 
-/* wide screens: a theme usually caps the page column, so centre on the column and grow past it (computer screens only; 1200px is the widest it goes) */
+/* wide screens: a theme usually caps the page column, so centre on the column and grow past it (computer screens only; 900px is the widest it goes) */
 @media (min-width: 1100px) {
-  .pfg-app:not(.pfg-overlay) { width: min(1200px, calc(100vw - 48px)); max-width: none; margin-left: calc(50% - min(1200px, calc(100vw - 48px)) / 2); margin-right: 0; }
+  .pfg-app:not(.pfg-overlay) { width: min(900px, calc(100vw - 48px)); max-width: none; margin-left: calc(50% - min(900px, calc(100vw - 48px)) / 2); margin-right: 0; }
 }
 
 /* modal */
@@ -198,7 +198,7 @@ body.admin-bar .pfg-ftabs { top: var(--pfg-sticky-top, 32px); }
 /* phones (computer layout is not affected) */
 @media (max-width: 600px) {
   /* phones: little side padding (the theme's own page padding is a theme setting) */
-  .pfg-app:not(.pfg-overlay) { padding-left: 2px; padding-right: 2px; border-radius: 0; }
+  .pfg-app:not(.pfg-overlay) { padding-left: 4px; padding-right: 4px; border-radius: 0; }
   /* release heading: arrow, art and title on the first line; buttons and badge below */
   .pfg-rel-head { flex-wrap: wrap; }
   .pfg-rel-head .pfg-fold-title { flex: 1 1 0; }
