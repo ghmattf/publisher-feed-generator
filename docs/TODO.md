@@ -70,9 +70,3 @@ Findings from the owner-requested security audit of 0.9.12. Do not implement unt
 151. "on a new feed or editing a feed, above the Next button section and any warning/errors, add a note that all details entered will be published publicly." (Owner, 2026-12-21.)
 
 152. "investigate how the person feed profile links function" (Owner, 2026-12-21.)
-
-157. 'Credit request page: "View their page" button should open in a new tab. also, add an icon to the button that hints that it will open in a new tab.' (Owner, 2026-12-21.)
-
-158. 'Credit request page: above the roles add "Roles for <name>:"' (Owner, 2026-12-21.)
-
-159. 'on the Credits tab: add a "Set" button to the bottom of the expanded release details section. the button should simply collapse the expanded release section' (Owner, 2026-12-21.)

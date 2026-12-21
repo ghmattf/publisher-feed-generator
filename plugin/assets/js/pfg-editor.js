@@ -649,6 +649,8 @@
           isPerson ? null : h('div', { class: 'pfg-field', hidden: !pop }, [h('span', { class: 'pfg-label', text: 'Your role on this release' }), roleChips(r), h('div', { class: 'pfg-hint', text: 'Pick every role that applies. The release feed must list the same roles.' }), h('div', { class: 'pfg-error', id: 'pfg-rel-err-' + i })]),
           isPerson ? h('div', { class: 'pfg-field', hidden: !pop }, [h('span', { class: 'pfg-label', text: 'Your role on this release' }), personRoleChips(r), h('div', { class: 'pfg-hint', text: 'Pick every role that applies. Nothing about roles is written to your feed: the release owner adds you to their feed, and My feed gives you the text to send them.' }), h('div', { class: 'pfg-error', id: 'pfg-rel-err-' + i })]) : null,
           h('div', { hidden: !pop }, [helpEl]),
+          // Credits screen: "Set" folds the release away once its roles are chosen.
+          isPerson && pop ? h('div', { class: 'pfg-row pfg-set-row' }, [btn('Set', 'pfg-btn-primary pfg-btn-small', function () { openRel = null; setFold(true); try { item.scrollIntoView({ block: 'nearest' }); } catch (e) { /* not essential */ } })]) : null,
         ]);
         var item = h('div', { class: 'pfg-item' }, [
           h('div', { class: 'pfg-item-head pfg-rel-head' }, [

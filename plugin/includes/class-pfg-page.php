@@ -455,7 +455,8 @@ class PFG_Page {
 		$b .= '<div class="wrap hero-in">';
 		$b .= $image ? '<img class="cover" src="' . esc_url( $image ) . '" alt="Profile picture of ' . esc_attr( $title ) . '" width="176" height="176">' : '<div class="cover ph" aria-hidden="true">' . esc_html( self::initial( $title ) ) . '</div>';
 		$b .= '<div class="hero-text"><p class="kicker">Credit request from</p><h1>' . esc_html( $title ) . '</h1>';
-		$b .= '<div class="actions"><a class="btn" href="' . esc_url( self::url( $slug ) ) . '">View their page</a></div></div></div></header><main class="wrap">';
+		$icon = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
+		$b   .= '<div class="actions"><a class="btn newtab" href="' . esc_url( self::url( $slug ) ) . '" target="_blank" rel="noopener" title="Opens in a new tab" aria-label="View their page (opens in a new tab)">View their page' . $icon . '</a></div></div></div></header><main class="wrap">';
 
 		$src = rest_url( 'pfg/v1/page/' . rawurlencode( $slug ) . '/releases' );
 		$src .= ( false === strpos( $src, '?' ) ? '?' : '&' ) . 'release=' . rawurlencode( $g );
@@ -465,7 +466,7 @@ class PFG_Page {
 		$b .= '<div class="rt"><span class="rt-t">' . esc_html( $rt ) . '</span><span class="rt-by">' . ( '' !== $chk['artist'] ? 'by ' . esc_html( $chk['artist'] ) : '' ) . '</span></div>';
 		if ( $roles ) { // one card per role, each with its own badge
 			$theirs = isset( $chk['roles'] ) ? $chk['roles'] : array();
-			$b     .= '<ul class="roles">';
+			$b     .= '<p class="roles-for">Roles for ' . esc_html( $title ) . ':</p><ul class="roles">';
 			foreach ( $roles as $role ) {
 				if ( $pending ) {
 					$badge = '<span class="badge wait">Checking…</span>';
@@ -706,7 +707,8 @@ h2{font-size:1.15rem;margin-bottom:12px}.count{font-weight:600;font-size:.85rem;
 .feedbox .btn{background:var(--chip);color:var(--chipfg);border-color:transparent}.feedbox .btn:hover{filter:brightness(.97)}
 .one{text-align:center}.solo{list-style:none;margin:0;padding:0}.solo .rel{display:flex;flex-direction:column;align-items:center}
 .solo .rel>.artlink{align-self:stretch;width:100%}.solo .art{width:325px;max-width:100%;margin:0 auto}.solo .art.ph{font-size:4.5rem}.solo .rel>.rt{margin-top:14px;font-size:1.15rem}
-.roles{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
+.newtab{gap:8px}.roles-for{margin-top:16px;font-weight:600;overflow-wrap:anywhere}
+.roles{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
 .role{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;max-width:100%;padding:8px 8px 8px 14px;background:var(--card);border:1px solid var(--line);border-radius:14px;font-weight:600}
 @media (max-width:640px) and (orientation:portrait){.solo .art{width:144px}.solo .art.ph{font-size:3.2rem}}
 .copyrow{margin-top:12px}pre.code{white-space:pre-wrap}pre.code code{word-break:normal}

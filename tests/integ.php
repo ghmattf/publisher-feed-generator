@@ -632,6 +632,8 @@ unset($_SERVER['HTTP_CF_CONNECTING_IP']); unset($_SERVER['REMOTE_ADDR']);
   ok(array_keys($d) === [$R1] && $d[$R1]['roles'] === ['label'] && end($GLOBALS['__trttl']) === 300, 'item 156: only the asked release is read, and a missing role is cached briefly');
   $pg = PFG_Page::render('detailsr', $R1)['html'];
   ok(preg_match('#data-role="label"><span>Label</span><span class="badge ok">Confirmed<#', $pg) && preg_match('#data-role="studio"><span>Studio</span><span class="badge bad">Not confirmed<#', $pg) && strpos($pg, '>Partial<') === false, 'item 156: each role has its own badge');
+  ok(preg_match('#<a class="btn newtab" href="[^"]*detailsr[^"]*" target="_blank" rel="noopener"[^>]*aria-label="View their page \(opens in a new tab\)">View their page<svg#', $pg) === 1, 'item 157: "View their page" opens in a new tab and has an icon');
+  ok(strpos($pg, '>Roles for Acme:</p><ul class="roles">') !== false, 'item 158: the roles are headed "Roles for <name>:"');
   $GLOBALS['__http'] = null;
   PFG_Storage::insert_feed(1, 'detailss', '55555553-2222-4333-8444-555555555555', $pm, 'suspended');
   ok(PFG_Storage::feed_url('detailss') && PFG_Page::render('detailss', $R1)['code'] === 404, 'item 148: a suspended feed shows no details');

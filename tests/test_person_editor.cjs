@@ -32,6 +32,12 @@ w.DOMParser = D.DOMParser; w.XMLSerializer = D.XMLSerializer;
   ok(/Your role on this release/.test($('#c').textContent) && $$('.pfg-chip').length === 2 && $$('.pfg-badge').length === 1 && /Not checked/.test($$('.pfg-badge')[0].textContent), 'person editor: no role chips; each credit shows a confirmation badge (not checked yet when unsaved)');
   $$('.pfg-chip').find(c => c.textContent === 'producer').click(); await tick();
   ok($$('.pfg-chip').find(c => c.textContent === 'producer').getAttribute('aria-pressed') === 'true', 'person editor: a role chip records the role on the release');
+  { const item = () => $('.pfg-item'), body = () => item().querySelector('.pfg-item-body'), arrow = () => item().querySelector('.pfg-arrow');
+    if (body().hidden) arrow().click();
+    const set1 = [...body().querySelectorAll('button')].find(b => b.textContent === 'Set');
+    ok(set1 && body().lastElementChild.contains(set1), 'item 159: "Set" is at the bottom of the expanded release');
+    set1.click(); ok(body().hidden && arrow().getAttribute('aria-expanded') === 'false', 'item 159: "Set" collapses the release');
+    arrow().click(); ok(!body().hidden && $$('.pfg-chip').find(c => c.textContent === 'producer').getAttribute('aria-pressed') === 'true', 'item 159: it opens again with the role still chosen'); }
   click('Download XML'); await tick();
   ok(dl.xml && /<podcast:medium>person<\/podcast:medium>/.test(dl.xml) && /<atom:link rel="me" href="https:\/\/bsky\.app\/profile\/jane\.example" \/>/.test(dl.xml) && /<podcast:remoteItem feedGuid="07adf84f[^>]*\/>/.test(dl.xml) && !/ rel="[a-z ]+" \/>\s*\n\s*<podcast:block/.test(dl.xml), 'person editor: the downloaded feed is a person feed with rel="me" links and a credit without roles');
 }
