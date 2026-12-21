@@ -70,3 +70,5 @@ Findings from the owner-requested security audit of 0.9.12. Do not implement unt
 151. "on a new feed or editing a feed, above the Next button section and any warning/errors, add a note that all details entered will be published publicly." (Owner, 2026-12-21.)
 
 152. "investigate how the person feed profile links function" (Owner, 2026-12-21.)
+
+160. 'on the "publisher/person feed for" page, add a share 'chain' icon to the button.' (Owner, 2026-12-21.)
