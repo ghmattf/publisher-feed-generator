@@ -591,6 +591,38 @@ unset($_SERVER['HTTP_CF_CONNECTING_IP']); unset($_SERVER['REMOTE_ADDR']);
 }
 
 
+// ---- TODO 148: the details page a release owner is sent to
+{
+  $G = '55555555-2222-4333-8444-555555555555'; $R1 = '47adf84f-c1fa-47a7-a121-0fb544e859bd'; $R2 = '57adf84f-c1fa-47a7-a121-0fb544e859bd';
+  $rel = fn($g, $extra) => array_merge(['feedGuid' => $g, 'feedUrl' => 'https://x.example/d.xml', 'title' => 'Night & "Day"', 'feedImg' => '', 'rel' => []], $extra);
+  $pm = ['title' => 'Acme <Records>', 'ownerEmail' => 'secret@acme.example', 'releases' => [$rel($R1, ['rel' => ['label', 'studio']])]];
+  $pid = PFG_Storage::insert_feed(1, 'details', $G, $pm, 'published');
+  $copied = function ($h) { preg_match('/data-copy="([^"]*)"/', $h, $x); return html_entity_decode($x[1] ?? '', ENT_QUOTES, 'UTF-8'); };
+  // the PHP text must match what the browser builds
+  $js = function ($fn, $args) { $core = __DIR__ . '/../plugin/assets/js/pfg-core.js';
+    return shell_exec('node -e ' . escapeshellarg('const C=require(process.argv[1]);process.stdout.write(C[process.argv[2]](...JSON.parse(process.argv[3])))') . ' ' . escapeshellarg($core) . ' ' . $fn . ' ' . escapeshellarg(json_encode($args))); };
+  $url = PFG_Storage::feed_url('details');
+  ok($pid > 0, 'item 148: test feed saved');
+  $r = PFG_Page::render('details', strtoupper($R1)); $h = $r['html'];
+  ok($r['code'] === 200 && $copied($h) === $js('snippetFor', [['guid' => $G, 'feedUrl' => $url, 'title' => 'Acme <Records>'], ['label', 'studio']]), 'item 148: the details page offers the same publisher text as the browser');
+  ok(strpos($h, 'Credit request from') !== false && strpos($h, 'Acme &lt;Records&gt;') !== false && strpos($h, '<Records>') === false && strpos($h, 'Night &amp; &quot;Day&quot;') !== false && strpos($h, 'noindex') !== false && strpos($h, 'secret@acme.example') === false, 'item 148: escaped, not indexed, no contact email');
+  $who = ['guid' => $G, 'feedUrl' => $url, 'title' => 'Jane & <Co>', 'link' => 'https://jane.example', 'image' => 'https://jane.example/j.png'];
+  $roles = ['mixing engineer', 'producer', 'not listed']; $groups = [];
+  foreach (PFG_Settings::person_roles() as $row) { $groups[$row['role']] = $row['group']; }
+  ok(PFG_Xml::person_snippet($who, $roles, $groups) === $js('personCreditSnippet', [$who, $roles, $groups]), 'item 148: the person text matches the browser, one tag per role');
+  PFG_Storage::insert_feed(1, 'detailsp', '55555551-2222-4333-8444-555555555555', ['kind' => 'person', 'title' => 'Jane Doe', 'releases' => [$rel($R1, ['roles' => ['producer']]), $rel($R2, ['roles' => []])]], 'published');
+  $r = PFG_Page::render('detailsp', $R1);
+  ok(PFG_Page::render('detailsp')['code'] === 200, 'item 148: the person test feed exists');
+  ok($r['code'] === 200 && strpos($copied($r['html']), '<podcast:person role="producer"') === 0 && strpos($r['html'], 'data-person="1"') !== false, 'item 148: a person feed gets person text');
+  $none = PFG_Page::render('detailsp', $R2);
+  ok($none['code'] === 404 && strpos($none['html'], 'Details not available') !== false && PFG_Page::render('details', $R2)['code'] === 404 && PFG_Page::render('details', '')['code'] === 404 && PFG_Page::render('nosuchfeed', $R1)['code'] === 404, 'item 148: no roles chosen, an unlisted release or an unknown feed gives 404');
+  $mid = PFG_Storage::insert_feed(1, 'detailsm', '55555552-2222-4333-8444-555555555555', ['newFeedUrl' => 'https://elsewhere.example/f.xml'] + $pm, 'published'); PFG_Storage::set_moved_at($mid, time());
+  ok(strpos($copied(PFG_Page::render('detailsm', $R1)['html']), 'feedUrl="https://elsewhere.example/f.xml"') !== false, 'item 148: a moved feed gives its new address');
+  PFG_Storage::insert_feed(1, 'detailss', '55555553-2222-4333-8444-555555555555', $pm, 'suspended');
+  ok(PFG_Storage::feed_url('detailss') && PFG_Page::render('detailss', $R1)['code'] === 404, 'item 148: a suspended feed shows no details');
+  if (getenv('PFG_SHOT_DIR')) { file_put_contents(getenv('PFG_SHOT_DIR') . '/details.html', PFG_Page::render('detailsp', $R1)['html']); }
+}
+
 // ---- TODO 106: release links, artist, confirmation badges
 {
   $OWN = '11111111-2222-4333-8444-555555555555'; $RG1 = '07adf84f-c1fa-47a7-a121-0fb544e859bd'; $RG2 = '17adf84f-c1fa-47a7-a121-0fb544e859bd'; $RG3 = '27adf84f-c1fa-47a7-a121-0fb544e859bd'; $RG4 = '37adf84f-c1fa-47a7-a121-0fb544e859bd';

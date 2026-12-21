@@ -87,22 +87,23 @@
     if (status === 'missing') return note('warn', 'This feed does not link back to yours yet. ' + where);
     return null;
   }
-  /** The message sent to the release owner: who is asking, and the text their feed needs. */
-  function detailsMessage(feed, r, txt, artist) {
-    var rel = (r.rel || []).join(', ');
-    if (feed.kind === 'person') {
-      var roles = (r.roles || []).join(', ');
-      return {
-        subject: 'Please credit ' + (feed.title || 'me') + (r.title ? ' on "' + r.title + '"' : ''),
-        body: 'Hello' + (artist ? ' ' + artist : '') + ',\n\nCould you credit ' + (feed.title || 'me') + (roles ? ' (' + roles + ')' : '') + ' on ' + (r.title ? '"' + r.title + '"' : 'your release')
-          + '? Please add this to your release feed:\n\n' + txt + '\n\nThanks!',
-      };
-    }
+  /** The address of the page showing what one release's owner needs ('' when the feed has no public page). */
+  function detailsUrl(feed, r) {
+    if (!feed.pageUrl || !Core.isUuid(r.feedGuid || '')) return '';
+    return feed.pageUrl + (feed.pageUrl.indexOf('?') < 0 ? '?' : '&') + 'release=' + encodeURIComponent(r.feedGuid);
+  }
+  /** The message sent to the release owner: who is asking, and the link to the details. */
+  function detailsMessage(feed, r, url, artist) {
+    var isP = feed.kind === 'person';
+    var roles = ((isP ? r.roles : r.rel) || []).join(', ');
+    var who = feed.title || (isP ? 'me' : 'I');
+    var release = r.title ? '"' + r.title + '"' : 'your release';
+    var suffix = roles ? ' (' + roles + ')' : '';
     return {
-      subject: 'Please link back to ' + (feed.title || 'my publisher feed') + (r.title ? ' from "' + r.title + '"' : ''),
+      subject: isP ? 'Please credit ' + who + (r.title ? ' on ' + release : '') : 'Please link back to ' + (feed.title || 'my publisher feed') + (r.title ? ' from ' + release : ''),
       body: 'Hello' + (artist ? ' ' + artist : '') + ',\n\n'
-        + (feed.title || 'I') + ' would like to be credited on ' + (r.title ? '"' + r.title + '"' : 'your release') + (rel ? ' (' + rel + ')' : '')
-        + '. Please add this to your release feed, so the link is confirmed both ways:\n\n' + txt + '\n\nThanks!',
+        + (isP ? 'Could you credit ' + who + suffix + ' on ' + release + '?' : who + ' would like to be credited on ' + release + suffix + '.')
+        + ' Everything you need is here:\n\n' + url + '\n\nThanks!',
     };
   }
   /** Share the details with the release owner: the device's share sheet when there is one, otherwise a new email. */
@@ -112,8 +113,8 @@
     try { if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) return true; } catch (e) { /* ignore */ }
     return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
   }
-  function sendDetailsTo(h, feed, r, txt, artist, say) {
-    var msg = detailsMessage(feed, r, txt, artist);
+  function sendDetailsTo(h, feed, r, url, artist, say) {
+    var msg = detailsMessage(feed, r, url, artist);
     function viaEmail() { // no share sheet here (a computer): copy the message and open the email app
       copyTextTo(h, msg.body, function () { say('The message was copied. Paste it into a message, or finish it in your email app.'); });
       try { window.location.href = 'mailto:?subject=' + encodeURIComponent(msg.subject) + '&body=' + encodeURIComponent(msg.body); } catch (e) { /* the copy above still worked */ }
@@ -126,7 +127,7 @@
   }
   /**
    * What the My feed list shows under a release: the status note, "Send details to ..." and "Show code" (the text, the code and
-   * "Copy text" stay hidden until "Show code"). `feed` is { guid, feedUrl, title }; `res` is the checkRelease result.
+   * "Copy text" stay hidden until "Show code"). `feed` is { guid, feedUrl, title, pageUrl }; `res` is the checkRelease result.
    */
   function releaseActions(ctx, feed, r, res, idx, badgeEl) {
     var h = ctx.h, btn = ctx.btn, note = ctx.note;
@@ -152,7 +153,8 @@
     var artist = (res.artist || '').trim();
     var oops = h('span', { class: 'pfg-hint', role: 'status' });
     var b = btn('Copy text', 'pfg-btn-small', function () { copyTextTo(h, txt, function () { b.textContent = 'Copied'; setTimeout(function () { b.textContent = 'Copy text'; }, 1500); }); });
-    var send = btn('Send details to ' + (artist || 'the release owner'), 'pfg-btn-small pfg-btn-primary', function () { sendDetailsTo(h, feed, r, txt, artist, function (t) { oops.textContent = t; }); });
+    var url = detailsUrl(feed, r); // no public page (the feed is not published): there is nothing to send a link to
+    var send = !url ? null : btn('Send details to ' + (artist || 'the release owner'), 'pfg-btn-small pfg-btn-primary', function () { sendDetailsTo(h, feed, r, url, artist, function (t) { oops.textContent = t; }); });
     var codeId = 'pfg-code-' + idx;
     var codeWrap = h('div', { id: codeId, hidden: true }, [h('div', { class: 'pfg-label', text: 'Text for the release owner to add to their feed' }), h('pre', { class: 'pfg-snippet', text: txt }), h('div', { class: 'pfg-row' }, [b])]);
     var codeBtn = btn('Show code', 'pfg-btn-small', function () {

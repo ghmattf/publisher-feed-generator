@@ -16,6 +16,7 @@ Add the shortcode `[publisher_feed_generator]` to any page.
 Anonymous mode (no login, nothing stored on your server):
 * Create a publisher feed from scratch, with no account, and download it.
 * Add releases with roles (label, studio, engineer, host, artist, ...). Paste a release feed's XML to fill in its details and check that it links back to the publisher. The page shows the exact text the release owner must add to their own feed.
+* For a hosted feed, "Send details" sends a release owner a link to a page with the text to add to their feed and a Copy button.
 * Feeds carry no payment details: value and funding tags are not written, and a feed that had them loses them the next time it is saved.
 * Search Music Index (api.musicindex.org) for a release, or paste a release feed's https address (or its XML), and the details are filled in for you. Lookups run on your server, need no account and are rate limited.
 * Download or copy the XML. Drafts are kept in the visitor's browser only.

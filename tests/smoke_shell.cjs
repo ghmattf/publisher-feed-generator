@@ -183,7 +183,7 @@ ok(!$$('button').some(b => b.textContent === 'New feed'), 'an account that alrea
     w.matchMedia = () => ({ matches: true });
     let shared = null; Object.defineProperty(w.navigator, 'share', { configurable: true, value: (d) => { shared = d; return Promise.resolve(); } });
     [...ex[1].querySelectorAll('button')].find(b => /^Send details/.test(b.textContent)).click(); await tick();
-    ok(shared && /Please link back to Acme/.test(shared.title) && /<podcast:remoteItem/.test(shared.text) && /producer/.test(shared.text), 'item 101: Send details shares the message with the code'); delete w.navigator.share;
+    ok(shared && /Please link back to Acme/.test(shared.title) && /producer/.test(shared.text) && shared.text.includes('https://phafe.com/pubfeed/acme/?release=22222222-2222-4222-8222-222222222222') && !/<podcast:/.test(shared.text), 'item 148: Send details shares a short message with the link, not the code'); delete w.navigator.share;
     ok(bt(ex[2]).join('|') === 'Send details to the release owner|Show code|Copy text' && !ex[2].querySelector('.pfg-note'), 'item 101: a release that could not be read still gets the buttons, without a status note');
     if (process.env.PFG_SHOT) { sb.click(); fs.writeFileSync(process.env.PFG_SHOT, $('.pfg-feeds').outerHTML); }
   }
