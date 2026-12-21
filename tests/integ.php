@@ -591,6 +591,55 @@ unset($_SERVER['HTTP_CF_CONNECTING_IP']); unset($_SERVER['REMOTE_ADDR']);
 }
 
 
+// ---- TODO 148: the details page a release owner is sent to
+{
+  $G = '55555555-2222-4333-8444-555555555555'; $R1 = '47adf84f-c1fa-47a7-a121-0fb544e859bd'; $R2 = '57adf84f-c1fa-47a7-a121-0fb544e859bd';
+  $rel = fn($g, $extra) => array_merge(['feedGuid' => $g, 'feedUrl' => 'https://x.example/d.xml', 'title' => 'Night & "Day"', 'feedImg' => '', 'rel' => []], $extra);
+  $pm = ['title' => 'Acme <Records>', 'ownerEmail' => 'secret@acme.example', 'releases' => [$rel($R1, ['rel' => ['label', 'studio']])]];
+  $pid = PFG_Storage::insert_feed(1, 'details', $G, $pm, 'published');
+  $copied = function ($h) { preg_match('/data-copy="([^"]*)"/', $h, $x); return html_entity_decode($x[1] ?? '', ENT_QUOTES, 'UTF-8'); };
+  // the PHP text must match what the browser builds
+  $js = function ($fn, $args) { $core = __DIR__ . '/../plugin/assets/js/pfg-core.js';
+    return shell_exec('node -e ' . escapeshellarg('const C=require(process.argv[1]);process.stdout.write(C[process.argv[2]](...JSON.parse(process.argv[3])))') . ' ' . escapeshellarg($core) . ' ' . $fn . ' ' . escapeshellarg(json_encode($args))); };
+  $url = PFG_Storage::feed_url('details');
+  ok($pid > 0, 'item 148: test feed saved');
+  $r = PFG_Page::render('details', strtoupper($R1)); $h = $r['html'];
+  ok($r['code'] === 200 && $copied($h) === $js('snippetFor', [['guid' => $G, 'feedUrl' => $url, 'title' => 'Acme <Records>'], ['label', 'studio']]), 'item 148: the details page offers the same publisher text as the browser');
+  ok(strpos($h, 'Credit request from') !== false && strpos($h, 'Acme &lt;Records&gt;') !== false && strpos($h, '<Records>') === false && strpos($h, 'Night &amp; &quot;Day&quot;') !== false && strpos($h, 'noindex') !== false && strpos($h, 'secret@acme.example') === false, 'item 148: escaped, not indexed, no contact email');
+  $who = ['guid' => $G, 'feedUrl' => $url, 'title' => 'Jane & <Co>', 'link' => 'https://jane.example', 'image' => 'https://jane.example/j.png'];
+  $roles = ['mixing engineer', 'producer', 'not listed']; $groups = [];
+  foreach (PFG_Settings::person_roles() as $row) { $groups[$row['role']] = $row['group']; }
+  ok(PFG_Xml::person_snippet($who, $roles, $groups) === $js('personCreditSnippet', [$who, $roles, $groups]), 'item 148: the person text matches the browser, one tag per role');
+  PFG_Storage::insert_feed(1, 'detailsp', '55555551-2222-4333-8444-555555555555', ['kind' => 'person', 'title' => 'Jane Doe', 'releases' => [$rel($R1, ['roles' => ['producer']]), $rel($R2, ['roles' => []])]], 'published');
+  $r = PFG_Page::render('detailsp', $R1);
+  ok(PFG_Page::render('detailsp')['code'] === 200, 'item 148: the person test feed exists');
+  ok($r['code'] === 200 && strpos($copied($r['html']), '<podcast:person role="producer"') === 0 && strpos($r['html'], 'data-role="producer"') !== false, 'item 148: a person feed gets person text');
+  $none = PFG_Page::render('detailsp', $R2);
+  ok($none['code'] === 404 && strpos($none['html'], 'Details not available') !== false && PFG_Page::render('details', $R2)['code'] === 404 && PFG_Page::render('details', '')['code'] === 404 && PFG_Page::render('nosuchfeed', $R1)['code'] === 404, 'item 148: no roles chosen, an unlisted release or an unknown feed gives 404');
+  $mid = PFG_Storage::insert_feed(1, 'detailsm', '55555552-2222-4333-8444-555555555555', ['newFeedUrl' => 'https://elsewhere.example/f.xml'] + $pm, 'published'); PFG_Storage::set_moved_at($mid, time());
+  ok(strpos($copied(PFG_Page::render('detailsm', $R1)['html']), 'feedUrl="https://elsewhere.example/f.xml"') !== false, 'item 148: a moved feed gives its new address');
+  // item 156: each role is checked on its own against the release feed
+  $rss = fn($x) => '<?xml version="1.0"?><rss version="2.0" xmlns:podcast="https://podcastindex.org/namespace/1.0"><channel><title>R</title>' . $x . '</channel></rss>';
+  $tag = fn($role) => '<podcast:person role="' . $role . '" feedGuid="55555551-2222-4333-8444-555555555555">Jane Doe</podcast:person>';
+  $two = PFG_Page::inspect_person_credit($rss($tag('Producer') . '<item>' . $tag('singer') . '</item>'), '55555551-2222-4333-8444-555555555555', '', 'Jane Doe');
+  ok($two['status'] === 'confirmed' && $two['roles'] === ['producer', 'singer'], 'item 156: person roles are collected from the album and the tracks');
+  $GLOBALS['__tr'] = []; $wpdb->query('DELETE FROM wp_pfg_limits');
+  PFG_Storage::insert_feed(1, 'detailsr', '55555554-2222-4333-8444-555555555555', ['title' => 'Acme', 'releases' => [$rel($R1, ['rel' => ['label', 'studio']]), $rel($R2, ['rel' => ['label']])]], 'published');
+  $GLOBALS['__http'] = fn($u, $a) => ['code' => 200, 'body' => $rss('<podcast:publisher><podcast:remoteItem medium="publisher" feedGuid="55555554-2222-4333-8444-555555555555" rel="label" /></podcast:publisher>')];
+  $pg = PFG_Page::render('detailsr', $R1)['html'];
+  ok(substr_count($pg, 'class="role"') === 2 && substr_count($pg, 'Checking…</span>') === 2 && strpos($pg, 'releases?release=' . $R1) !== false, 'item 156: a card per role, checked for this release only');
+  $q = new WP_REST_Request('GET', '/pfg/v1/page/detailsr/releases'); $q['slug'] = 'detailsr'; $q['release'] = $R1; $d = data(PFG_Page::route_releases($q))['releases'];
+  ok(array_keys($d) === [$R1] && $d[$R1]['roles'] === ['label'] && end($GLOBALS['__trttl']) === 300, 'item 156: only the asked release is read, and a missing role is cached briefly');
+  $pg = PFG_Page::render('detailsr', $R1)['html'];
+  ok(preg_match('#data-role="label"><span>Label</span><span class="badge ok">Confirmed<#', $pg) && preg_match('#data-role="studio"><span>Studio</span><span class="badge bad">Not confirmed<#', $pg) && strpos($pg, '>Partial<') === false, 'item 156: each role has its own badge');
+  ok(preg_match('#<a class="btn newtab" href="[^"]*detailsr[^"]*" target="_blank" rel="noopener"[^>]*aria-label="View their page \(opens in a new tab\)">View their page<svg#', $pg) === 1, 'item 157: "View their page" opens in a new tab and has an icon');
+  ok(strpos($pg, '>Roles for Acme:</p><ul class="roles">') !== false, 'item 158: the roles are headed "Roles for <name>:"');
+  $GLOBALS['__http'] = null;
+  PFG_Storage::insert_feed(1, 'detailss', '55555553-2222-4333-8444-555555555555', $pm, 'suspended');
+  ok(PFG_Storage::feed_url('detailss') && PFG_Page::render('detailss', $R1)['code'] === 404, 'item 148: a suspended feed shows no details');
+  if (getenv('PFG_SHOT_DIR')) { file_put_contents(getenv('PFG_SHOT_DIR') . '/details.html', PFG_Page::render('detailsp', $R1)['html']); file_put_contents(getenv('PFG_SHOT_DIR') . '/roles.html', PFG_Page::render('detailsr', $R1)['html']); }
+}
+
 // ---- TODO 106: release links, artist, confirmation badges
 {
   $OWN = '11111111-2222-4333-8444-555555555555'; $RG1 = '07adf84f-c1fa-47a7-a121-0fb544e859bd'; $RG2 = '17adf84f-c1fa-47a7-a121-0fb544e859bd'; $RG3 = '27adf84f-c1fa-47a7-a121-0fb544e859bd'; $RG4 = '37adf84f-c1fa-47a7-a121-0fb544e859bd';

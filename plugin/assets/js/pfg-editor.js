@@ -87,22 +87,23 @@
     if (status === 'missing') return note('warn', 'This feed does not link back to yours yet. ' + where);
     return null;
   }
-  /** The message sent to the release owner: who is asking, and the text their feed needs. */
-  function detailsMessage(feed, r, txt, artist) {
-    var rel = (r.rel || []).join(', ');
-    if (feed.kind === 'person') {
-      var roles = (r.roles || []).join(', ');
-      return {
-        subject: 'Please credit ' + (feed.title || 'me') + (r.title ? ' on "' + r.title + '"' : ''),
-        body: 'Hello' + (artist ? ' ' + artist : '') + ',\n\nCould you credit ' + (feed.title || 'me') + (roles ? ' (' + roles + ')' : '') + ' on ' + (r.title ? '"' + r.title + '"' : 'your release')
-          + '? Please add this to your release feed:\n\n' + txt + '\n\nThanks!',
-      };
-    }
+  /** The address of the page showing what one release's owner needs ('' when the feed has no public page). */
+  function detailsUrl(feed, r) {
+    if (!feed.pageUrl || !Core.isUuid(r.feedGuid || '')) return '';
+    return feed.pageUrl + (feed.pageUrl.indexOf('?') < 0 ? '?' : '&') + 'release=' + encodeURIComponent(r.feedGuid);
+  }
+  /** The message sent to the release owner: who is asking, and the link to the details. */
+  function detailsMessage(feed, r, url, artist) {
+    var isP = feed.kind === 'person';
+    var roles = ((isP ? r.roles : r.rel) || []).join(', ');
+    var who = feed.title || (isP ? 'me' : 'I');
+    var release = r.title ? '"' + r.title + '"' : 'your release';
+    var suffix = roles ? ' (' + roles + ')' : '';
     return {
-      subject: 'Please link back to ' + (feed.title || 'my publisher feed') + (r.title ? ' from "' + r.title + '"' : ''),
+      subject: isP ? 'Please credit ' + who + (r.title ? ' on ' + release : '') : 'Please link back to ' + (feed.title || 'my publisher feed') + (r.title ? ' from ' + release : ''),
       body: 'Hello' + (artist ? ' ' + artist : '') + ',\n\n'
-        + (feed.title || 'I') + ' would like to be credited on ' + (r.title ? '"' + r.title + '"' : 'your release') + (rel ? ' (' + rel + ')' : '')
-        + '. Please add this to your release feed, so the link is confirmed both ways:\n\n' + txt + '\n\nThanks!',
+        + (isP ? 'Could you credit ' + who + suffix + ' on ' + release + '?' : who + ' would like to be credited on ' + release + suffix + '.')
+        + ' Everything you need is here:\n\n' + url + '\n\nThanks!',
     };
   }
   /** Share the details with the release owner: the device's share sheet when there is one, otherwise a new email. */
@@ -112,8 +113,8 @@
     try { if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) return true; } catch (e) { /* ignore */ }
     return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
   }
-  function sendDetailsTo(h, feed, r, txt, artist, say) {
-    var msg = detailsMessage(feed, r, txt, artist);
+  function sendDetailsTo(h, feed, r, url, artist, say) {
+    var msg = detailsMessage(feed, r, url, artist);
     function viaEmail() { // no share sheet here (a computer): copy the message and open the email app
       copyTextTo(h, msg.body, function () { say('The message was copied. Paste it into a message, or finish it in your email app.'); });
       try { window.location.href = 'mailto:?subject=' + encodeURIComponent(msg.subject) + '&body=' + encodeURIComponent(msg.body); } catch (e) { /* the copy above still worked */ }
@@ -126,7 +127,7 @@
   }
   /**
    * What the My feed list shows under a release: the status note, "Send details to ..." and "Show code" (the text, the code and
-   * "Copy text" stay hidden until "Show code"). `feed` is { guid, feedUrl, title }; `res` is the checkRelease result.
+   * "Copy text" stay hidden until "Show code"). `feed` is { guid, feedUrl, title, pageUrl }; `res` is the checkRelease result.
    */
   function releaseActions(ctx, feed, r, res, idx, badgeEl) {
     var h = ctx.h, btn = ctx.btn, note = ctx.note;
@@ -151,16 +152,28 @@
     var txt = isP ? Core.personCreditSnippet(feed, r.roles, feed.groupOf) : Core.snippetFor({ guid: feed.guid, feedUrl: feed.feedUrl, title: feed.title }, r.rel);
     var artist = (res.artist || '').trim();
     var oops = h('span', { class: 'pfg-hint', role: 'status' });
-    var b = btn('Copy text', 'pfg-btn-small', function () { copyTextTo(h, txt, function () { b.textContent = 'Copied'; setTimeout(function () { b.textContent = 'Copy text'; }, 1500); }); });
-    var send = btn('Send details to ' + (artist || 'the release owner'), 'pfg-btn-small pfg-btn-primary', function () { sendDetailsTo(h, feed, r, txt, artist, function (t) { oops.textContent = t; }); });
-    var codeId = 'pfg-code-' + idx;
-    var codeWrap = h('div', { id: codeId, hidden: true }, [h('div', { class: 'pfg-label', text: 'Text for the release owner to add to their feed' }), h('pre', { class: 'pfg-snippet', text: txt }), h('div', { class: 'pfg-row' }, [b])]);
-    var codeBtn = btn('Show code', 'pfg-btn-small', function () {
-      var on = codeWrap.hidden; codeWrap.hidden = !on; codeBtn.textContent = on ? 'Hide code' : 'Show code'; codeBtn.setAttribute('aria-expanded', on ? 'true' : 'false');
-    });
-    codeBtn.setAttribute('aria-controls', codeId); codeBtn.setAttribute('aria-expanded', 'false');
-    box.appendChild(h('div', { class: 'pfg-row' }, [send, codeBtn, oops]));
-    box.appendChild(codeWrap);
+    var url = detailsUrl(feed, r); // no public page (the feed is not published): there is nothing to send a link to
+    var send = !url ? null : btn('Send details to ' + (artist || 'the release owner'), 'pfg-btn-small pfg-btn-primary', function () { sendDetailsTo(h, feed, r, url, artist, function (t) { oops.textContent = t; }); });
+    // "Show message" and "Show code" each open their own panel; opening one closes the other.
+    var panels = [];
+    function panel(what, idPrefix, label, text, copyLabel) {
+      var id = idPrefix + idx;
+      var copy = btn(copyLabel, 'pfg-btn-small', function () { copyTextTo(h, text, function () { copy.textContent = 'Copied'; setTimeout(function () { copy.textContent = copyLabel; }, 1500); }); });
+      var wrap = h('div', { id: id, hidden: true }, [h('div', { class: 'pfg-label', text: label }), h('pre', { class: 'pfg-snippet', text: text }), h('div', { class: 'pfg-row' }, [copy])]);
+      var toggle = btn('Show ' + what, 'pfg-btn-small', function () {
+        var open = wrap.hidden;
+        panels.forEach(function (p) { p.set(open && p.wrap === wrap); });
+      });
+      toggle.setAttribute('aria-controls', id); toggle.setAttribute('aria-expanded', 'false');
+      var p = { wrap: wrap, toggle: toggle, set: function (on) { wrap.hidden = !on; toggle.textContent = (on ? 'Hide ' : 'Show ') + what; toggle.setAttribute('aria-expanded', on ? 'true' : 'false'); } };
+      panels.push(p);
+      return p;
+    }
+    var msgPanel = url ? panel('message', 'pfg-msg-', 'Message for the release owner', detailsMessage(feed, r, url, artist).body, 'Copy message') : null;
+    var codePanel = panel('code', 'pfg-code-', 'Text for the release owner to add to their feed', txt, 'Copy text');
+    box.appendChild(h('div', { class: 'pfg-row' }, [send, msgPanel && msgPanel.toggle, codePanel.toggle, oops]));
+    if (msgPanel) box.appendChild(msgPanel.wrap);
+    box.appendChild(codePanel.wrap);
     return box;
   }
 
@@ -636,11 +649,13 @@
           isPerson ? null : h('div', { class: 'pfg-field', hidden: !pop }, [h('span', { class: 'pfg-label', text: 'Your role on this release' }), roleChips(r), h('div', { class: 'pfg-hint', text: 'Pick every role that applies. The release feed must list the same roles.' }), h('div', { class: 'pfg-error', id: 'pfg-rel-err-' + i })]),
           isPerson ? h('div', { class: 'pfg-field', hidden: !pop }, [h('span', { class: 'pfg-label', text: 'Your role on this release' }), personRoleChips(r), h('div', { class: 'pfg-hint', text: 'Pick every role that applies. Nothing about roles is written to your feed: the release owner adds you to their feed, and My feed gives you the text to send them.' }), h('div', { class: 'pfg-error', id: 'pfg-rel-err-' + i })]) : null,
           h('div', { hidden: !pop }, [helpEl]),
+          // Credits screen: "Set" folds the release away once its roles are chosen.
+          isPerson && pop ? h('div', { class: 'pfg-row pfg-set-row' }, [btn('Set', 'pfg-btn-primary pfg-btn-small', function () { openRel = null; setFold(true); try { item.scrollIntoView({ block: 'nearest' }); } catch (e) { /* not essential */ } })]) : null,
         ]);
         var item = h('div', { class: 'pfg-item' }, [
           h('div', { class: 'pfg-item-head pfg-rel-head' }, [
             foldBtn,
-            /^https:\/\//i.test(r.feedImg || '') ? h('img', { class: 'pfg-thumb', src: r.feedImg, alt: 'Cover art for ' + (r.title || 'this release'), width: 40, height: 40, loading: 'lazy', referrerpolicy: 'no-referrer', onerror: function () { this.hidden = true; } }) : null,
+            /^https:\/\//i.test(r.feedImg || '') ? h('img', { class: 'pfg-thumb' + (isPerson ? ' pfg-thumb-lg' : ''), src: r.feedImg, alt: 'Cover art for ' + (r.title || 'this release'), width: isPerson ? 80 : 40, height: isPerson ? 80 : 40, loading: 'lazy', referrerpolicy: 'no-referrer', onerror: function () { this.hidden = true; } }) : null,
             titleEl,
             i > 0 ? btn('Up', 'pfg-btn-small', function () { m.releases.splice(i - 1, 0, m.releases.splice(i, 1)[0]); renderReleases(); changed(); }) : null,
             i < m.releases.length - 1 ? btn('Down', 'pfg-btn-small', function () { m.releases.splice(i + 1, 0, m.releases.splice(i, 1)[0]); renderReleases(); changed(); }) : null,
@@ -673,7 +688,8 @@
     if (ctx.onCredit) ctx.onCredit(function () { renderReleases(); });
     // Person feeds: a Links screen between Basics and Credits (profile links, written as atom:link rel="me").
     var linksSection = null;
-    if (isPerson) {
+    var showLinks = false; // hidden for now (TODO 153); links already in a feed are kept as they are
+    if (isPerson && showLinks) {
       var linksField = field('Your profile links', 'links', { textarea: true, rows: 6, wide: true, placeholder: 'https://', hint: 'One https:// address per line, up to 20: your social profiles, a Nostr profile page, Wikipedia and so on. Apps that support it can check each link against the profile page; this tool does not claim a link is verified.' });
       fields.links.input.value = (Array.isArray(m.links) ? m.links : []).join('\n');
       linksSection = section('Links', false, [linksField], true);

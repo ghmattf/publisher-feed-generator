@@ -22,19 +22,22 @@ w.DOMParser = D.DOMParser; w.XMLSerializer = D.XMLSerializer;
 {
   const pm = w.PFGCore.emptyModel({ defaults: { method: 'lnaddress', suggested: '' } }); pm.kind = 'person';
   pm.title = 'Jane Doe'; pm.description = 'Mixing engineer.'; pm.guid = 'b2f3c4d5-0000-5000-8000-000000000001'; pm.feedUrl = 'https://jane.example/jane.xml';
+  pm.links = ['https://bsky.app/profile/jane.example', 'https://en.wikipedia.org/wiki/Jane_Doe']; // links already in a feed are kept
   pm.releases = [{ feedGuid: '07adf84f-c1fa-47a7-a121-0fb544e859bd', feedUrl: 'https://phafe.com/x/some_songs.xml', medium: 'music', title: 'Some Songs', feedImg: '', rel: [], attrs: {} }];
   w.PFGEditor.render($('#c'), { cfg: Object.assign({}, cfg, { personFeeds: true, companyRelTokens: ['artist', 'label', 'studio'], personRoles: [{ role: 'producer', group: 'creative direction' }, { role: 'musician', group: 'cast' }] }), model: pm, hosted: null, saveDraft() {}, clearDraft() {}, back() {}, h, btn, note, clear });
   await tick();
   const tabs = $$('.pfg-ftab').map(b => b.textContent).filter((t, i, a) => a.indexOf(t) === i);
-  ok(tabs.join('|') === 'Basics|Links|Credits', 'person editor: screens are Basics, Links, Credits (got ' + tabs.join('|') + ')');
-  ok($('#pfg-f-links') && /one https:\/\/ address per line/i.test($('#pfg-f-links').parentNode.textContent) && /Your name/.test($('#pfg-f-title').parentNode.textContent), 'person editor: a links box and "Your name"');
+  ok(tabs.join('|') === 'Basics|Credits', 'person editor: screens are Basics, Credits (got ' + tabs.join('|') + ')');
+  ok(!$('#pfg-f-links') && /Your name/.test($('#pfg-f-title').parentNode.textContent), 'item 153: the Links screen is hidden; "Your name"');
   ok(/Your role on this release/.test($('#c').textContent) && $$('.pfg-chip').length === 2 && $$('.pfg-badge').length === 1 && /Not checked/.test($$('.pfg-badge')[0].textContent), 'person editor: no role chips; each credit shows a confirmation badge (not checked yet when unsaved)');
   $$('.pfg-chip').find(c => c.textContent === 'producer').click(); await tick();
   ok($$('.pfg-chip').find(c => c.textContent === 'producer').getAttribute('aria-pressed') === 'true', 'person editor: a role chip records the role on the release');
-  set('#pfg-f-links', 'https://bsky.app/profile/jane.example\nhttps://en.wikipedia.org/wiki/Jane_Doe\nhttp://insecure.example'); await tick();
-  click('Download XML'); await tick();
-  ok(dl.xml === null && /Link 3 must be an https/.test($('#c').textContent), 'person editor: an http:// link is refused with a clear message');
-  set('#pfg-f-links', 'https://bsky.app/profile/jane.example\nhttps://en.wikipedia.org/wiki/Jane_Doe'); await tick();
+  { const item = () => $('.pfg-item'), body = () => item().querySelector('.pfg-item-body'), arrow = () => item().querySelector('.pfg-arrow');
+    if (body().hidden) arrow().click();
+    const set1 = [...body().querySelectorAll('button')].find(b => b.textContent === 'Set');
+    ok(set1 && body().lastElementChild.contains(set1), 'item 159: "Set" is at the bottom of the expanded release');
+    set1.click(); ok(body().hidden && arrow().getAttribute('aria-expanded') === 'false', 'item 159: "Set" collapses the release');
+    arrow().click(); ok(!body().hidden && $$('.pfg-chip').find(c => c.textContent === 'producer').getAttribute('aria-pressed') === 'true', 'item 159: it opens again with the role still chosen'); }
   click('Download XML'); await tick();
   ok(dl.xml && /<podcast:medium>person<\/podcast:medium>/.test(dl.xml) && /<atom:link rel="me" href="https:\/\/bsky\.app\/profile\/jane\.example" \/>/.test(dl.xml) && /<podcast:remoteItem feedGuid="07adf84f[^>]*\/>/.test(dl.xml) && !/ rel="[a-z ]+" \/>\s*\n\s*<podcast:block/.test(dl.xml), 'person editor: the downloaded feed is a person feed with rel="me" links and a credit without roles');
 }
@@ -70,7 +73,7 @@ w.DOMParser = D.DOMParser; w.XMLSerializer = D.XMLSerializer;
   ok(/credits you as mixing engineer \(audio post-production\)/.test(res.textContent), 'credit: the note shows the release\'s own role and group');
   const sn = C.personCreditSnippet({ guid: ownG, feedUrl: ownU, title: 'Jane & Co', link: 'https://jane.example', image: 'https://jane.example/j.png' }, ['mixing engineer', 'producer'], { 'mixing engineer': 'audio post-production', producer: 'creative direction' });
   ok(sn === '<podcast:person role="mixing engineer" group="audio post-production" href="https://jane.example" img="https://jane.example/j.png" feedGuid="' + ownG + '" feedUrl="' + ownU + '">Jane &amp; Co</podcast:person>\n<podcast:person role="producer" group="creative direction" href="https://jane.example" img="https://jane.example/j.png" feedGuid="' + ownG + '" feedUrl="' + ownU + '">Jane &amp; Co</podcast:person>', 'snippet: one person tag per role, always role and group, with website, picture and feed link');
-  const rs = w.PFGEditor.releaseActions({ h, btn, note }, { guid: ownG, feedUrl: ownU, title: 'Jane Doe', kind: 'person', groupOf: { producer: 'creative direction' } }, { title: 'Some Songs', rel: [], roles: ['producer'] }, { status: 'missing', info: i }, 0, null);
+  const rs = w.PFGEditor.releaseActions({ h, btn, note }, { guid: ownG, feedUrl: ownU, title: 'Jane Doe', kind: 'person', pageUrl: 'https://phafe.com/?pubfeed=jane', groupOf: { producer: 'creative direction' } }, { feedGuid: '07adf84f-c1fa-47a7-a121-0fb544e859bd', title: 'Some Songs', rel: [], roles: ['producer'] }, { status: 'missing', info: i }, 0, null);
   ok(/Send details/.test(rs.textContent) && /role="producer" group="creative direction"/.test(rs.textContent) && /Show code/.test(rs.textContent), 'credit: a missing credit offers the text for the release owner');
   const rn = w.PFGEditor.releaseActions({ h, btn, note }, { guid: ownG, feedUrl: ownU, title: 'Jane Doe', kind: 'person' }, { title: 'Some Songs', rel: [], roles: [] }, { status: 'missing', info: i }, 0, null);
   ok(/Choose your role on this release/.test(rn.textContent) && !/Send details/.test(rn.textContent), 'credit: with no role picked it asks you to choose one first');

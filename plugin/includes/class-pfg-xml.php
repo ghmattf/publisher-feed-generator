@@ -24,6 +24,49 @@ class PFG_Xml {
 		return str_replace( array( '&', '<', '>', '"' ), array( '&amp;', '&lt;', '&gt;', '&quot;' ), (string) $s );
 	}
 
+	/** The text a release owner adds to link back to a publisher feed. Mirrors PFGCore.snippetFor (JS). */
+	public static function publisher_snippet( $guid, $feed_url, $title, $rel ) {
+		$a = ' medium="publisher" feedGuid="' . self::esc_attr( $guid ) . '"';
+		if ( '' !== (string) $feed_url ) {
+			$a .= ' feedUrl="' . self::esc_attr( $feed_url ) . '"';
+		}
+		if ( '' !== (string) $title ) {
+			$a .= ' title="' . self::esc_attr( $title ) . '"';
+		}
+		if ( $rel ) {
+			$a .= ' rel="' . self::esc_attr( implode( ' ', $rel ) ) . '"';
+		}
+		return "<podcast:publisher>\n    <podcast:remoteItem" . $a . " />\n</podcast:publisher>";
+	}
+
+	/**
+	 * The text a release owner adds to credit a person: one podcast:person per role. Mirrors PFGCore.personCreditSnippet (JS).
+	 *
+	 * @param array $p        guid, feedUrl, title, link, image.
+	 * @param array $roles    Lower-case role names.
+	 * @param array $group_of Role => group ('cast' when not listed).
+	 */
+	public static function person_snippet( $p, $roles, $group_of ) {
+		$out = array();
+		foreach ( $roles ? $roles : array( '' ) as $role ) {
+			$a = '';
+			if ( '' !== (string) $role ) {
+				$a .= ' role="' . self::esc_attr( $role ) . '" group="' . self::esc_attr( ! empty( $group_of[ $role ] ) ? $group_of[ $role ] : 'cast' ) . '"';
+			}
+			foreach ( array( 'href' => 'link', 'img' => 'image' ) as $attr => $key ) {
+				if ( isset( $p[ $key ] ) && preg_match( '#^https://[^\s<>"\']+$#i', (string) $p[ $key ] ) ) {
+					$a .= ' ' . $attr . '="' . self::esc_attr( $p[ $key ] ) . '"';
+				}
+			}
+			$a .= ' feedGuid="' . self::esc_attr( $p['guid'] ) . '"';
+			if ( ! empty( $p['feedUrl'] ) ) {
+				$a .= ' feedUrl="' . self::esc_attr( $p['feedUrl'] ) . '"';
+			}
+			$out[] = '<podcast:person' . $a . '>' . self::esc_text( $p['title'] ) . '</podcast:person>';
+		}
+		return implode( "\n", $out );
+	}
+
 	/**
 	 * @param array $m        Normalised model.
 	 * @param array $platform Platform recipients to append to the value block.

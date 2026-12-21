@@ -62,3 +62,13 @@ Findings from the owner-requested security audit of 0.9.12. Do not implement unt
    @media (max-width: 600px) { .wp-block-navigation__responsive-container-open { position: relative; left: 14px; } }
    (b) No side space around the plugin page (only pages that contain the plugin):
    @media (max-width: 600px) { body:has(#pfg-app) main, body:has(#pfg-app) .wp-block-post-content { padding-left: 0; padding-right: 0; } }
+
+## New (2026-12-21)
+
+150. "uploading a profile pic" (Owner, 2026-12-21.)
+
+151. "on a new feed or editing a feed, above the Next button section and any warning/errors, add a note that all details entered will be published publicly." (Owner, 2026-12-21.)
+
+152. "investigate how the person feed profile links function" (Owner, 2026-12-21.)
+
+160. 'on the "publisher/person feed for" page, add a share 'chain' icon to the button.' (Owner, 2026-12-21.)

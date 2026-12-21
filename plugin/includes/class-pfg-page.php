@@ -54,7 +54,8 @@ class PFG_Page {
 		if ( '' === $slug ) {
 			return;
 		}
-		$r = self::render( $slug );
+		$release = isset( $_GET['release'] ) && is_string( $_GET['release'] ) ? wp_unslash( $_GET['release'] ) : null; // phpcs:ignore WordPress.Security -- only compared with saved GUIDs.
+		$r       = self::render( $slug, $release );
 		status_header( $r['code'] );
 		header( 'Content-Type: text/html; charset=utf-8' );
 		header( 200 === $r['code'] ? 'Cache-Control: public, max-age=300' : 'Cache-Control: no-store' );
@@ -125,10 +126,10 @@ class PFG_Page {
 	 * Mirror of PFGCore.inspectReleaseFeed (JS) for what the public page needs: does the release feed link back to ours,
 	 * with the same roles, and who is the artist? status: confirmed | rel-mismatch | missing | unknown.
 	 *
-	 * @return array{status:string,artist:string,artistUrl:string}
+	 * @return array{status:string,artist:string,artistUrl:string,roles:string[]} roles: those the release feed gives us.
 	 */
 	public static function inspect_release( $xml, $own_guid, $our_rel, $own_title ) {
-		$out = array( 'status' => 'unknown', 'artist' => '', 'artistUrl' => '' );
+		$out = array( 'status' => 'unknown', 'artist' => '', 'artistUrl' => '', 'roles' => array() );
 		$ch  = self::channel_of( $xml );
 		if ( ! $ch ) {
 			return $out;
@@ -191,6 +192,7 @@ class PFG_Page {
 			return $out;
 		}
 		$theirs = self::rel_tokens( $mine->getAttribute( 'rel' ) );
+		$out['roles'] = $theirs;
 		$ours   = array_values( (array) $our_rel );
 		sort( $theirs );
 		sort( $ours );
@@ -210,7 +212,7 @@ class PFG_Page {
 		$out = self::inspect_release( $xml, '', array(), '' );
 		$ch  = self::channel_of( $xml );
 		if ( ! $ch || 'unknown' === $out['status'] && '' === $out['artist'] && '' === $out['artistUrl'] && ! $ch ) {
-			return array( 'status' => 'unknown', 'artist' => '', 'artistUrl' => '' );
+			return array( 'status' => 'unknown', 'artist' => '', 'artistUrl' => '', 'roles' => array() );
 		}
 		$els = array();
 		foreach ( $ch->childNodes as $el ) {
@@ -231,16 +233,19 @@ class PFG_Page {
 		$u      = strtolower( (string) $own_url );
 		$n      = strtolower( trim( (string) $own_name ) );
 		$status = 'missing';
+		$roles  = array();
 		foreach ( $els as $el ) {
 			if ( ( '' !== $g && strtolower( self::line( $el->getAttribute( 'feedGuid' ) ) ) === $g ) || ( '' !== $u && strtolower( self::line( $el->getAttribute( 'feedUrl' ) ) ) === $u ) ) {
-				$status = 'confirmed';
-				break;
+				$status  = 'confirmed';
+				$roles[] = strtolower( self::line( $el->getAttribute( 'role' ) ) );
+				continue;
 			}
-			if ( '' !== $n && strtolower( self::line( $el->textContent ) ) === $n ) {
+			if ( 'confirmed' !== $status && '' !== $n && strtolower( self::line( $el->textContent ) ) === $n ) {
 				$status = 'name-only';
 			}
 		}
 		$out['status'] = $status;
+		$out['roles']  = array_values( array_unique( array_filter( $roles, 'strlen' ) ) );
 		return $out;
 	}
 
@@ -260,28 +265,29 @@ class PFG_Page {
 		return isset( $m['kind'] ) && 'person' === $m['kind'];
 	}
 
-	private static function releases_of( $m ) {
+	/** The releases with a usable GUID; only the one asked for when $only is given. */
+	private static function releases_of( $m, $only = '' ) {
 		$out = array();
 		foreach ( isset( $m['releases'] ) && is_array( $m['releases'] ) ? $m['releases'] : array() as $r ) {
-			if ( is_array( $r ) && ! empty( $r['feedGuid'] ) && preg_match( '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', (string) $r['feedGuid'] ) ) {
+			if ( is_array( $r ) && ! empty( $r['feedGuid'] ) && preg_match( '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', (string) $r['feedGuid'] ) && ( '' === $only || 0 === strcasecmp( $r['feedGuid'], $only ) ) ) {
 				$out[] = $r;
 			}
 		}
 		return $out;
 	}
 
-	private static function check_key( $feed, $m, $releases ) {
-		$sig = array( strtolower( (string) $feed['guid'] ), isset( $m['title'] ) ? (string) $m['title'] : '', self::is_person( $m ) );
+	private static function check_key( $feed, $m, $releases, $only = '' ) {
+		$sig = array( strtolower( (string) $feed['guid'] ), isset( $m['title'] ) ? (string) $m['title'] : '', self::is_person( $m ), '' !== $only );
 		foreach ( $releases as $r ) {
 			$sig[] = array( strtolower( $r['feedGuid'] ), isset( $r['feedUrl'] ) ? $r['feedUrl'] : '', isset( $r['rel'] ) ? $r['rel'] : array() );
 		}
-		return 'pfg_pg_' . md5( wp_json_encode( $sig ) );
+		return 'pfg_pg2_' . md5( wp_json_encode( $sig ) );
 	}
 
 	/** The cached check of a feed's releases, or null when it has not been done (or has expired). */
-	public static function cached_checks( $feed, $m ) {
-		$rel = self::releases_of( $m );
-		$c   = $rel ? get_transient( self::check_key( $feed, $m, $rel ) ) : array();
+	public static function cached_checks( $feed, $m, $only = '' ) {
+		$rel = self::releases_of( $m, $only );
+		$c   = $rel ? get_transient( self::check_key( $feed, $m, $rel, $only ) ) : array();
 		return is_array( $c ) ? $c : null;
 	}
 
@@ -289,9 +295,9 @@ class PFG_Page {
 	 * Read each release's feed and work out its badge and artist. Keyed by lower-case release GUID. Cached for an hour when
 	 * all are confirmed, otherwise five minutes, and limited in time so a slow release feed cannot hold the page up.
 	 */
-	public static function compute_checks( $feed, $m ) {
-		$rels = array_slice( self::releases_of( $m ), 0, self::MAX_CHECK );
-		$key  = self::check_key( $feed, $m, self::releases_of( $m ) );
+	public static function compute_checks( $feed, $m, $only = '' ) {
+		$rels = array_slice( self::releases_of( $m, $only ), 0, self::MAX_CHECK );
+		$key  = self::check_key( $feed, $m, self::releases_of( $m, $only ), $only );
 		$out  = array();
 		$end  = microtime( true ) + 25;
 		$any  = false;
@@ -300,7 +306,7 @@ class PFG_Page {
 			if ( isset( $out[ $g ] ) ) {
 				continue;
 			}
-			$res = array( 'status' => 'unknown', 'artist' => '' );
+			$res = array( 'status' => 'unknown', 'artist' => '', 'roles' => array() );
 			if ( microtime( true ) < $end && ! empty( $r['feedUrl'] ) ) {
 				$xml = PFG_Lookup::fetch_feed( $r['feedUrl'] );
 				if ( ! is_wp_error( $xml ) ) {
@@ -312,7 +318,7 @@ class PFG_Page {
 						$ax  = PFG_Lookup::fetch_feed( $i['artistUrl'] );
 						$art = is_wp_error( $ax ) ? '' : self::channel_title( $ax );
 					}
-					$res = array( 'status' => $i['status'], 'artist' => $art );
+					$res = array( 'status' => $i['status'], 'artist' => $art, 'roles' => $i['roles'] );
 					$any = true;
 				}
 			}
@@ -322,6 +328,13 @@ class PFG_Page {
 		$all_ok = $any;
 		foreach ( $out as $o ) {
 			if ( 'confirmed' !== $o['status'] ) {
+				$all_ok = false;
+			}
+		}
+		foreach ( '' !== $only ? $rels : array() as $r ) { // on the details page a role still missing also counts as not confirmed
+			$key_of = self::is_person( $m ) ? 'roles' : 'rel';
+			$theirs = isset( $out[ strtolower( $r['feedGuid'] ) ]['roles'] ) ? $out[ strtolower( $r['feedGuid'] ) ]['roles'] : array();
+			if ( isset( $r[ $key_of ] ) && array_diff( array_map( 'strtolower', (array) $r[ $key_of ] ), $theirs ) ) {
 				$all_ok = false;
 			}
 		}
@@ -339,8 +352,9 @@ class PFG_Page {
 		if ( ! is_array( $m ) ) {
 			return new WP_Error( 'pfg_not_found', 'Feed not found.', array( 'status' => 404 ) );
 		}
-		$c = self::cached_checks( $feed, $m );
-		return rest_ensure_response( array( 'releases' => null === $c ? self::compute_checks( $feed, $m ) : $c ) );
+		$only = isset( $r['release'] ) ? (string) $r['release'] : ''; // the details page asks about its one release
+		$c    = self::cached_checks( $feed, $m, $only );
+		return rest_ensure_response( array( 'releases' => null === $c ? self::compute_checks( $feed, $m, $only ) : $c ) );
 	}
 
 	private static function badge( $status, $person = false ) {
@@ -356,8 +370,12 @@ class PFG_Page {
 		return isset( $map[ $status ] ) ? '<span class="badge ' . $map[ $status ][0] . '" title="' . esc_attr( $map[ $status ][2] ) . '">' . esc_html( $map[ $status ][1] ) . '</span>' : '';
 	}
 
-	/** @return array{code:int,html:string} */
-	public static function render( $slug ) {
+	/**
+	 * The feed's page or, when a release GUID is given, the details its release owner needs.
+	 *
+	 * @return array{code:int,html:string}
+	 */
+	public static function render( $slug, $release = null ) {
 		$feed = self::get_by_slug( (string) $slug );
 		if ( ! $feed || ! in_array( $feed['status'], array( 'published' ), true ) ) {
 			return array( 'code' => 404, 'html' => self::not_found() );
@@ -366,7 +384,110 @@ class PFG_Page {
 		if ( ! is_array( $m ) ) {
 			return array( 'code' => 404, 'html' => self::not_found() );
 		}
-		return array( 'code' => 200, 'html' => self::page( $feed, $m ) );
+		if ( null === $release ) {
+			return array( 'code' => 200, 'html' => self::page( $feed, $m ) );
+		}
+		$html = self::details( $feed, $m, (string) $release );
+		return null === $html ? array( 'code' => 404, 'html' => self::no_details( $slug ) ) : array( 'code' => 200, 'html' => $html );
+	}
+
+	private static function no_details( $slug ) {
+		$body = '<main class="wrap narrow"><div class="empty"><h1>Details not available</h1><p>This release is no longer listed, or its roles have not been chosen. Ask the person who sent you the link for a new one.</p><p><a class="btn" href="' . esc_url( self::url( $slug ) ) . '">View their page</a></p></div></main>';
+		return self::shell( 'Details not available', '<meta name="robots" content="noindex">', $body );
+	}
+
+	/** What a release owner needs to add to their feed for one release, or null when there is nothing to show. */
+	private static function details( $feed, $m, $guid ) {
+		$r = null;
+		foreach ( self::releases_of( $m ) as $x ) {
+			if ( 0 === strcasecmp( $x['feedGuid'], $guid ) ) {
+				$r = $x;
+				break;
+			}
+		}
+		if ( ! $r ) {
+			return null;
+		}
+		$is_person = self::is_person( $m );
+		$key       = $is_person ? 'roles' : 'rel';
+		$roles     = isset( $r[ $key ] ) && is_array( $r[ $key ] ) ? array_values( array_map( 'strval', $r[ $key ] ) ) : array();
+		if ( $is_person && ! $roles ) {
+			return null;
+		}
+		$slug  = $feed['slug'];
+		$title = isset( $m['title'] ) && '' !== $m['title'] ? (string) $m['title'] : $slug;
+		$image = isset( $m['image'] ) && self::https( $m['image'] ) ? $m['image'] : '';
+		$moved = ! empty( $m['newFeedUrl'] ) && ! empty( $feed['moved_at'] ) && self::https( $m['newFeedUrl'] );
+		$url   = $moved ? $m['newFeedUrl'] : PFG_Storage::feed_url( $slug );
+		if ( $is_person ) {
+			$group_of = array();
+			foreach ( PFG_Settings::person_roles() as $row ) {
+				$group_of[ $row['role'] ] = $row['group'];
+			}
+			$code = PFG_Xml::person_snippet(
+				array( 'guid' => (string) $feed['guid'], 'feedUrl' => $url, 'title' => $title, 'link' => isset( $m['link'] ) ? $m['link'] : '', 'image' => $image ),
+				$roles,
+				$group_of
+			);
+		} else {
+			$code = PFG_Xml::publisher_snippet( (string) $feed['guid'], $url, $title, $roles );
+		}
+
+		$rt      = ! empty( $r['title'] ) ? (string) $r['title'] : 'Untitled release';
+		$img     = ! empty( $r['feedImg'] ) && self::https( $r['feedImg'] ) ? $r['feedImg'] : '';
+		$g       = strtolower( $r['feedGuid'] );
+		$checks  = self::cached_checks( $feed, $m, $g );
+		$pending = null === $checks;
+		$chk     = isset( $checks[ $g ] ) ? $checks[ $g ] : array( 'status' => 'unknown', 'artist' => '' );
+		$heading = 'Credit request from ' . $title;
+		$short   = $title . ' would like to be credited on ' . $rt . '.';
+
+		$head  = '<meta name="robots" content="noindex">';
+		$head .= '<meta property="og:type" content="website"><meta property="og:title" content="' . esc_attr( $heading ) . '"><meta property="og:description" content="' . esc_attr( $short ) . '">';
+		if ( $image ) {
+			$head .= '<meta property="og:image" content="' . esc_url( $image ) . '">';
+		}
+
+		$b = '<header class="hero">';
+		if ( $image ) {
+			$b .= '<div class="hero-bg" style="background-image:url(\'' . esc_url( $image ) . '\')"></div>';
+		}
+		$b .= '<div class="wrap hero-in">';
+		$b .= $image ? '<img class="cover" src="' . esc_url( $image ) . '" alt="Profile picture of ' . esc_attr( $title ) . '" width="176" height="176">' : '<div class="cover ph" aria-hidden="true">' . esc_html( self::initial( $title ) ) . '</div>';
+		$b .= '<div class="hero-text"><p class="kicker">Credit request from</p><h1>' . esc_html( $title ) . '</h1>';
+		$icon = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
+		$b   .= '<div class="actions"><a class="btn newtab" href="' . esc_url( self::url( $slug ) ) . '" target="_blank" rel="noopener" title="Opens in a new tab" aria-label="View their page (opens in a new tab)">View their page' . $icon . '</a></div></div></div></header><main class="wrap">';
+
+		$src = rest_url( 'pfg/v1/page/' . rawurlencode( $slug ) . '/releases' );
+		$src .= ( false === strpos( $src, '?' ) ? '?' : '&' ) . 'release=' . rawurlencode( $g );
+		$b   .= '<section id="releases" class="one"' . ( $pending ? ' data-src="' . esc_url( $src ) . '"' : '' ) . '><h2>Release</h2><ul class="solo">';
+		$b .= '<li class="rel" data-guid="' . esc_attr( $g ) . '">';
+		$b .= '<div class="artlink">' . ( $img ? '<img class="art" src="' . esc_url( $img ) . '" alt="Cover art for ' . esc_attr( $rt ) . '" width="300" height="300">' : '<div class="art ph" aria-hidden="true">' . esc_html( self::initial( $rt ) ) . '</div>' ) . '</div>';
+		$b .= '<div class="rt"><span class="rt-t">' . esc_html( $rt ) . '</span><span class="rt-by">' . ( '' !== $chk['artist'] ? 'by ' . esc_html( $chk['artist'] ) : '' ) . '</span></div>';
+		if ( $roles ) { // one card per role, each with its own badge
+			$theirs = isset( $chk['roles'] ) ? $chk['roles'] : array();
+			$b     .= '<p class="roles-for">Roles for ' . esc_html( $title ) . ':</p><ul class="roles">';
+			foreach ( $roles as $role ) {
+				if ( $pending ) {
+					$badge = '<span class="badge wait">Checking…</span>';
+				} elseif ( 'unknown' === $chk['status'] ) {
+					$badge = '<span class="badge wait">Not checked</span>';
+				} else {
+					$badge = in_array( strtolower( $role ), $theirs, true ) ? '<span class="badge ok">Confirmed</span>' : '<span class="badge bad">Not confirmed</span>';
+				}
+				$b .= '<li class="role" data-role="' . esc_attr( strtolower( $role ) ) . '"><span>' . esc_html( self::pretty_role( $role ) ) . '</span>' . $badge . '</li>';
+			}
+			$b .= '</ul>';
+		}
+		$b .= '</li></ul></section>';
+
+		$where = $is_person
+			? 'Add this to your release feed: inside <channel> to credit the whole release, or inside a track\'s <item> for that track only.'
+			: 'Add this to your release feed, inside <channel>, so the link is confirmed both ways.';
+		$b    .= '<section class="card feedbox"><h2>Text to add to your feed</h2><p>' . esc_html( $where ) . '</p>';
+		$b    .= '<pre class="addr code"><code>' . esc_html( $code ) . '</code></pre>';
+		$b    .= '<p class="copyrow"><button class="btn" type="button" data-copy="' . esc_attr( $code ) . '">Copy text</button></p></section></main>';
+		return self::shell( $heading, $head, $b );
 	}
 
 	private static function shell( $title, $head, $body ) {
@@ -540,8 +661,9 @@ var L=R.getAttribute('data-person')?{confirmed:['ok','Credit confirmed'],'name-o
 fetch(R.getAttribute('data-src'),{credentials:'omit'}).then(function(r){return r.json();}).then(function(j){var c=(j&&j.releases)||{};
 [].forEach.call(R.querySelectorAll('.rel'),function(li){var x=c[li.getAttribute('data-guid')]||{},st=li.querySelector('.stat'),by=li.querySelector('.rt-by');
 if(by&&x.artist){by.textContent='by '+x.artist;}
-var l=L[x.status];st.textContent='';if(l){var b=d.createElement('span');b.className='badge '+l[0];b.textContent=l[1];st.appendChild(b);}});
-}).catch(function(){[].forEach.call(R.querySelectorAll('.stat'),function(e){e.textContent='';});});}
+var l=L[x.status];if(st){st.textContent='';if(l){var b=d.createElement('span');b.className='badge '+l[0];b.textContent=l[1];st.appendChild(b);}}
+[].forEach.call(li.querySelectorAll('[data-role]'),function(e){var v=!x.status||x.status==='unknown'?['wait','Not checked']:(x.roles||[]).indexOf(e.getAttribute('data-role'))>=0?['ok','Confirmed']:['bad','Not confirmed'],g=e.querySelector('.badge');g.className='badge '+v[0];g.textContent=v[1];});});
+}).catch(function(){[].forEach.call(R.querySelectorAll('.stat'),function(e){e.textContent='';});[].forEach.call(R.querySelectorAll('[data-role] .badge'),function(e){e.textContent='Not checked';});});}
 })();
 JS;
 	}
@@ -583,6 +705,13 @@ h2{font-size:1.15rem;margin-bottom:12px}.count{font-weight:600;font-size:.85rem;
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.chip{background:var(--chip);color:var(--chipfg);border-radius:999px;padding:3px 10px;font-size:.78rem;font-weight:600}
 .people{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 .feedbox .btn{background:var(--chip);color:var(--chipfg);border-color:transparent}.feedbox .btn:hover{filter:brightness(.97)}
+.one{text-align:center}.solo{list-style:none;margin:0;padding:0}.solo .rel{display:flex;flex-direction:column;align-items:center}
+.solo .rel>.artlink{align-self:stretch;width:100%}.solo .art{width:325px;max-width:100%;margin:0 auto}.solo .art.ph{font-size:4.5rem}.solo .rel>.rt{margin-top:14px;font-size:1.15rem}
+.newtab{gap:8px}.roles-for{margin-top:16px;font-weight:600;overflow-wrap:anywhere}
+.roles{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
+.role{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;max-width:100%;padding:8px 8px 8px 14px;background:var(--card);border:1px solid var(--line);border-radius:14px;font-weight:600}
+@media (max-width:640px) and (orientation:portrait){.solo .art{width:144px}.solo .art.ph{font-size:3.2rem}}
+.copyrow{margin-top:12px}pre.code{white-space:pre-wrap}pre.code code{word-break:normal}
 .addr{margin:12px 0 0;padding:12px 14px;background:var(--bg);border:1px solid var(--line);border-radius:12px;overflow-x:auto}
 code{font:.85rem/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere;word-break:break-all}
 .empty{text-align:center;padding:90px 0}.empty h1{font-size:1.8rem;margin-bottom:12px}.empty p{margin-bottom:14px;color:var(--muted)}.empty .btn{background:var(--accent);color:var(--accent-fg);border:0}
