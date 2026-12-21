@@ -707,6 +707,7 @@
 
     /* actions */
     var actions = h('div', { class: 'pfg-row' });
+    var publicNote = h('p', { class: 'pfg-hint pfg-public-note', text: 'All details entered will be published publicly.' });
     var saveBtn, dlBtn, cpBtn;
     if (hosted) {
       saveBtn = btn(hosted.id ? 'Save' : 'Save and publish', 'pfg-btn-primary', save);
@@ -921,7 +922,7 @@
     if (hosted && hosted.status && hosted.status !== 'published') container.appendChild(note('warn', 'Status: ' + hosted.status + '. This feed is not public.'));
     kept.forEach(function (n) { container.appendChild(n); });
     buildSteps();
-    [banner, summaryErr, stepsTop, basics, linksSection, releases, lintEl, summaryErrBottom, bannerBottom, actions].forEach(function (n) { if (n) container.appendChild(n); });
+    [banner, summaryErr, stepsTop, basics, linksSection, releases, publicNote, lintEl, summaryErrBottom, bannerBottom, actions].forEach(function (n) { if (n) container.appendChild(n); });
     renderReleases(); autoSlug(); refresh();
     dirty = false; // nothing to lose yet
 
@@ -943,7 +944,7 @@
       if (gotNpub) changed(true);
       if (!ctx.host.fetchProfile) return;
       // Hide the form until the profile has loaded, so nothing is typed into a form that is about to be filled in.
-      var hideEls = [stepsTop, basics, linksSection, releases, lintEl, summaryErrBottom, bannerBottom, actions].filter(Boolean);
+      var hideEls = [stepsTop, basics, linksSection, releases, publicNote, lintEl, summaryErrBottom, bannerBottom, actions].filter(Boolean);
       var loadingEl = h('p', { class: 'pfg-loading', role: 'status', 'aria-live': 'polite', text: 'Loading your Nostr profile to fill in the form…' });
       var loaded = false;
       function reveal() {

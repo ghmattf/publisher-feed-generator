@@ -634,10 +634,15 @@ unset($_SERVER['HTTP_CF_CONNECTING_IP']); unset($_SERVER['REMOTE_ADDR']);
   ok(preg_match('#data-role="label"><span>Label</span><span class="badge ok">Confirmed<#', $pg) && preg_match('#data-role="studio"><span>Studio</span><span class="badge bad">Not confirmed<#', $pg) && strpos($pg, '>Partial<') === false, 'item 156: each role has its own badge');
   ok(preg_match('#<a class="btn newtab" href="[^"]*detailsr[^"]*" target="_blank" rel="noopener"[^>]*aria-label="View their page \(opens in a new tab\)">View their page<svg#', $pg) === 1, 'item 157: "View their page" opens in a new tab and has an icon');
   ok(strpos($pg, '>Roles for Acme:</p><ul class="roles">') !== false, 'item 158: the roles are headed "Roles for <name>:"');
+  ok(strpos($pg, '<h2>How this works...</h2><p>When you reference Acme&#039;s feed in your album/release (and their feed references it back) it creates a two-way confirmation and allows apps to create browsable links.</p>') !== false && strpos($pg, 'How this works') < strpos($pg, 'Text to add to your feed'), 'item 161: "How this works..." sits above the text to add');
+  ok(strpos($pg, '.solo .rt:hover .rt-t{text-decoration:none}') !== false, 'item 162: no underline on the release title');
+  ok(strpos($pg, '<h2>Release</h2>') === false && strpos($pg, 'aria-label="Release"') !== false, 'item 163: no "Release" heading');
+  $pub = PFG_Page::render('detailsr')['html'];
+  ok(preg_match('#<button class="btn primary share"[^>]*data-share[^>]*><svg[^>]*aria-hidden="true".*?</svg><span>Share</span></button>#', $pub) === 1 && strpos($pub, "s.querySelector('span')") !== false, 'item 160: Share has a chain icon that stays when the label changes');
   $GLOBALS['__http'] = null;
   PFG_Storage::insert_feed(1, 'detailss', '55555553-2222-4333-8444-555555555555', $pm, 'suspended');
   ok(PFG_Storage::feed_url('detailss') && PFG_Page::render('detailss', $R1)['code'] === 404, 'item 148: a suspended feed shows no details');
-  if (getenv('PFG_SHOT_DIR')) { file_put_contents(getenv('PFG_SHOT_DIR') . '/details.html', PFG_Page::render('detailsp', $R1)['html']); file_put_contents(getenv('PFG_SHOT_DIR') . '/roles.html', PFG_Page::render('detailsr', $R1)['html']); }
+  if (getenv('PFG_SHOT_DIR')) { file_put_contents(getenv('PFG_SHOT_DIR') . '/details.html', PFG_Page::render('detailsp', $R1)['html']); file_put_contents(getenv('PFG_SHOT_DIR') . '/public.html', PFG_Page::render('detailsr')['html']); file_put_contents(getenv('PFG_SHOT_DIR') . '/roles.html', PFG_Page::render('detailsr', $R1)['html']); }
 }
 
 // ---- TODO 106: release links, artist, confirmation badges

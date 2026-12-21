@@ -66,13 +66,3 @@ Findings from the owner-requested security audit of 0.9.12. Do not implement unt
 ## New (2026-12-21)
 
 150. "uploading a profile pic" (Owner, 2026-12-21.)
-
-151. "on a new feed or editing a feed, above the Next button section and any warning/errors, add a note that all details entered will be published publicly." (Owner, 2026-12-21.)
-
-160. 'on the "publisher/person feed for" page, add a share 'chain' icon to the button.' (Owner, 2026-12-21.)
-
-161. 'on the "Credit request from" page: above the "Text to add to your feed" add a new heading "How this works...", then the text "When you reference <Name>’s feed in your album/release (and their feed references it back) it creates a two-way confirmation and allows apps to create browsable links."' (Owner, 2026-12-21.)
-
-162. 'on the "Credit request from" page: get rid of the underline on the release title when over it. it confuses it as being a hyperling.' (Owner, 2026-12-21.)
-
-163. 'on the "Credit request from" page: remove the "Release" heading above the release artwork. it is not required.' (Owner, 2026-12-21.)
