@@ -62,3 +62,7 @@ Findings from the owner-requested security audit of 0.9.12. Do not implement unt
    @media (max-width: 600px) { .wp-block-navigation__responsive-container-open { position: relative; left: 14px; } }
    (b) No side space around the plugin page (only pages that contain the plugin):
    @media (max-width: 600px) { body:has(#pfg-app) main, body:has(#pfg-app) .wp-block-post-content { padding-left: 0; padding-right: 0; } }
+
+## New (2026-12-21)
+
+148. "When the user has a roles/publisher and they send a release owner their details so they can be added to the release feed, instead of sending all of the details I want to generate a url that the artist/feed owner can click on to get all of the details" Owner choices: link only; keep "Copy text" / "Show code". (Owner, 2026-12-21.)
