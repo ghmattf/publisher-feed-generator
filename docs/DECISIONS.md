@@ -202,3 +202,5 @@ URL import of whole feeds; importing into hosting; cross-feed approval flows; no
 91. Owner requests of 2026-12-21 (TODO 151, 160-163). The editor says "All details entered will be published publicly." above the warnings, errors and buttons (true of the contact email too: it is written to the feed). The public page's Share button has a chain icon. Credit request page: "How this works..." above the text to add, no "Release" heading, no underline on the release title.
 
 92. Profile links, investigated (TODO 152, 2026-12-21; nothing changed). Person feeds only: https, at most 20, written as channel `atom:link rel="me"` and shown on the public page as `rel="me noopener"` links. Ownership is not checked and credit badges do not use them. No app is known to read them; Mastodon can use the public page's `rel="me"` link to verify that page on a profile. While the Links screen is hidden (89), owners of feeds that already have links cannot edit or remove them.
+
+93. TODO 135 (the browser-key payments lock does not cover the "Support the developers" split) removed from the list by the owner (2026-12-22). No code change.
