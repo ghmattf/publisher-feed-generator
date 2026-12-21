@@ -32,6 +32,8 @@ w.DOMParser = D.DOMParser; w.XMLSerializer = D.XMLSerializer;
   ok(/Your role on this release/.test($('#c').textContent) && $$('.pfg-chip').length === 2 && $$('.pfg-badge').length === 1 && /Not checked/.test($$('.pfg-badge')[0].textContent), 'person editor: no role chips; each credit shows a confirmation badge (not checked yet when unsaved)');
   $$('.pfg-chip').find(c => c.textContent === 'producer').click(); await tick();
   ok($$('.pfg-chip').find(c => c.textContent === 'producer').getAttribute('aria-pressed') === 'true', 'person editor: a role chip records the role on the release');
+  { const n = $('.pfg-public-note'), after = n && n.nextElementSibling;
+    ok(n && n.textContent === 'All details entered will be published publicly.' && after && n.parentNode === $('#c') && [...$('#c').children].indexOf(n) > [...$('#c').children].indexOf($$('.pfg-section').pop()) && !/pfg-note/.test(n.previousElementSibling.className), 'item 151: the public-details note sits after the form, above the warnings, errors and buttons'); }
   { const item = () => $('.pfg-item'), body = () => item().querySelector('.pfg-item-body'), arrow = () => item().querySelector('.pfg-arrow');
     if (body().hidden) arrow().click();
     const set1 = [...body().querySelectorAll('button')].find(b => b.textContent === 'Set');

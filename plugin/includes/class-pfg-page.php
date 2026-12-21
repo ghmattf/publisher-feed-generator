@@ -460,7 +460,7 @@ class PFG_Page {
 
 		$src = rest_url( 'pfg/v1/page/' . rawurlencode( $slug ) . '/releases' );
 		$src .= ( false === strpos( $src, '?' ) ? '?' : '&' ) . 'release=' . rawurlencode( $g );
-		$b   .= '<section id="releases" class="one"' . ( $pending ? ' data-src="' . esc_url( $src ) . '"' : '' ) . '><h2>Release</h2><ul class="solo">';
+		$b   .= '<section id="releases" class="one"' . ( $pending ? ' data-src="' . esc_url( $src ) . '"' : '' ) . ' aria-label="Release"><ul class="solo">';
 		$b .= '<li class="rel" data-guid="' . esc_attr( $g ) . '">';
 		$b .= '<div class="artlink">' . ( $img ? '<img class="art" src="' . esc_url( $img ) . '" alt="Cover art for ' . esc_attr( $rt ) . '" width="300" height="300">' : '<div class="art ph" aria-hidden="true">' . esc_html( self::initial( $rt ) ) . '</div>' ) . '</div>';
 		$b .= '<div class="rt"><span class="rt-t">' . esc_html( $rt ) . '</span><span class="rt-by">' . ( '' !== $chk['artist'] ? 'by ' . esc_html( $chk['artist'] ) : '' ) . '</span></div>';
@@ -484,6 +484,7 @@ class PFG_Page {
 		$where = $is_person
 			? 'Add this to your release feed: inside <channel> to credit the whole release, or inside a track\'s <item> for that track only.'
 			: 'Add this to your release feed, inside <channel>, so the link is confirmed both ways.';
+		$b    .= '<section class="card"><h2>How this works...</h2><p>' . esc_html( 'When you reference ' . $title . '\'s feed in your album/release (and their feed references it back) it creates a two-way confirmation and allows apps to create browsable links.' ) . '</p></section>';
 		$b    .= '<section class="card feedbox"><h2>Text to add to your feed</h2><p>' . esc_html( $where ) . '</p>';
 		$b    .= '<pre class="addr code"><code>' . esc_html( $code ) . '</code></pre>';
 		$b    .= '<p class="copyrow"><button class="btn" type="button" data-copy="' . esc_attr( $code ) . '">Copy text</button></p></section></main>';
@@ -573,7 +574,8 @@ class PFG_Page {
 			$b .= '<p class="by">' . esc_html( $author ) . '</p>';
 		}
 		$b .= '<div class="actions">';
-		$b .= '<button class="btn primary" type="button" data-share data-title="' . esc_attr( $title ) . '" data-url="' . esc_attr( $page ) . '">Share</button>';
+		$chain = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>';
+		$b    .= '<button class="btn primary share" type="button" data-share data-title="' . esc_attr( $title ) . '" data-url="' . esc_attr( $page ) . '">' . $chain . '<span>Share</span></button>';
 		if ( $site ) {
 			$b .= '<a class="btn" href="' . esc_url( $site ) . '" rel="noopener" target="_blank">Website</a>';
 		}
@@ -654,7 +656,7 @@ if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.write
 [].forEach.call(d.querySelectorAll('[data-copy]'),function(b){b.addEventListener('click',function(){copy(b.getAttribute('data-copy'),b);});});
 var s=d.querySelector('[data-share]');
 if(s){s.addEventListener('click',function(){var u=s.getAttribute('data-url');
-if(navigator.share){navigator.share({title:s.getAttribute('data-title'),url:u}).catch(function(){});}else{copy(u,s,'Link copied');}});}
+if(navigator.share){navigator.share({title:s.getAttribute('data-title'),url:u}).catch(function(){});}else{copy(u,s.querySelector('span')||s,'Link copied');}});}
 var R=d.getElementById('releases');
 if(R&&R.getAttribute('data-src')&&window.fetch){
 var L=R.getAttribute('data-person')?{confirmed:['ok','Credit confirmed'],'name-only':['warn','Partial'],missing:['bad','Not confirmed']}:{confirmed:['ok','2-way confirmed'],'rel-mismatch':['warn','Partial'],missing:['bad','Not confirmed']};
@@ -707,7 +709,7 @@ h2{font-size:1.15rem;margin-bottom:12px}.count{font-weight:600;font-size:.85rem;
 .feedbox .btn{background:var(--chip);color:var(--chipfg);border-color:transparent}.feedbox .btn:hover{filter:brightness(.97)}
 .one{text-align:center}.solo{list-style:none;margin:0;padding:0}.solo .rel{display:flex;flex-direction:column;align-items:center}
 .solo .rel>.artlink{align-self:stretch;width:100%}.solo .art{width:325px;max-width:100%;margin:0 auto}.solo .art.ph{font-size:4.5rem}.solo .rel>.rt{margin-top:14px;font-size:1.15rem}
-.newtab{gap:8px}.roles-for{margin-top:16px;font-weight:600;overflow-wrap:anywhere}
+.newtab,.share{gap:8px}.solo .rt:hover .rt-t{text-decoration:none}.roles-for{margin-top:16px;font-weight:600;overflow-wrap:anywhere}
 .roles{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
 .role{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;max-width:100%;padding:8px 8px 8px 14px;background:var(--card);border:1px solid var(--line);border-radius:14px;font-weight:600}
 @media (max-width:640px) and (orientation:portrait){.solo .art{width:144px}.solo .art.ph{font-size:3.2rem}}
