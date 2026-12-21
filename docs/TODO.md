@@ -70,9 +70,3 @@ Findings from the owner-requested security audit of 0.9.12. Do not implement unt
 Full write-up: docs/SECURITY-REVIEW.md and the Project doc claude/SECURITY-REVIEW-0.9.9.md.
 
 164. G. Low. The admin "move feed" website check is weak on shared sites: any name in the domain's nostr.json passes, and the npub appearing anywhere in the page (a comment, for example) passes. Fix: accept only the root name (`_`) in nostr.json, or show the admin exactly what matched and warn for shared hosts. (Owner: "Move g to todo".)
-
-165. J. Implement the fix: a blocked account with no remaining feeds can be erased by an upgrade.
-
-166. H. Implement the fix: the 5-try limit on email codes is not atomic.
-
-167. F. Implement the fix: security notices can be crowded out by the shared mail limit.

@@ -21,6 +21,8 @@ class PFG_Notify {
 	const LOG_OPTION = 'pfg_payment_notices';
 	const LOG_MAX    = 50;
 	const MAIL_MAX   = 10;
+	/** Move, delete, email-change and upgrade notices have a budget of their own, so routine mail cannot crowd them out. */
+	const SECURITY_MAX = 10;
 
 	/** True while a move is being published: the move has its own email, so the usual "was updated" one is skipped. */
 	public static $quiet = false;
@@ -43,11 +45,11 @@ class PFG_Notify {
 		return preg_replace( '/[\r\n]+/', ' ', (string) $n );
 	}
 
-	private static function send( $to, $subject, $body ) {
+	private static function send( $to, $subject, $body, $security = false ) {
 		if ( ! function_exists( 'wp_mail' ) || '' === $to ) {
 			return false;
 		}
-		if ( is_wp_error( PFG_Auth::rate_limit( 'mail', self::MAIL_MAX, HOUR_IN_SECONDS, 'mail' . strtolower( $to ) ) ) ) {
+		if ( is_wp_error( PFG_Auth::rate_limit( $security ? 'mailsec' : 'mail', $security ? self::SECURITY_MAX : self::MAIL_MAX, HOUR_IN_SECONDS, 'mail' . strtolower( $to ) ) ) ) {
 			return false;
 		}
 		return (bool) wp_mail( $to, $subject, $body );
@@ -101,7 +103,7 @@ class PFG_Notify {
 			. "If you did this, there is nothing else to do.\n"
 			. "If you did not, someone else may have access to your sign-in key. Please contact the site owner at " . home_url() . " straight away.\n"
 			. "You get this email because your address is the contact email in the feed.\n";
-		return self::send( $to, sprintf( '[%s] Your publisher feed "%s" was moved', $site, $feed['slug'] ), $body );
+		return self::send( $to, sprintf( '[%s] Your publisher feed "%s" was moved', $site, $feed['slug'] ), $body, true );
 	}
 
 	/**
@@ -127,7 +129,7 @@ class PFG_Notify {
 		$subject = sprintf( '[%s] The contact email of your publisher feed "%s" was changed', $site, $feed['slug'] );
 		$sent    = false;
 		foreach ( array_unique( array_filter( array( $old, $new ) ) ) as $to ) {
-			$sent = self::send( $to, $subject, $body ) || $sent;
+			$sent = self::send( $to, $subject, $body, true ) || $sent;
 		}
 		return $sent;
 	}
@@ -142,7 +144,7 @@ class PFG_Notify {
 			. "If you did this, there is nothing to do.\n"
 			. "If you did not, someone else may have access to your sign-in key. Please contact the site owner at " . home_url() . " straight away.\n"
 			. "You get this email because your address is the contact email in the feed.\n";
-		return self::send( $to, sprintf( '[%s] Your publisher feed "%s" was deleted', $site, $feed['slug'] ), $body );
+		return self::send( $to, sprintf( '[%s] Your publisher feed "%s" was deleted', $site, $feed['slug'] ), $body, true );
 	}
 
 	/** The key of an account was upgraded to a signer key: tell the contact address of each of its feeds. */
@@ -163,7 +165,7 @@ class PFG_Notify {
 				. "If you did this, there is nothing to do.\n"
 				. "If you did not, someone else has access to your account. Please contact the site owner at " . home_url() . " straight away.\n"
 				. "You get this email because your address is the contact email in one of the account's feeds.\n";
-			self::send( $to, sprintf( '[%s] The sign-in key for your feed account was upgraded', $site ), $body );
+			self::send( $to, sprintf( '[%s] The sign-in key for your feed account was upgraded', $site ), $body, true );
 		}
 	}
 

@@ -57,7 +57,8 @@ class PFG_Verify {
 			}
 		}
 		$code = str_pad( (string) random_int( 0, 999999 ), 6, '0', STR_PAD_LEFT );
-		set_transient( self::key( $account_id, $email ), array( 'h' => self::hash( $code, $account_id, $email ), 'tries' => 0 ), self::TTL );
+		PFG_Auth::rate_reset( 'ectry', self::key( $account_id, $email ) );
+		set_transient( self::key( $account_id, $email ), array( 'h' => self::hash( $code, $account_id, $email ) ), self::TTL );
 		if ( ! PFG_Notify::verification_code( $email, $code ) ) {
 			return new WP_Error( 'pfg_mail', 'The email could not be sent. Please check the address and try again in a little while.', array( 'status' => 502 ) );
 		}
@@ -76,13 +77,12 @@ class PFG_Verify {
 		if ( ! is_array( $rec ) || empty( $rec['h'] ) ) {
 			return new WP_Error( 'pfg_email_code', 'That code has expired or was sent to a different address. Ask for a new one.', array( 'status' => 403 ) );
 		}
-		if ( (int) $rec['tries'] >= self::MAX_TRIES ) {
+		// Every try is counted first, in one atomic step, so parallel guesses cannot get past the limit.
+		if ( is_wp_error( PFG_Auth::rate_limit( 'ectry', self::MAX_TRIES, self::TTL, $key ) ) ) {
 			delete_transient( $key );
 			return new WP_Error( 'pfg_email_code', 'Too many wrong tries. Ask for a new code.', array( 'status' => 403 ) );
 		}
 		if ( ! hash_equals( $rec['h'], self::hash( $code, $account_id, $email ) ) ) {
-			$rec['tries'] = (int) $rec['tries'] + 1;
-			set_transient( $key, $rec, self::TTL );
 			return new WP_Error( 'pfg_email_code', 'That code is not right. Check it and try again.', array( 'status' => 403 ) );
 		}
 		delete_transient( $key ); // used once.

@@ -619,6 +619,9 @@ class PFG_Rest {
 			return new WP_Error( 'pfg_bad_auth', 'Each key must sign its own request.', array( 'status' => 401 ) );
 		}
 		$existing = PFG_Storage::get_account_by_pubkey( $new );
+		if ( $existing && 'active' !== $existing['status'] ) { // never erase a blocked account: that would lift the block
+			return new WP_Error( 'pfg_blocked', 'That key is not allowed to sign in here.', array( 'status' => 403 ) );
+		}
 		if ( $existing && PFG_Storage::count_feeds_for_account( (int) $existing['id'] ) > 0 ) {
 			return new WP_Error( 'pfg_upgrade', 'That key already has an account with feeds here. Use a key that has not been used on this site, or ask the site owner to move the feeds for you.', array( 'status' => 409 ) );
 		}

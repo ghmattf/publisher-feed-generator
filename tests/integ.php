@@ -167,6 +167,15 @@ ok(!PFG_Notify::pending_notices(), 'admin notice: none when payment details did 
 $GLOBALS['__tr'] = []; $wpdb->query('DELETE FROM wp_pfg_limits'); $GLOBALS['__mail'] = [];
 for ($i = 0; $i < 12; $i++) call('PUT', "/me/feeds/$id", ['feed' => feed(['title' => 'Acme Renamed'])], $H);
 ok(count($GLOBALS['__mail']) === PFG_Notify::MAIL_MAX, 'email: at most ' . PFG_Notify::MAIL_MAX . ' an hour to one address (12 saves -> ' . count($GLOBALS['__mail']) . ' emails), so nobody can use it to flood a stranger');
+// TODO 167: routine mail used up the hourly budget, yet a security notice (the feed was deleted) still gets through
+$GLOBALS['__mail'] = []; $wpdb->query('DELETE FROM wp_pfg_limits');
+for ($i = 0; $i < 12; $i++) call('PUT', "/me/feeds/$id", ['feed' => feed(['title' => 'Acme Budget ' . $i])], $H);
+$routine = count($GLOBALS['__mail']); $feedRow = $wpdb->get_row("SELECT * FROM wp_pfg_feeds WHERE id = " . (int) $id, ARRAY_A);
+$GLOBALS['__mail'] = []; PFG_Notify::feed_deleted($feedRow);
+ok($routine === PFG_Notify::MAIL_MAX && count($GLOBALS['__mail']) === 1 && strpos($GLOBALS['__mail'][0]['subject'], 'was deleted') !== false, 'item 167: a security notice has its own budget, so a full routine budget does not stop it');
+$GLOBALS['__mail'] = []; $wpdb->query('DELETE FROM wp_pfg_limits'); for ($i = 0; $i < 12; $i++) PFG_Notify::feed_deleted($feedRow);
+ok(count($GLOBALS['__mail']) === PFG_Notify::SECURITY_MAX, 'item 167: security notices are still capped per address and hour');
+call('PUT', "/me/feeds/$id", ['feed' => feed(['title' => 'Acme Renamed'])], $H); // back to the title the next checks expect
 $GLOBALS['__tr'] = []; $wpdb->query('DELETE FROM wp_pfg_limits'); $GLOBALS['__mail'] = []; delete_option('pfg_payment_notices');
 $noRole = feed(['title' => 'Acme Renamed']); $noRole['releases'] = [['feedGuid' => '07adf84f-c1fa-47a7-a121-0fb544e859bd', 'feedUrl' => 'https://x.example/a.xml', 'medium' => 'music', 'title' => 'A', 'rel' => []]];
 $r = call('PUT', "/me/feeds/$id", ['feed' => $noRole], $H); ok(code($r) === 422, 'server: a release without a role is refused');
@@ -458,6 +467,12 @@ ok(code(upgrade_call($skX, $skN, $pubN, $HC)) === 403, 'old-key signature from a
 $same = nonce(); ok(code(upgrade_call($skC, $skN, $pubN, $HC, $same, $same)) >= 400, 'both keys sharing one nonce refused');
 $me = data(call('GET', '/me')); $HC = ['X-PFG-CSRF' => $me['csrf']]; ok($me['pubkey'] === $pubC, 'failed attempts changed nothing');
 ok(code(upgrade_call($skC, $skA, $pubA, $HC)) === 409, 'new key that already has an account with feeds: refused');
+// TODO 165: a blocked account with no feeds is not erased by an upgrade (that would lift the block)
+$skBl = bin2hex(random_bytes(32)); $pubBl = pubof($skBl); $nBl = nonce(); call('POST', '/auth/login', ['event' => sign($skBl, "$B/auth/login", 'POST', $nBl)]); $_COOKIE['pfg_session'] = $tokC;
+$wpdb->query("UPDATE wp_pfg_accounts SET status = 'blocked' WHERE pubkey = '$pubBl'");
+$HC = ['X-PFG-CSRF' => data(call('GET', '/me'))['csrf']];
+ok(code(upgrade_call($skC, $skBl, $pubBl, $HC)) === 403 && $wpdb->get_var("SELECT status FROM wp_pfg_accounts WHERE pubkey = '$pubBl'") === 'blocked', 'item 165: upgrading to a key whose account is blocked is refused and the block stays');
+$wpdb->query("DELETE FROM wp_pfg_accounts WHERE pubkey = '$pubBl'");
 // a throwaway empty account for the new key is replaced, not blocking
 $nE = nonce(); call('POST', '/auth/login', ['event' => sign($skN, "$B/auth/login", 'POST', $nE)]); $_COOKIE['pfg_session'] = $tokC;
 ok((int) $wpdb->get_var("SELECT COUNT(*) FROM wp_pfg_accounts WHERE pubkey = '$pubN'") === 1, 'precondition: the new key already has an empty account');

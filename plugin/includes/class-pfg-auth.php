@@ -99,6 +99,12 @@ class PFG_Auth {
 	 * single statement, so concurrent requests queue on the row lock instead of reading the
 	 * same number and writing it back: a burst cannot slip past the limit.
 	 */
+	/** Forget the count of one bucket (a new email code starts a fresh count of tries). */
+	public static function rate_reset( $bucket, $who ) {
+		global $wpdb;
+		$wpdb->delete( PFG_Installer::table( 'limits' ), array( 'bk' => substr( hash( 'sha256', $bucket . '|' . $who ), 0, 32 ) ), array( '%s' ) );
+	}
+
 	public static function rate_limit( $bucket, $max, $window, $who = null ) {
 		global $wpdb;
 		$who  = null === $who ? self::ip_bucket( self::client_ip() ) : $who;
