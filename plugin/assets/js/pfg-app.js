@@ -132,6 +132,7 @@
   // Set right after sign-in (or when a session is restored): an account with no feeds opens the
   // new-feed editor straight away, instead of making the person press "New feed" first.
   var autoNewFeed = false;
+  var listedFeeds = null; // the list fetched just after sign-in, used once by the start screen
 
   function mount(node, name) { if (name) view = name; mountNode(node); }
   function mountNode(node) { clear(bodyEl); bodyEl.appendChild(node); renderBar(); window.scrollTo && root.scrollIntoView && root.scrollIntoView({ block: 'start' }); }
@@ -143,6 +144,11 @@
     if (keepBanner !== true) setBanner();
     var wrap = h('div');
     var draft = draftStore.load();
+    // Just signed in: find out whether there is a feed before drawing anything, so an account without one never sees "My feed".
+    if (autoNewFeed && hostingOn && Host.getSession()) {
+      if (draft) autoNewFeed = false; // a draft to resume: stay on the start screen
+      else { openFirstScreen(); return; }
+    }
     if (draft && draft.model) {
       wrap.appendChild(note('', h('div', { class: 'pfg-row' }, [
         h('span', { text: 'You have an unfinished draft' + (draft.model.title ? ' ("' + draft.model.title + '")' : '') + ' saved in this browser.' }),
@@ -175,6 +181,24 @@
     }
     wrap.appendChild(cards);
     mount(wrap);
+  }
+
+  /** After sign-in: no feeds goes straight to creating the first one, otherwise the start screen with the list. */
+  function openFirstScreen() {
+    var waiting = h('p', { text: 'Loading\u2026' });
+    mount(waiting);
+    function current() { return autoNewFeed && waiting.parentNode && Host.getSession(); } // not if the person has moved on
+    Host.listFeeds().then(function (feeds) {
+      if (!current()) return;
+      autoNewFeed = false;
+      if (!feeds.length) { renderCredit(); startNewFeed(); return; }
+      listedFeeds = feeds;
+      showStart(true);
+    }, function () {
+      if (!current()) return;
+      autoNewFeed = false;
+      showStart(true); // the list shows the error
+    });
   }
 
   /* ---------------- new feed: who is it for? ---------------- */
@@ -386,15 +410,11 @@
   /** The signed-in person's feeds: shown on the start screen in place of the sign-in card. */
   function feedsBox() {
     var wrap = h('div', { class: 'pfg-feeds' }, [h('h2', { text: 'My feed' }), h('p', { text: 'Loading…' })]);
-    Host.listFeeds().then(function (feeds) {
+    var load = listedFeeds ? Promise.resolve(listedFeeds) : Host.listFeeds();
+    listedFeeds = null;
+    load.then(function (feeds) {
       feeds.forEach(function (f) { (f.releases || []).forEach(function (r) { if (r && r.feedGuid) knownReleaseGuids[String(r.feedGuid).toLowerCase()] = true; }); });
       renderCredit();
-      var jump = autoNewFeed && !feeds.length && !draftStore.load();
-      autoNewFeed = false;
-      if (jump) { // no feeds and no draft to resume: go straight to creating the first feed
-        startNewFeed();
-        return;
-      }
       clear(wrap);
       wrap.appendChild(h('h2', { text: 'My feed' }));
       // An account has one feed: "New feed" is only offered while it has none.

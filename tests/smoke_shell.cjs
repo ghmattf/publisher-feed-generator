@@ -171,11 +171,15 @@ ok(!$$('button').some(b => b.textContent === 'New feed'), 'an account that alrea
       ok(nt(ex[0]).hidden && !nt(ex[1]).hidden, 'item 101: status notes are shown by default, except for 2-way confirmed releases');
       bd(0).click(); ok(!nt(ex[0]).hidden && bd(0).getAttribute('aria-expanded') === 'true', 'item 101: clicking the badge shows the note');
       bd(0).click(); ok(nt(ex[0]).hidden, 'item 101: clicking it again hides it');
-      bd(1).click(); ok(nt(ex[1]).hidden && bt(ex[1]).length === 3, 'item 101: hiding the note leaves the buttons'); bd(1).click(); ok(!nt(ex[1]).hidden, 'item 101: and shows it again'); }
-    ok(/does not link back to yours yet/.test(ex[1].textContent) && bt(ex[1]).join('|') === 'Send details to the release owner|Show code|Copy text', 'item 101: an unconfirmed release shows the note, "Send details to ...", "Show code" and the hidden Copy text button');
+      bd(1).click(); ok(nt(ex[1]).hidden && bt(ex[1]).length === 5, 'item 101: hiding the note leaves the buttons'); bd(1).click(); ok(!nt(ex[1]).hidden, 'item 101: and shows it again'); }
+    ok(/does not link back to yours yet/.test(ex[1].textContent) && bt(ex[1]).join('|') === 'Send details to the release owner|Show message|Show code|Copy message|Copy text', 'item 101: an unconfirmed release shows the note, "Send details to ...", "Show code" and the hidden Copy text button');
     const codeWrap = ex[1].querySelector('[id^="pfg-code-"]'); const sb = [...ex[1].querySelectorAll('button')].find(b => /Show code|Hide code/.test(b.textContent));
     ok(codeWrap.hidden && /feedGuid="a9ce0ee9/.test(codeWrap.querySelector('pre').textContent) && /feedUrl="https:\/\/phafe\.com\/acme\.xml"/.test(codeWrap.querySelector('pre').textContent), 'item 101: the owner text and code are hidden at first and hold this feed\'s GUID and address');
     sb.click(); ok(!codeWrap.hidden && sb.textContent === 'Hide code' && sb.getAttribute('aria-expanded') === 'true', 'item 101: Show code reveals them'); sb.click(); ok(codeWrap.hidden && sb.textContent === 'Show code', 'item 101: Hide code hides them again');
+    { const mw = ex[1].querySelector('[id^="pfg-msg-"]'), f = re => [...ex[1].querySelectorAll('button')].find(b => re.test(b.textContent)), mb = f(/^Show message$/);
+      mb.click(); ok(!mw.hidden && codeWrap.hidden && mb.textContent === 'Hide message' && mw.querySelector('pre').textContent.includes('?release=22222222-2222-4222-8222-222222222222'), 'item 155: Show message shows the message with the link');
+      sb.click(); ok(mw.hidden && !codeWrap.hidden && mb.textContent === 'Show message' && mb.getAttribute('aria-expanded') === 'false', 'item 155: showing the code hides the message');
+      mb.click(); ok(!mw.hidden && codeWrap.hidden && sb.textContent === 'Show code', 'item 155: showing the message hides the code'); mb.click(); ok(mw.hidden && codeWrap.hidden, 'item 155: Hide message hides it'); }
     // on a computer (share exists but the pointer is not touch) the message is copied and an email starts, not the share sheet
     { let sh = 0; Object.defineProperty(w.navigator, 'share', { configurable: true, value: () => { sh++; return Promise.resolve(); } }); w.matchMedia = () => ({ matches: false });
       [...ex[1].querySelectorAll('button')].find(b => /^Send details/.test(b.textContent)).click(); await tick();
@@ -184,7 +188,7 @@ ok(!$$('button').some(b => b.textContent === 'New feed'), 'an account that alrea
     let shared = null; Object.defineProperty(w.navigator, 'share', { configurable: true, value: (d) => { shared = d; return Promise.resolve(); } });
     [...ex[1].querySelectorAll('button')].find(b => /^Send details/.test(b.textContent)).click(); await tick();
     ok(shared && /Please link back to Acme/.test(shared.title) && /producer/.test(shared.text) && shared.text.includes('https://phafe.com/pubfeed/acme/?release=22222222-2222-4222-8222-222222222222') && !/<podcast:/.test(shared.text), 'item 148: Send details shares a short message with the link, not the code'); delete w.navigator.share;
-    ok(bt(ex[2]).join('|') === 'Send details to the release owner|Show code|Copy text' && !ex[2].querySelector('.pfg-note'), 'item 101: a release that could not be read still gets the buttons, without a status note');
+    ok(bt(ex[2]).join('|') === 'Send details to the release owner|Show message|Show code|Copy message|Copy text' && !ex[2].querySelector('.pfg-note'), 'item 101: a release that could not be read still gets the buttons, without a status note');
     if (process.env.PFG_SHOT) { sb.click(); fs.writeFileSync(process.env.PFG_SHOT, $('.pfg-feeds').outerHTML); }
   }
   listed = keep; w.PFGEditor = stub; opened.back(); await tick(); await tick();
@@ -251,7 +255,11 @@ listed = [];
 opened.back(); // redraw the start screen signed out (the session is gone)
 click('Get started');
 ok($('.pfg-login'), 'sign-in window opens for the zero-feed account');
+let flashed = false; const seen = new w.MutationObserver(() => { if (/My feed/.test(w.document.body.textContent)) flashed = true; });
+seen.observe(w.document.body, { childList: true, subtree: true, characterData: true });
 click('Paste bunker link'); $('#pfg-bunker').value = 'bunker://abc'; click('Connect'); await tick(); await tick();
+seen.disconnect();
+ok(!flashed, 'item 149: "My feed" never appears, even briefly, when signing in to an account with no feeds');
 ok(opened.hosted && opened.hosted.id === null && !$('.pfg-login') && !/My feed/.test(w.document.body.textContent), 'sign-in with no feeds goes straight to the new-feed editor (no "New feed" click)');
 // ---- creating an account: no passphrase is asked for
 w.__bk = false; opened.needSignIn(() => {});

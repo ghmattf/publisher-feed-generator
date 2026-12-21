@@ -65,18 +65,8 @@ Findings from the owner-requested security audit of 0.9.12. Do not implement unt
 
 ## New (2026-12-21)
 
-149. "after signing in with an account with no feeds the "My feeds" screen is shown briefly. make sure this doesn't happen." (Owner, 2026-12-21.)
-
 150. "uploading a profile pic" (Owner, 2026-12-21.)
 
 151. "on a new feed or editing a feed, above the Next button section and any warning/errors, add a note that all details entered will be published publicly." (Owner, 2026-12-21.)
 
 152. "investigate how the person feed profile links function" (Owner, 2026-12-21.)
-
-153. "hide the "Links" tab on feeds for now" (Owner, 2026-12-21.)
-
-154. "on the "Credits" tab, double the size of the release artwork." (Owner, 2026-12-21.)
-
-155. "next to the "Send details to <artist>" button, add a new button "Show message" to display the message text and a copy button the same as the "Show code" button. Showing code should hide the show message and showing message should hide the code so that only one will be displayed at any time." (Owner, 2026-12-21.)
-
-156. "on the new page that displays the credit code, there will only ever be a single release displayed so: a. horizontally center the release artwork and details b. increase the release artwork an extra 50% c. instead of a single "Not confirmed"/etc. badge for the release, place a badge after each role that checks if each roles is "Confirmed"/"Not confirmed" individually against the release feed. each role and badge should be on their own card or grouped visually to avoid confusion in case the role and confirmed badges wrap onto a new line." (Owner, 2026-12-21.)

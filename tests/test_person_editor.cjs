@@ -22,19 +22,16 @@ w.DOMParser = D.DOMParser; w.XMLSerializer = D.XMLSerializer;
 {
   const pm = w.PFGCore.emptyModel({ defaults: { method: 'lnaddress', suggested: '' } }); pm.kind = 'person';
   pm.title = 'Jane Doe'; pm.description = 'Mixing engineer.'; pm.guid = 'b2f3c4d5-0000-5000-8000-000000000001'; pm.feedUrl = 'https://jane.example/jane.xml';
+  pm.links = ['https://bsky.app/profile/jane.example', 'https://en.wikipedia.org/wiki/Jane_Doe']; // links already in a feed are kept
   pm.releases = [{ feedGuid: '07adf84f-c1fa-47a7-a121-0fb544e859bd', feedUrl: 'https://phafe.com/x/some_songs.xml', medium: 'music', title: 'Some Songs', feedImg: '', rel: [], attrs: {} }];
   w.PFGEditor.render($('#c'), { cfg: Object.assign({}, cfg, { personFeeds: true, companyRelTokens: ['artist', 'label', 'studio'], personRoles: [{ role: 'producer', group: 'creative direction' }, { role: 'musician', group: 'cast' }] }), model: pm, hosted: null, saveDraft() {}, clearDraft() {}, back() {}, h, btn, note, clear });
   await tick();
   const tabs = $$('.pfg-ftab').map(b => b.textContent).filter((t, i, a) => a.indexOf(t) === i);
-  ok(tabs.join('|') === 'Basics|Links|Credits', 'person editor: screens are Basics, Links, Credits (got ' + tabs.join('|') + ')');
-  ok($('#pfg-f-links') && /one https:\/\/ address per line/i.test($('#pfg-f-links').parentNode.textContent) && /Your name/.test($('#pfg-f-title').parentNode.textContent), 'person editor: a links box and "Your name"');
+  ok(tabs.join('|') === 'Basics|Credits', 'person editor: screens are Basics, Credits (got ' + tabs.join('|') + ')');
+  ok(!$('#pfg-f-links') && /Your name/.test($('#pfg-f-title').parentNode.textContent), 'item 153: the Links screen is hidden; "Your name"');
   ok(/Your role on this release/.test($('#c').textContent) && $$('.pfg-chip').length === 2 && $$('.pfg-badge').length === 1 && /Not checked/.test($$('.pfg-badge')[0].textContent), 'person editor: no role chips; each credit shows a confirmation badge (not checked yet when unsaved)');
   $$('.pfg-chip').find(c => c.textContent === 'producer').click(); await tick();
   ok($$('.pfg-chip').find(c => c.textContent === 'producer').getAttribute('aria-pressed') === 'true', 'person editor: a role chip records the role on the release');
-  set('#pfg-f-links', 'https://bsky.app/profile/jane.example\nhttps://en.wikipedia.org/wiki/Jane_Doe\nhttp://insecure.example'); await tick();
-  click('Download XML'); await tick();
-  ok(dl.xml === null && /Link 3 must be an https/.test($('#c').textContent), 'person editor: an http:// link is refused with a clear message');
-  set('#pfg-f-links', 'https://bsky.app/profile/jane.example\nhttps://en.wikipedia.org/wiki/Jane_Doe'); await tick();
   click('Download XML'); await tick();
   ok(dl.xml && /<podcast:medium>person<\/podcast:medium>/.test(dl.xml) && /<atom:link rel="me" href="https:\/\/bsky\.app\/profile\/jane\.example" \/>/.test(dl.xml) && /<podcast:remoteItem feedGuid="07adf84f[^>]*\/>/.test(dl.xml) && !/ rel="[a-z ]+" \/>\s*\n\s*<podcast:block/.test(dl.xml), 'person editor: the downloaded feed is a person feed with rel="me" links and a credit without roles');
 }
