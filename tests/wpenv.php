@@ -49,7 +49,7 @@ class FakeWpdb {
     ] as $t => $cols) $this->pdo->exec("CREATE TABLE wp_pfg_$t ($cols)"); }
   function get_charset_collate(){ return ''; }
   function prepare($sql, ...$args){ if (count($args) === 1 && is_array($args[0])) $args = $args[0]; $i = 0; return preg_replace_callback('/%[sd]/', function($m) use (&$i, $args){ $v = $args[$i++]; return $m[0] === '%d' ? (string)(int)$v : $this->pdo->quote((string)$v); }, $sql); }
-  function query($sql){ return $this->pdo->exec($sql); }
+  function query($sql){ try { return $this->pdo->exec($sql); } catch (PDOException $e) { return false; } } // like wpdb: a failed query (here a duplicate key) returns false
   function get_row($sql, $out = null){ $r = $this->pdo->query($sql)->fetch(PDO::FETCH_ASSOC); return $r ?: null; }
   function get_results($sql, $out = null){ return $this->pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC); }
   function get_var($sql){ $r = $this->pdo->query($sql)->fetch(PDO::FETCH_NUM); return $r ? $r[0] : null; }
