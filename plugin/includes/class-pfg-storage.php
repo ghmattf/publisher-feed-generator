@@ -81,6 +81,96 @@ class PFG_Storage {
 
 	const OLD_OPTION = 'pfg_pubfeeds_slugs';
 
+	/** Profile pictures (TODO 150): one per account, a JPEG kept in pfeeds/img/. */
+	const PIC_DIR       = 'img';
+	const PIC_MAX_BYTES = 3145728; // 3 MB.
+	const PIC_SIZE      = 1000;    // pixels, each side.
+	const PIC_MAX_PIXELS = 25000000; // refuse a picture that would need too much memory to open.
+
+	/** Can this server make profile pictures? (It needs PHP's image library, GD.) */
+	public static function pictures_available() {
+		return function_exists( 'imagecreatefromstring' ) && function_exists( 'imagecreatetruecolor' ) && function_exists( 'imagejpeg' );
+	}
+
+	/** Where an account's profile picture lives: array( dir, file, url ). The name cannot be guessed from the account number. */
+	public static function picture_path( $account_id ) {
+		$name = 'pic-' . substr( hash_hmac( 'sha256', 'pic|' . (int) $account_id, wp_salt( 'auth' ) ), 0, 20 ) . '.jpg';
+		$dir  = wp_normalize_path( WP_CONTENT_DIR ) . '/' . self::DIR . '/' . self::PIC_DIR;
+		return array(
+			'dir'  => $dir,
+			'file' => $dir . '/' . $name,
+			'url'  => trailingslashit( content_url( self::DIR . '/' . self::PIC_DIR ) ) . $name,
+		);
+	}
+
+	/**
+	 * Make a profile picture from uploaded bytes and keep it, replacing the account's earlier one (same file, same address).
+	 * JPEG, PNG or WebP up to 3 MB. The picture is cut to a square from the middle, cut down to 1000 pixels, and saved
+	 * again as a JPEG, so nothing hidden in the original file (location, scripts) is kept.
+	 *
+	 * @return string|WP_Error The picture's address.
+	 */
+	public static function save_picture( $account_id, $bytes ) {
+		if ( ! self::pictures_available() ) {
+			return new WP_Error( 'pfg_pic_unavailable', 'This site cannot process pictures (the PHP image library is missing). Paste a picture address instead.', array( 'status' => 501 ) );
+		}
+		if ( ! is_string( $bytes ) || '' === $bytes ) {
+			return new WP_Error( 'pfg_pic_bad', 'Choose a picture to upload.', array( 'status' => 400 ) );
+		}
+		if ( strlen( $bytes ) > self::PIC_MAX_BYTES ) {
+			return new WP_Error( 'pfg_pic_big', 'That picture is larger than 3 MB. Choose a smaller one.', array( 'status' => 413 ) );
+		}
+		$info = @getimagesizefromstring( $bytes ); // phpcs:ignore
+		$ok   = array( IMAGETYPE_JPEG, IMAGETYPE_PNG, defined( 'IMAGETYPE_WEBP' ) ? IMAGETYPE_WEBP : -1 );
+		if ( ! is_array( $info ) || ! in_array( $info[2], $ok, true ) ) {
+			return new WP_Error( 'pfg_pic_type', 'Use a JPG, PNG or WebP picture.', array( 'status' => 415 ) );
+		}
+		$w = (int) $info[0];
+		$h = (int) $info[1];
+		if ( $w < 1 || $h < 1 || $w * $h > self::PIC_MAX_PIXELS ) {
+			return new WP_Error( 'pfg_pic_big', 'That picture has too many pixels. Choose a smaller one.', array( 'status' => 413 ) );
+		}
+		$src = @imagecreatefromstring( $bytes ); // phpcs:ignore
+		if ( ! $src ) {
+			return new WP_Error( 'pfg_pic_bad', 'That picture could not be read. Try another one.', array( 'status' => 422 ) );
+		}
+		$side = min( $w, $h ); // a square from the middle
+		$out  = min( self::PIC_SIZE, $side );
+		$dst  = imagecreatetruecolor( $out, $out );
+		imagefill( $dst, 0, 0, imagecolorallocate( $dst, 255, 255, 255 ) ); // see-through parts become white
+		imagecopyresampled( $dst, $src, 0, 0, (int) floor( ( $w - $side ) / 2 ), (int) floor( ( $h - $side ) / 2 ), $out, $out, $side, $side );
+		ob_start();
+		imagejpeg( $dst, null, 88 );
+		$jpeg = (string) ob_get_clean();
+		imagedestroy( $src );
+		imagedestroy( $dst );
+		$p = self::picture_path( $account_id );
+		if ( '' === $jpeg || ! wp_mkdir_p( $p['dir'] ) ) {
+			return new WP_Error( 'pfg_pic_write', 'The server could not save the picture.', array( 'status' => 500 ) );
+		}
+		if ( ! file_exists( $p['dir'] . '/index.html' ) ) {
+			@file_put_contents( $p['dir'] . '/index.html', '' ); // phpcs:ignore -- stops directory listing.
+		}
+		$tmp = tempnam( $p['dir'], '.pfg' );
+		if ( false === $tmp || false === file_put_contents( $tmp, $jpeg ) ) { // phpcs:ignore
+			return new WP_Error( 'pfg_pic_write', 'The server could not save the picture.', array( 'status' => 500 ) );
+		}
+		@chmod( $tmp, 0644 ); // phpcs:ignore
+		if ( ! @rename( $tmp, $p['file'] ) ) { // phpcs:ignore
+			@unlink( $tmp ); // phpcs:ignore
+			return new WP_Error( 'pfg_pic_write', 'The server could not save the picture.', array( 'status' => 500 ) );
+		}
+		return $p['url'];
+	}
+
+	/** Remove an account's profile picture, if it has one. */
+	public static function delete_picture( $account_id ) {
+		$p = self::picture_path( $account_id );
+		if ( file_exists( $p['file'] ) ) {
+			@unlink( $p['file'] ); // phpcs:ignore
+		}
+	}
+
 	/** Slugs of the feeds that were made before the pfeeds folder existed, and so live in pubfeeds. */
 	private static function old_dir_slugs() {
 		$o = get_option( self::OLD_OPTION );
@@ -554,6 +644,9 @@ class PFG_Storage {
 			array( '%s', '%s', '%s', '%d' ),
 			array( '%d' )
 		);
+		if ( ! empty( $feed['account_id'] ) && 0 === self::count_feeds_for_account( (int) $feed['account_id'] ) ) {
+			self::delete_picture( (int) $feed['account_id'] ); // the picture goes with the feed (TODO 150).
+		}
 		if ( $was_live ) {
 			PFG_Notify::feed_deleted( $feed ); // the row passed in still holds the contact email
 		}

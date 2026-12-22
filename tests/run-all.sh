@@ -18,6 +18,7 @@ step "Who is this feed for? (jsdom)" node test_kind_chooser.cjs
 step "Person feed editor (jsdom)" node test_person_editor.cjs
 step "New feed wizard (jsdom)" node test_wizard.cjs
 step "Invite banner (jsdom)" node test_credit_banner.cjs
+step "Profile picture upload (jsdom)" node test_picture_upload.cjs
 step "Public page script: release checks (jsdom)" node test_page_script.cjs
 step "Editor (jsdom)" node smoke_editor.cjs
 step "REST/auth/storage integration (real PHP, sqlite, real signatures)" php integ.php

@@ -177,6 +177,91 @@
     return box;
   }
 
+  /* ---------------- profile picture: choose, crop, upload (TODO 150) ---------------- */
+  var PIC_MAX = 3 * 1024 * 1024, PIC_VIEW = 280, PIC_OUT = 1000, PIC_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+
+  /** Where the picture sits in the crop square: zoom 1 just covers the square; the offset keeps the square covered. */
+  function cropGeometry(nw, nh, zoom, ox, oy) {
+    var s = (PIC_VIEW / Math.min(nw, nh)) * zoom;
+    function clamp(v, size) { return Math.min(0, Math.max(PIC_VIEW - size, v)); }
+    return { s: s, ox: clamp(ox, nw * s), oy: clamp(oy, nh * s) };
+  }
+
+  /** Problem with a chosen file, or ''. */
+  function pictureProblem(file) {
+    if (!file) return 'Choose a picture.';
+    if (PIC_TYPES.indexOf(file.type) < 0) return 'Use a JPG, PNG or WebP picture.';
+    if (file.size > PIC_MAX) return 'That picture is larger than 3 MB. Choose a smaller one.';
+    return '';
+  }
+
+  /**
+   * Show the chosen picture in a square the user can drag and zoom, then upload what is inside the square.
+   * upload(base64) resolves with { url }; done(url) is called when the picture is saved on the server.
+   */
+  function openCropper(h, btn, file, upload, done) {
+    var d = document, url = URL.createObjectURL(file);
+    var err = h('div', { class: 'pfg-error', role: 'alert' });
+    var img = h('img', { class: 'pfg-crop-img', alt: 'The picture to crop', draggable: 'false' });
+    var stage = h('div', { class: 'pfg-crop-stage', tabindex: '0', 'aria-label': 'Picture area. Drag to move the picture, or use the arrow keys.' }, [img]);
+    stage.style.width = stage.style.height = PIC_VIEW + 'px';
+    var zoom = h('input', { type: 'range', min: '1', max: '4', step: '0.01', value: '1', 'aria-label': 'Zoom' });
+    var st = { nw: 0, nh: 0, z: 1, ox: 0, oy: 0 }, busy = false;
+    function place() {
+      var g = cropGeometry(st.nw, st.nh, st.z, st.ox, st.oy);
+      st.ox = g.ox; st.oy = g.oy;
+      img.style.width = (st.nw * g.s) + 'px'; img.style.height = (st.nh * g.s) + 'px';
+      img.style.left = g.ox + 'px'; img.style.top = g.oy + 'px';
+      return g;
+    }
+    img.addEventListener('load', function () { st.nw = img.naturalWidth; st.nh = img.naturalHeight; st.ox = (PIC_VIEW - st.nw * (PIC_VIEW / Math.min(st.nw, st.nh))) / 2; st.oy = (PIC_VIEW - st.nh * (PIC_VIEW / Math.min(st.nw, st.nh))) / 2; place(); });
+    img.addEventListener('error', function () { err.textContent = 'That picture could not be opened. Try another one.'; });
+    zoom.addEventListener('input', function () {
+      if (!st.nw) return;
+      var old = cropGeometry(st.nw, st.nh, st.z, st.ox, st.oy), cx = (PIC_VIEW / 2 - old.ox) / old.s, cy = (PIC_VIEW / 2 - old.oy) / old.s;
+      st.z = parseFloat(zoom.value) || 1;
+      var s = (PIC_VIEW / Math.min(st.nw, st.nh)) * st.z; // keep the middle of the square where it was
+      st.ox = PIC_VIEW / 2 - cx * s; st.oy = PIC_VIEW / 2 - cy * s; place();
+    });
+    var drag = null;
+    stage.addEventListener('pointerdown', function (e) { drag = { x: e.clientX, y: e.clientY, ox: st.ox, oy: st.oy }; if (stage.setPointerCapture && e.pointerId !== undefined) { try { stage.setPointerCapture(e.pointerId); } catch (x) { /* ignore */ } } });
+    stage.addEventListener('pointermove', function (e) { if (!drag) return; st.ox = drag.ox + e.clientX - drag.x; st.oy = drag.oy + e.clientY - drag.y; place(); });
+    var stop = function () { drag = null; };
+    stage.addEventListener('pointerup', stop); stage.addEventListener('pointercancel', stop);
+    stage.addEventListener('keydown', function (e) {
+      var k = { ArrowLeft: [10, 0], ArrowRight: [-10, 0], ArrowUp: [0, 10], ArrowDown: [0, -10] }[e.key];
+      if (!k) return;
+      e.preventDefault(); st.ox += k[0]; st.oy += k[1]; place();
+    });
+    function close() { d.removeEventListener('keydown', onKey); URL.revokeObjectURL(url); if (back.parentNode) back.parentNode.removeChild(back); }
+    function onKey(e) { if (e.key === 'Escape' && !busy) close(); }
+    var save = btn('Save picture', 'pfg-btn-primary', function () {
+      if (busy || !st.nw) return;
+      var g = place(), size = Math.max(1, Math.min(PIC_OUT, Math.round(PIC_VIEW / g.s)));
+      var c = d.createElement('canvas'); c.width = c.height = size;
+      var cx = c.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, size, size);
+      cx.drawImage(img, -g.ox / g.s, -g.oy / g.s, PIC_VIEW / g.s, PIC_VIEW / g.s, 0, 0, size, size);
+      var data = c.toDataURL('image/jpeg', 0.9), b64 = data.slice(data.indexOf(',') + 1);
+      busy = true; save.disabled = cancel.disabled = true; err.textContent = ''; status.textContent = 'Uploading…';
+      Promise.resolve(upload(b64)).then(function (r) { close(); done(r.url); }).catch(function (e2) {
+        busy = false; save.disabled = cancel.disabled = false; status.textContent = ''; err.textContent = (e2 && e2.message) || 'The picture could not be uploaded.';
+      });
+    });
+    var cancel = btn('Cancel', 'pfg-btn-small', function () { if (!busy) close(); });
+    var status = h('div', { class: 'pfg-hint', role: 'status' });
+    var box = h('div', { class: 'pfg-crop-box' }, [
+      h('strong', { text: 'Crop your picture' }),
+      h('div', { class: 'pfg-hint', text: 'Drag the picture to move it. Use the slider to zoom. Everything inside the square is kept.' }),
+      stage, h('label', { class: 'pfg-crop-zoom' }, [h('span', { text: 'Zoom' }), zoom]), status, err,
+      h('div', { class: 'pfg-row' }, [save, cancel]),
+    ]);
+    var back = h('div', { class: 'pfg-crop-back', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Crop your picture' }, [box]);
+    d.addEventListener('keydown', onKey);
+    (d.querySelector('.pfg-app') || d.body).appendChild(back); // inside the app, so its colours apply
+    img.src = url;
+    stage.focus();
+  }
+
   function render(container, ctx) {
     var h = ctx.h, btn = ctx.btn, note = ctx.note, clear = ctx.clear, cfg = ctx.cfg;
     var hosted = ctx.hosted; // null (anonymous) or { id|null, slug, status, url }
@@ -243,7 +328,7 @@
       var err = h('div', { class: 'pfg-error', id: id + '-err' });
       var hintEl = o.hint ? h('div', { class: 'pfg-hint', text: o.hint }) : null;
       // A picture field shows what the address points to, so a wrong link is obvious straight away.
-      var prevEl = null;
+      var prevEl = null, picBust = null;
       if (o.preview) {
         var pimg = h('img', { class: 'pfg-pic-preview', alt: 'Preview of the profile pic', width: 96, height: 96 }), pmsg = h('div', { class: 'pfg-hint', role: 'status' });
         prevEl = h('div', { class: 'pfg-pic-wrap' }, [pimg, pmsg]);
@@ -255,14 +340,33 @@
           if (!Core.isHttpsUrl(v)) { pmsg.textContent = 'Use a full https:// address to see a preview.'; return; }
           pimg.onload = function () { pimg.hidden = false; pmsg.textContent = ''; };
           pimg.onerror = function () { pimg.hidden = true; pmsg.textContent = 'This image could not be loaded. Check the address.'; };
-          pimg.src = v;
+          pimg.src = picBust && v === picBust.url ? v + '?v=' + picBust.t : v;
         };
         input.addEventListener('input', function () { clearTimeout(ptimer); ptimer = setTimeout(showPrev, 400); });
         input.addEventListener('change', function () { clearTimeout(ptimer); showPrev(); });
         input._pfgRefresh = showPrev;
         showPrev();
       }
-      var kids = [h('label', { for: id, text: label }), input, hintEl, prevEl, err];
+      var upEl = null;
+      if (o.preview && ctx.host && ctx.host.uploadPicture && cfg.picturesAvailable && hosted) {
+        var fileIn = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', hidden: '', 'aria-label': 'Choose a picture to upload' });
+        var upMsg = h('div', { class: 'pfg-hint', role: 'status' });
+        var upBtn = btn('Upload a picture', 'pfg-btn-small', function () { upMsg.textContent = ''; fileIn.value = ''; fileIn.click(); });
+        var ownPic = function () { return /\/pfeeds\/img\/pic-[0-9a-f]+\.jpg/.test(input.value); };
+        var labelUp = function () { upBtn.textContent = ownPic() ? 'Replace picture' : 'Upload a picture'; };
+        input.addEventListener('input', labelUp); labelUp();
+        fileIn.addEventListener('change', function () {
+          var f = fileIn.files && fileIn.files[0], bad = pictureProblem(f);
+          if (bad) { upMsg.textContent = bad; return; }
+          openCropper(h, btn, f, function (b64) { return ctx.host.uploadPicture(b64); }, function (u) {
+            picBust = { url: u, t: Date.now() }; // the same file is replaced: ask for it afresh so the preview is not the old one
+            input.value = u; input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('change', { bubbles: true }));
+            upMsg.textContent = 'Picture uploaded. Save the feed to publish it.';
+          });
+        });
+        upEl = h('div', { class: 'pfg-pic-up' }, [upBtn, fileIn, upMsg]);
+      }
+      var kids = [h('label', { for: id, text: label }), input, hintEl, prevEl, upEl, err];
       // Language: the hint comes first, then the chosen language in bold with a Change button; the
       // drop-down itself stays hidden until Change is pressed.
       var changeRow = null;

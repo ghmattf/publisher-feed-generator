@@ -61,8 +61,6 @@ Findings from the owner-requested security audit of 0.9.12. Do not implement unt
 
 ## New (2026-12-21)
 
-150. "uploading a profile pic" (Owner, 2026-12-21.)
-    DECISIONS (owner, 2026-12-22): store the picture on this site (wp-content/pfeeds/img/); JPG, PNG or WebP up to 3 MB; square, with a crop tool in the editor so the user can fit a non-square photo; one picture per account; uploading again replaces (overwrites) the same file, so its address does not change; the picture is deleted when the feed is deleted. The Profile pic URL field is filled in with the uploaded picture's address.
 
 ## Security review of 0.9.9 (owner, 2026-12-22)
 

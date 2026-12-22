@@ -102,6 +102,7 @@ class PFG_Rest {
 				array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'route_create' ), 'permission_callback' => $ses ),
 			)
 		);
+		register_rest_route( self::NS, '/me/picture', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'route_picture' ), 'permission_callback' => $ses ) );
 		register_rest_route( self::NS, '/me/feeds/email-code', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'route_email_code' ), 'permission_callback' => $ses ) );
 		register_rest_route( self::NS, '/me/feeds/(?P<id>\d+)/move', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'route_move' ), 'permission_callback' => $ses ) );
 		register_rest_route(
@@ -210,6 +211,7 @@ class PFG_Rest {
 		return array(
 			'siteName'               => get_bloginfo( 'name' ),
 			'hostingAvailable'       => pfg_hosting_available(),
+			'picturesAvailable'      => PFG_Storage::pictures_available(),
 			'hostingNeedsGmp'        => ! extension_loaded( 'gmp' ),
 			'requireApproval'        => (bool) PFG_Settings::get( 'require_approval' ),
 			'urls'                   => array(
@@ -224,6 +226,7 @@ class PFG_Rest {
 				'lookupSearch' => rest_url( self::NS . '/lookup/search' ),
 				'lookupGuid'   => rest_url( self::NS . '/lookup/guid' ),
 				'emailCode'    => rest_url( self::NS . '/me/feeds/email-code' ),
+				'picture'      => rest_url( self::NS . '/me/picture' ),
 			),
 			'feedBaseUrl'            => PFG_Storage::base_url(),
 			'moreInfoUrl'            => (string) PFG_Settings::get( 'more_info_url' ),
@@ -420,6 +423,23 @@ class PFG_Rest {
 		$body = $r->get_json_params();
 		$sent = PFG_Verify::send( (int) $s['account_id'], is_array( $body ) && isset( $body['email'] ) && is_string( $body['email'] ) ? $body['email'] : '' );
 		return is_wp_error( $sent ) ? $sent : rest_ensure_response( array( 'sent' => true, 'minutes' => (int) ( PFG_Verify::TTL / 60 ) ) );
+	}
+
+	/** Upload (or replace) the signed-in account's profile picture. Body: { data: base64 of a JPG, PNG or WebP }. */
+	public static function route_picture( WP_REST_Request $r ) {
+		$s  = PFG_Auth::load_session();
+		$rl = PFG_Auth::rate_limit( 'picture', 20, HOUR_IN_SECONDS, 'acct' . (int) $s['account_id'] );
+		if ( is_wp_error( $rl ) ) {
+			return $rl;
+		}
+		$body = $r->get_json_params();
+		$data = is_array( $body ) && isset( $body['data'] ) && is_string( $body['data'] ) ? $body['data'] : '';
+		if ( strlen( $data ) > (int) ceil( PFG_Storage::PIC_MAX_BYTES * 4 / 3 ) + 8 ) {
+			return new WP_Error( 'pfg_pic_big', 'That picture is larger than 3 MB. Choose a smaller one.', array( 'status' => 413 ) );
+		}
+		$bytes = base64_decode( $data, true );
+		$url   = PFG_Storage::save_picture( (int) $s['account_id'], false === $bytes ? '' : $bytes );
+		return is_wp_error( $url ) ? $url : rest_ensure_response( array( 'url' => $url ) );
 	}
 
 	public static function route_create( WP_REST_Request $r ) {

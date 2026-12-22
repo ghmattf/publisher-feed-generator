@@ -228,3 +228,12 @@ body.admin-bar .pfg-ftabs { top: var(--pfg-sticky-top, 32px); }
 .pfg-login .pfg-card p { color: var(--pfg-text); flex: none; }
 .pfg-login .pfg-card p.pfg-hint { color: var(--pfg-muted); }
 .pfg-login .pfg-card h3 { margin-top: 0; }
+
+/* Profile picture upload and crop (TODO 150) */
+.pfg-pic-up { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+.pfg-crop-back { position: fixed; inset: 0; z-index: 100000; background: rgba(10,8,20,.6); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.pfg-crop-box { background: var(--pfg-bg, #fff); color: inherit; border-radius: 14px; padding: 18px; max-width: 340px; width: 100%; max-height: 100%; overflow: auto; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 20px 60px rgba(0,0,0,.4); }
+.pfg-crop-stage { position: relative; overflow: hidden; border-radius: 10px; background: #222; touch-action: none; cursor: grab; max-width: 100%; margin: 0 auto; }
+.pfg-crop-img { position: absolute; max-width: none; user-select: none; -webkit-user-drag: none; pointer-events: none; }
+.pfg-crop-zoom { display: flex; align-items: center; gap: 10px; }
+.pfg-crop-zoom input { flex: 1; }
