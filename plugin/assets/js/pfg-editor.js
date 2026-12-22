@@ -196,17 +196,17 @@
   }
 
   /**
-   * Show the chosen picture in a square the user can drag and zoom, then upload what is inside the square.
-   * upload(base64) resolves with { url }; done(url) is called when the picture is saved on the server.
+   * Show the chosen picture in a square the user can drag and zoom. On "Use this picture" done(base64, dataUrl) is called with
+   * the square as a JPEG; nothing is sent to the server until the feed is saved.
    */
-  function openCropper(h, btn, file, upload, done) {
+  function openCropper(h, btn, file, done) {
     var d = document, url = URL.createObjectURL(file);
     var err = h('div', { class: 'pfg-error', role: 'alert' });
     var img = h('img', { class: 'pfg-crop-img', alt: 'The picture to crop', draggable: 'false' });
     var stage = h('div', { class: 'pfg-crop-stage', tabindex: '0', 'aria-label': 'Picture area. Drag to move the picture, or use the arrow keys.' }, [img]);
     stage.style.width = stage.style.height = PIC_VIEW + 'px';
     var zoom = h('input', { type: 'range', min: '1', max: '4', step: '0.01', value: '1', 'aria-label': 'Zoom' });
-    var st = { nw: 0, nh: 0, z: 1, ox: 0, oy: 0 }, busy = false;
+    var st = { nw: 0, nh: 0, z: 1, ox: 0, oy: 0 };
     function place() {
       var g = cropGeometry(st.nw, st.nh, st.z, st.ox, st.oy);
       st.ox = g.ox; st.oy = g.oy;
@@ -214,7 +214,7 @@
       img.style.left = g.ox + 'px'; img.style.top = g.oy + 'px';
       return g;
     }
-    img.addEventListener('load', function () { st.nw = img.naturalWidth; st.nh = img.naturalHeight; st.ox = (PIC_VIEW - st.nw * (PIC_VIEW / Math.min(st.nw, st.nh))) / 2; st.oy = (PIC_VIEW - st.nh * (PIC_VIEW / Math.min(st.nw, st.nh))) / 2; place(); });
+    img.addEventListener('load', function () { st.nw = img.naturalWidth; st.nh = img.naturalHeight; var s0 = PIC_VIEW / Math.min(st.nw, st.nh); st.ox = (PIC_VIEW - st.nw * s0) / 2; st.oy = (PIC_VIEW - st.nh * s0) / 2; place(); });
     img.addEventListener('error', function () { err.textContent = 'That picture could not be opened. Try another one.'; });
     zoom.addEventListener('input', function () {
       if (!st.nw) return;
@@ -234,25 +234,21 @@
       e.preventDefault(); st.ox += k[0]; st.oy += k[1]; place();
     });
     function close() { d.removeEventListener('keydown', onKey); URL.revokeObjectURL(url); if (back.parentNode) back.parentNode.removeChild(back); }
-    function onKey(e) { if (e.key === 'Escape' && !busy) close(); }
-    var save = btn('Save picture', 'pfg-btn-primary', function () {
-      if (busy || !st.nw) return;
+    function onKey(e) { if (e.key === 'Escape') close(); }
+    var save = btn('Use this picture', 'pfg-btn-primary', function () {
+      if (!st.nw) return;
       var g = place(), size = Math.max(1, Math.min(PIC_OUT, Math.round(PIC_VIEW / g.s)));
       var c = d.createElement('canvas'); c.width = c.height = size;
       var cx = c.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, size, size);
       cx.drawImage(img, -g.ox / g.s, -g.oy / g.s, PIC_VIEW / g.s, PIC_VIEW / g.s, 0, 0, size, size);
-      var data = c.toDataURL('image/jpeg', 0.9), b64 = data.slice(data.indexOf(',') + 1);
-      busy = true; save.disabled = cancel.disabled = true; err.textContent = ''; status.textContent = 'Uploading…';
-      Promise.resolve(upload(b64)).then(function (r) { close(); done(r.url); }).catch(function (e2) {
-        busy = false; save.disabled = cancel.disabled = false; status.textContent = ''; err.textContent = (e2 && e2.message) || 'The picture could not be uploaded.';
-      });
+      var data = c.toDataURL('image/jpeg', 0.9);
+      close(); done(data.slice(data.indexOf(',') + 1), data);
     });
-    var cancel = btn('Cancel', 'pfg-btn-small', function () { if (!busy) close(); });
-    var status = h('div', { class: 'pfg-hint', role: 'status' });
+    var cancel = btn('Cancel', 'pfg-btn-small', close);
     var box = h('div', { class: 'pfg-crop-box' }, [
       h('strong', { text: 'Crop your picture' }),
       h('div', { class: 'pfg-hint', text: 'Drag the picture to move it. Use the slider to zoom. Everything inside the square is kept.' }),
-      stage, h('label', { class: 'pfg-crop-zoom' }, [h('span', { text: 'Zoom' }), zoom]), status, err,
+      stage, h('label', { class: 'pfg-crop-zoom' }, [h('span', { text: 'Zoom' }), zoom]), err,
       h('div', { class: 'pfg-row' }, [save, cancel]),
     ]);
     var back = h('div', { class: 'pfg-crop-back', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Crop your picture' }, [box]);
@@ -281,6 +277,7 @@
     var openRel = null; // the one release shown in full; all the others are folded up to their heading
     var relFolds = []; // {r, set(on)} for the releases drawn now
     var ui = new Map();   // release object -> {status, info, open}
+    var pic = { b64: '', dataUrl: '' }; // a profile picture chosen but not saved yet (hosted feeds)
     var timer = null, saving = false, slugMsg = '', dirty = false; // dirty: changed since the last save
     var slugAuto = !!(hosted && !hosted.id); // the feed name follows the title until the user types their own
 
@@ -328,45 +325,47 @@
       var err = h('div', { class: 'pfg-error', id: id + '-err' });
       var hintEl = o.hint ? h('div', { class: 'pfg-hint', text: o.hint }) : null;
       // A picture field shows what the address points to, so a wrong link is obvious straight away.
-      var prevEl = null, picBust = null;
+      // On a hosted feed the picture is uploaded instead (TODO 150): the address is never shown or typed.
+      var upMode = !!(o.preview && hosted), openedAt = Date.now();
+      var prevEl = null, showPrev = null, upEl = null;
       if (o.preview) {
         var pimg = h('img', { class: 'pfg-pic-preview', alt: 'Preview of the profile pic', width: 96, height: 96 }), pmsg = h('div', { class: 'pfg-hint', role: 'status' });
         prevEl = h('div', { class: 'pfg-pic-wrap' }, [pimg, pmsg]);
         var ptimer = null;
-        var showPrev = function () {
-          var v = Core.line(input.value);
+        showPrev = function () {
+          var v = pic.dataUrl || Core.line(input.value);
           pmsg.textContent = ''; pimg.hidden = true; prevEl.hidden = !v;
           if (!v) return;
-          if (!Core.isHttpsUrl(v)) { pmsg.textContent = 'Use a full https:// address to see a preview.'; return; }
+          if (!pic.dataUrl && !upMode && !Core.isHttpsUrl(v)) { pmsg.textContent = 'Use a full https:// address to see a preview.'; return; }
           pimg.onload = function () { pimg.hidden = false; pmsg.textContent = ''; };
-          pimg.onerror = function () { pimg.hidden = true; pmsg.textContent = 'This image could not be loaded. Check the address.'; };
-          pimg.src = picBust && v === picBust.url ? v + '?v=' + picBust.t : v;
+          pimg.onerror = function () { pimg.hidden = true; pmsg.textContent = upMode ? 'The current picture could not be loaded.' : 'This image could not be loaded. Check the address.'; };
+          // our own picture keeps its address when it is replaced, so ask for it afresh
+          pimg.src = !pic.dataUrl && upMode && /\/[^\/]+\.jpg$/.test(v) && v.indexOf('?') < 0 ? v + '?v=' + openedAt : v;
         };
         input.addEventListener('input', function () { clearTimeout(ptimer); ptimer = setTimeout(showPrev, 400); });
         input.addEventListener('change', function () { clearTimeout(ptimer); showPrev(); });
         input._pfgRefresh = showPrev;
         showPrev();
       }
-      var upEl = null;
-      if (o.preview && ctx.host && ctx.host.uploadPicture && cfg.picturesAvailable && hosted) {
+      if (upMode && ctx.host && cfg.picturesAvailable) {
         var fileIn = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', hidden: '', 'aria-label': 'Choose a picture to upload' });
         var upMsg = h('div', { class: 'pfg-hint', role: 'status' });
-        var upBtn = btn('Upload a picture', 'pfg-btn-small', function () { upMsg.textContent = ''; fileIn.value = ''; fileIn.click(); });
-        var ownPic = function () { return /\/pfeeds\/img\/pic-[0-9a-f]+\.jpg/.test(input.value); };
-        var labelUp = function () { upBtn.textContent = ownPic() ? 'Replace picture' : 'Upload a picture'; };
-        input.addEventListener('input', labelUp); labelUp();
+        var upBtn = btn('', 'pfg-btn-small', function () { upMsg.textContent = ''; fileIn.value = ''; fileIn.click(); });
+        var labelUp = function () { upBtn.textContent = pic.dataUrl || Core.line(input.value) ? 'Replace picture' : 'Upload a picture'; };
+        labelUp();
         fileIn.addEventListener('change', function () {
           var f = fileIn.files && fileIn.files[0], bad = pictureProblem(f);
           if (bad) { upMsg.textContent = bad; return; }
-          openCropper(h, btn, f, function (b64) { return ctx.host.uploadPicture(b64); }, function (u) {
-            picBust = { url: u, t: Date.now() }; // the same file is replaced: ask for it afresh so the preview is not the old one
-            input.value = u; input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('change', { bubbles: true }));
-            upMsg.textContent = 'Picture uploaded. Save the feed to publish it.';
+          openCropper(h, btn, f, function (b64, dataUrl) {
+            pic.b64 = b64; pic.dataUrl = dataUrl; // sent with the feed when it is saved
+            input.dispatchEvent(new Event('input', { bubbles: true })); // counts as a change: the feed is saved with it
+            showPrev(); labelUp();
+            upMsg.textContent = 'Picture chosen. It is published when you save the feed.';
           });
         });
         upEl = h('div', { class: 'pfg-pic-up' }, [upBtn, fileIn, upMsg]);
       }
-      var kids = [h('label', { for: id, text: label }), input, hintEl, prevEl, upEl, err];
+      var kids = upMode ? [h('label', { text: label }), hintEl, prevEl, upEl, err] : [h('label', { for: id, text: label }), input, hintEl, prevEl, err];
       // Language: the hint comes first, then the chosen language in bold with a Change button; the
       // drop-down itself stays hidden until Change is pressed.
       var changeRow = null;
@@ -480,7 +479,9 @@
       field(isPerson ? 'Your name' : 'Your name / Business name', 'title', isPerson ? { hint: 'The name you are credited under on releases. Use it exactly the same way on every release.', placeholder: 'Name being credited...', onchange: function () { autoSlug(); } } : { hint: 'Name of performer, engineer, studio, etc...', placeholder: 'Name/business being credited...', onchange: function () { autoSlug(); } }),
       field('Description', 'description', { textarea: true, wide: true, placeholder: 'Short bio' }),
       field('Website', 'link', { type: 'url', placeholder: 'https://' }),
-      field('Profile pic URL (square)', 'image', { type: 'url', placeholder: 'https://', preview: true }),
+      hosted
+        ? field('Profile pic (square)', 'image', { type: 'url', preview: true, hint: cfg.picturesAvailable ? 'A square JPG, PNG or WebP picture, up to 3 MB. You can move and zoom it to fit.' : 'Pictures cannot be uploaded on this site.' })
+        : field('Profile pic URL (square)', 'image', { type: 'url', placeholder: 'https://', preview: true }),
       field('Language', 'language', { select: Core.LANGUAGES, keepUnknown: true, hint: 'The main language of your feed.', changeLabel: true }),
       field('Contact/Owner name', 'ownerName'),
       field('Contact/Owner email', 'ownerEmail', { type: 'email', hint: hosted ? 'Required for hosted feeds, so you can be reached about this feed.' : undefined }),
@@ -900,7 +901,7 @@
       var r = clean();
       showErrors(hosted && !hosted.id && !SLUG_RE.test(slug) ? r.errors.filter(function (e) { return e.path !== 'guid' && e.path !== 'feedUrl'; }) : r.errors);
       clear(lintEl);
-      var w = Core.lint(r.model);
+      var w = Core.lint(pic.b64 && !r.model.image ? Object.assign({}, r.model, { image: 'pending' }) : r.model);
       if (w.length) lintEl.appendChild(note('warn', h('ul', {}, w.map(function (t) { return h('li', { text: t }); }))));
       if (!hosted) ctx.saveDraft(m);
     }
@@ -997,11 +998,12 @@
       var newEmail = String(r.model.ownerEmail || '').trim().toLowerCase();
       if (hosted && !pendingCode && ctx.host.sendEmailCode && (!hosted.id || (newEmail && newEmail !== savedEmail))) { askEmailCode(r.model.ownerEmail, '', function (c) { pendingCode = c; save(); }); return; }
       saving = true; saveBtn.disabled = true; dirty = false; setBanner('', 'Saving… your signer may ask you to confirm.'); // edits made while saving set it again
-      var p = hosted.id ? ctx.host.updateFeed(hosted.id, r.model, pendingCode) : ctx.host.createFeed(slug, r.model, pendingCode);
+      var p = hosted.id ? ctx.host.updateFeed(hosted.id, r.model, pendingCode, pic.b64) : ctx.host.createFeed(slug, r.model, pendingCode, pic.b64);
       pendingCode = ''; // a code works once
       p.then(function (res) {
         savedEmail = String(r.model.ownerEmail || '').trim().toLowerCase();
         hosted.id = res.id; hosted.slug = res.slug; hosted.status = res.status; hosted.url = res.url;
+        pic.b64 = ''; pic.dataUrl = '';
         hosted.dropped = []; hosted.dropOk = false; // the file now holds only what this plugin supports
         saveBtn.textContent = 'Save';
         setBanner('', '');
@@ -1069,7 +1071,6 @@
         if (fillIfEmpty('title', f.name)) filled.push('name');
         if (fillIfEmpty('description', f.about)) filled.push('description');
         if (fillIfEmpty('link', f.website)) filled.push('website');
-        if (fillIfEmpty('image', f.picture)) filled.push('image');
         if (profile && gotNpub) filled.push('npub');
         autoSlug();
         changed(true); dirty = wasDirty; // filled in by us, not edited by the user

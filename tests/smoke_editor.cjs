@@ -4,7 +4,7 @@ const fs = require('fs'); const P = __dirname + '/../plugin/assets/js/';
 const dom = new JSDOM('<div id="c"></div>', { runScripts: 'outside-only', url: 'https://phafe.com/' });
 const w = dom.window; let fails = 0; const ok = (c, m) => { console.log(c ? 'ok  :' : 'FAIL:', m); if (!c) fails++; };
 w.eval(fs.readFileSync(P + 'pfg-core.js', 'utf8')); w.eval(fs.readFileSync(P + 'pfg-editor.js', 'utf8'));
-const cfg = { feedBaseUrl: 'https://phafe.com/wp-content/pfeeds/', urls: { lookupFeed: 'L/feed', lookupSearch: 'L/search' }, platform: [{ name: 'Phafe.com', address: 'phafe@phafe.com', split: 1, type: 'lnaddress' }, { name: 'musicindex.org', address: 'heycitizen@getalby.com', split: 1, type: 'lnaddress' }, { name: 'Podcastindex.org', address: 'podcastindex@getalby.com', split: 1, type: 'lnaddress' }], defaults: { method: 'lnaddress', suggested: '0.000033333' }, limits: { maxReleases: 200 }, mediums: ['music', 'podcast', 'publisher'], relTokens: ['artist', 'label', 'studio', 'host'] };
+const cfg = { picturesAvailable: true, feedBaseUrl: 'https://phafe.com/wp-content/pfeeds/', urls: { lookupFeed: 'L/feed', lookupSearch: 'L/search' }, platform: [{ name: 'Phafe.com', address: 'phafe@phafe.com', split: 1, type: 'lnaddress' }, { name: 'musicindex.org', address: 'heycitizen@getalby.com', split: 1, type: 'lnaddress' }, { name: 'Podcastindex.org', address: 'podcastindex@getalby.com', split: 1, type: 'lnaddress' }], defaults: { method: 'lnaddress', suggested: '0.000033333' }, limits: { maxReleases: 200 }, mediums: ['music', 'podcast', 'publisher'], relTokens: ['artist', 'label', 'studio', 'host'] };
 function h(tag, attrs, kids) { const el = w.document.createElement(tag); Object.keys(attrs || {}).forEach(k => { const v = attrs[k]; if (v == null || v === false) return; if (k === 'class') el.className = v; else if (k === 'text') el.textContent = v; else if (k.startsWith('on')) el.addEventListener(k.slice(2), v); else el.setAttribute(k, v === true ? '' : v); }); [].concat(kids === undefined ? [] : kids).forEach(c => { if (c == null || c === false) return; el.appendChild(typeof c === 'string' ? w.document.createTextNode(c) : c); }); return el; }
 const btn = (l, c, f, e) => h('button', Object.assign({ type: 'button', class: 'pfg-btn ' + (c || ''), onclick: f }, e || {}), l);
 const note = (k, c) => h('div', { class: 'pfg-note pfg-note-' + k }, c); const clear = e => { while (e.firstChild) e.removeChild(e.firstChild); };
@@ -285,16 +285,9 @@ const renderNew = (host, extra) => { $('#c').innerHTML = ''; w.PFGEditor.render(
 renderNew(mkHost(profile)); await tick();
 ok($('#pfg-f-title').value === 'Acme Records' && !$('#pfg-f-author'), 'profile name fills Name / title (there is no Author field any more)');
 ok($('#pfg-f-description').value === 'We make <b>music</b>.\nValue for value.', 'profile about fills Description (as plain text)');
-ok($('label[for="pfg-f-image"]').textContent.trim() === 'Profile pic URL (square)', 'item 86: the image field is labelled "Profile pic URL (square)"');
-{ const iw = $('#pfg-f-image').closest('.pfg-field'), pw = iw.querySelector('.pfg-pic-wrap'), pi = pw && pw.querySelector('img'), pm = pw && pw.querySelector('.pfg-hint'), im = $('#pfg-f-image');
-  const setv = async v => { im.value = v; im.dispatchEvent(new w.Event('change', { bubbles: true })); await tick(); };
-  ok(pw && pw.hidden === false && /https:\/\//.test(pm.textContent) && pi.hidden, 'item 107: an http picture address shows a hint, not a preview');
-  await setv('https://img.example/p.png'); ok(pi.getAttribute('src') === 'https://img.example/p.png' && /^$/.test(pm.textContent) || pi.getAttribute('src') === 'https://img.example/p.png', 'item 107: an https picture address is previewed');
-  pi.onerror(); ok(pi.hidden && /could not be loaded/.test(pm.textContent), 'item 107: a picture that does not load says so');
-  pi.onload(); ok(!pi.hidden && pm.textContent === '', 'item 107: and shows once it loads');
-  await setv(''); ok(pw.hidden, 'item 107: an empty address shows no preview');
-  await setv('http://acme.example/logo.png'); }
-ok($('#pfg-f-link').value === 'http://acme.example' && $('#pfg-f-image').value === 'http://acme.example/logo.png', 'profile website and picture fill Website and Image URL (http allowed)');
+ok(!$('#pfg-f-image') && !/Profile pic URL/.test($('#c').textContent) && [...$$('.pfg-field label')].some(l => l.textContent.trim() === 'Profile pic (square)') && [...$$('button')].some(b => b.textContent === 'Upload a picture'), 'TODO 150: a hosted feed has "Profile pic (square)" with an upload button and no address field');
+ok(!$('.pfg-pic-wrap') || $('.pfg-pic-wrap').hidden, 'and the profile\'s Nostr picture is not pulled in: the address is never shown');
+ok($('#pfg-f-link').value === 'http://acme.example', 'profile website fills Website (http allowed)');
 ok($('#pfg-f-npub').value === NPUB, 'signed-in npub fills Your npub');
 ok(!$('#pfg-f-value-recipients-0-address') && !/Lightning address/.test($('#c').textContent), 'a profile Lightning address is ignored: no payment recipient is created');
 ok(/Filled in from your Nostr profile/.test($('.pfg-note-ok').textContent), 'banner says what was filled');
@@ -322,6 +315,19 @@ ok(!$('.pfg-loading') && $$('section.pfg-section').filter(d => !d.hidden).length
   [...$$('.pfg-overlay button')].find(b => /Save anyway/.test(b.textContent)).click(); await tick(); await tick();
   ok(sent2 === 1 && !$('.pfg-overlay'), 'Save anyway saves');
 }
+// TODO 150: a chosen picture is sent with the save (and only then)
+{ const hd = { id: 7, slug: 'old_pub', status: 'published', url: 'https://phafe.com/x.xml', dropped: [] }; const got = [];
+  const hh = mkHost(null); hh.updateFeed = async (id, feed, code, pic) => { got.push({ id, pic, image: feed.image }); return { id: 7, slug: 'old_pub', status: 'published', url: hd.url }; };
+  const m0 = w.PFGCore.liftSupport(w.PFGCore.emptyModel({}), cfg.platform); m0.title = 'Old Pub'; m0.description = 'd'; m0.ownerEmail = 'a@b.co'; m0.value.recipients = [{ name: 'Me', address: 'me@x.com', split: 97, type: 'lnaddress' }]; m0.releases = [{ feedGuid: '07adf84f-c1fa-47a7-a121-0fb544e859bd', feedUrl: 'https://phafe.com/x/a.xml', medium: 'music', title: 'A', feedImg: '', rel: ['label'], attrs: {} }];
+  w.PFGEditor.render($('#c'), { cfg: Object.assign({}, cfg, { picturesAvailable: true }), model: m0, hosted: hd, host: hh, hostingOn: true, importNotes: [], saveDraft() {}, clearDraft() {}, back() {}, h, btn, note, clear });
+  w.HTMLCanvasElement.prototype.getContext = function () { return { fillRect() {}, drawImage() {}, set fillStyle(v) {} }; }; w.HTMLCanvasElement.prototype.toDataURL = () => 'data:image/jpeg;base64,QUJD';
+  const fin = $('.pfg-pic-up input[type=file]'); Object.defineProperty(fin, 'files', { value: [{ type: 'image/png', size: 1000 }], configurable: true }); fin.dispatchEvent(new w.Event('change', { bubbles: true })); await tick();
+  const ci = $('.pfg-crop-img'); Object.defineProperty(ci, 'naturalWidth', { value: 500 }); Object.defineProperty(ci, 'naturalHeight', { value: 500 }); ci.dispatchEvent(new w.Event('load')); await tick();
+  [...$$('.pfg-crop-box button')].find(b => b.textContent === 'Use this picture').click(); await tick();
+  ok(got.length === 0, 'item 150: choosing a picture does not save anything');
+  [...$$('button')].find(b => b.textContent === 'Save').click(); await tick(); await tick();
+  ok(got.length === 1 && got[0].pic === 'QUJD' && got[0].id === 7, 'item 150: Save sends the cropped picture with the feed');
+}
 // not for existing feeds, not anonymous
 let calls = 0; const spy = Object.assign(mkHost(profile), { fetchProfile: () => { calls++; return Promise.resolve(profile); } });
 renderNew(spy, { hosted: { id: 7, slug: 'x', status: 'published', url: 'https://phafe.com/x' } }); await tick();
@@ -345,7 +351,7 @@ renderNew(mkHost(null)); await tick();
 ok($('#pfg-f-npub').value === NPUB && /No Nostr profile was found/.test($('#c').textContent), 'no profile: npub still filled, clear message shown');
 // hostile profile content
 renderNew(mkHost({ name: 'x'.repeat(500), website: 'javascript:alert(1)', picture: 'data:image/png;base64,AAAA', about: 'y'.repeat(5000), lud16: 'not an address' })); await tick();
-ok($('#pfg-f-title').value.length === 200 && $('#pfg-f-link').value === '' && $('#pfg-f-image').value === '' && $('#pfg-f-description').value.length === 4000 && $$('.pfg-item').length === 1, 'oversized values clipped; javascript:/data: URLs and bad lightning address ignored');
+ok($('#pfg-f-title').value.length === 200 && $('#pfg-f-link').value === '' && !($('.pfg-pic-preview') && $('.pfg-pic-preview').getAttribute('src')) && $('#pfg-f-description').value.length === 4000 && $$('.pfg-item').length === 1, 'oversized values clipped; javascript:/data: URLs and bad lightning address ignored');
 
 // --- "Get your npub" button
 const getBtn = () => $$('button').find(b => b.textContent === 'Get your npub');

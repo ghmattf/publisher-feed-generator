@@ -81,10 +81,9 @@ class PFG_Storage {
 
 	const OLD_OPTION = 'pfg_pubfeeds_slugs';
 
-	/** Profile pictures (TODO 150): one per account, a JPEG kept in pfeeds/img/. */
-	const PIC_DIR       = 'img';
-	const PIC_MAX_BYTES = 3145728; // 3 MB.
-	const PIC_SIZE      = 1000;    // pixels, each side.
+	/** Profile pictures (TODO 150): kept next to the feed file with the same name, ending .jpg instead of .xml. */
+	const PIC_MAX_BYTES  = 3145728; // 3 MB.
+	const PIC_SIZE       = 1000;    // pixels, each side.
 	const PIC_MAX_PIXELS = 25000000; // refuse a picture that would need too much memory to open.
 
 	/** Can this server make profile pictures? (It needs PHP's image library, GD.) */
@@ -92,27 +91,33 @@ class PFG_Storage {
 		return function_exists( 'imagecreatefromstring' ) && function_exists( 'imagecreatetruecolor' ) && function_exists( 'imagejpeg' );
 	}
 
-	/** Where an account's profile picture lives: array( dir, file, url ). The name cannot be guessed from the account number. */
-	public static function picture_path( $account_id ) {
-		$name = 'pic-' . substr( hash_hmac( 'sha256', 'pic|' . (int) $account_id, wp_salt( 'auth' ) ), 0, 20 ) . '.jpg';
-		$dir  = wp_normalize_path( WP_CONTENT_DIR ) . '/' . self::DIR . '/' . self::PIC_DIR;
+	/** Where a feed's profile picture lives: array( file, url ), or null for an invalid name. Same place and name as the feed, .jpg. */
+	public static function picture_path( $slug ) {
+		$p = self::feed_path( $slug );
+		if ( ! $p ) {
+			return null;
+		}
 		return array(
-			'dir'  => $dir,
-			'file' => $dir . '/' . $name,
-			'url'  => trailingslashit( content_url( self::DIR . '/' . self::PIC_DIR ) ) . $name,
+			'dir'  => $p['dir'],
+			'file' => preg_replace( '/\.xml$/', '.jpg', $p['file'] ),
+			'url'  => preg_replace( '/\.xml$/', '.jpg', self::feed_url( $slug ) ),
 		);
 	}
 
 	/**
-	 * Make a profile picture from uploaded bytes and keep it, replacing the account's earlier one (same file, same address).
-	 * JPEG, PNG or WebP up to 3 MB. The picture is cut to a square from the middle, cut down to 1000 pixels, and saved
-	 * again as a JPEG, so nothing hidden in the original file (location, scripts) is kept.
+	 * Make a profile picture from uploaded bytes and keep it next to the feed, replacing the earlier one (same file, same
+	 * address). JPEG, PNG or WebP up to 3 MB. The picture is cut to a square from the middle, cut down to 1000 pixels, and
+	 * saved again as a JPEG, so nothing hidden in the original file (location, scripts) is kept.
 	 *
 	 * @return string|WP_Error The picture's address.
 	 */
-	public static function save_picture( $account_id, $bytes ) {
+	public static function save_picture( $slug, $bytes ) {
 		if ( ! self::pictures_available() ) {
-			return new WP_Error( 'pfg_pic_unavailable', 'This site cannot process pictures (the PHP image library is missing). Paste a picture address instead.', array( 'status' => 501 ) );
+			return new WP_Error( 'pfg_pic_unavailable', 'This site cannot process pictures (the PHP image library is missing).', array( 'status' => 501 ) );
+		}
+		$p = self::picture_path( $slug );
+		if ( ! $p ) {
+			return new WP_Error( 'pfg_path', 'Invalid feed path.', array( 'status' => 400 ) );
 		}
 		if ( ! is_string( $bytes ) || '' === $bytes ) {
 			return new WP_Error( 'pfg_pic_bad', 'Choose a picture to upload.', array( 'status' => 400 ) );
@@ -144,12 +149,8 @@ class PFG_Storage {
 		$jpeg = (string) ob_get_clean();
 		imagedestroy( $src );
 		imagedestroy( $dst );
-		$p = self::picture_path( $account_id );
 		if ( '' === $jpeg || ! wp_mkdir_p( $p['dir'] ) ) {
 			return new WP_Error( 'pfg_pic_write', 'The server could not save the picture.', array( 'status' => 500 ) );
-		}
-		if ( ! file_exists( $p['dir'] . '/index.html' ) ) {
-			@file_put_contents( $p['dir'] . '/index.html', '' ); // phpcs:ignore -- stops directory listing.
 		}
 		$tmp = tempnam( $p['dir'], '.pfg' );
 		if ( false === $tmp || false === file_put_contents( $tmp, $jpeg ) ) { // phpcs:ignore
@@ -163,10 +164,10 @@ class PFG_Storage {
 		return $p['url'];
 	}
 
-	/** Remove an account's profile picture, if it has one. */
-	public static function delete_picture( $account_id ) {
-		$p = self::picture_path( $account_id );
-		if ( file_exists( $p['file'] ) ) {
+	/** Remove a feed's profile picture, if it has one. */
+	public static function delete_picture( $slug ) {
+		$p = self::picture_path( $slug );
+		if ( $p && file_exists( $p['file'] ) ) {
 			@unlink( $p['file'] ); // phpcs:ignore
 		}
 	}
@@ -644,9 +645,7 @@ class PFG_Storage {
 			array( '%s', '%s', '%s', '%d' ),
 			array( '%d' )
 		);
-		if ( ! empty( $feed['account_id'] ) && 0 === self::count_feeds_for_account( (int) $feed['account_id'] ) ) {
-			self::delete_picture( (int) $feed['account_id'] ); // the picture goes with the feed (TODO 150).
-		}
+		self::delete_picture( $feed['slug'] ); // the picture goes with the feed (TODO 150).
 		if ( $was_live ) {
 			PFG_Notify::feed_deleted( $feed ); // the row passed in still holds the contact email
 		}
@@ -664,6 +663,7 @@ class PFG_Storage {
 			return false;
 		}
 		self::delete_file( $feed['slug'] ); // normally already gone; make sure nothing is left behind.
+		self::delete_picture( $feed['slug'] );
 		$q = self::quarantine_path( $feed['slug'] );
 		if ( file_exists( $q['file'] ) ) {
 			@unlink( $q['file'] ); // phpcs:ignore

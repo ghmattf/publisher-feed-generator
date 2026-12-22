@@ -12,7 +12,7 @@ function call($method, $route, $body = null, $headers = []){
   $id = null; if (preg_match('#^/me/feeds/(\d+)(/move)?$#', $route, $m)) { $id = $m[1]; $req['id'] = $id; }
   $perm = in_array($route, ['/auth/nonce', '/auth/login'], true) ? 'perm_hosting' : (strpos($route, '/lookup/') === 0 ? 'perm_lookup' : 'perm_session');
   $p = PFG_Rest::$perm($req); if (is_wp_error($p)) return $p;
-  $map = ['POST /auth/nonce' => 'route_nonce', 'POST /auth/login' => 'route_login', 'POST /auth/logout' => 'route_logout', 'GET /me' => 'route_me', 'POST /lookup/feed' => 'route_lookup_feed', 'POST /lookup/search' => 'route_lookup_search', 'POST /lookup/guid' => 'route_lookup_guid', 'POST /me/feeds/email-code' => 'route_email_code', 'GET /me/feeds' => 'route_list', 'POST /me/feeds' => 'route_create', 'POST /me/upgrade' => 'route_upgrade', 'POST /me/picture' => 'route_picture'];
+  $map = ['POST /auth/nonce' => 'route_nonce', 'POST /auth/login' => 'route_login', 'POST /auth/logout' => 'route_logout', 'GET /me' => 'route_me', 'POST /lookup/feed' => 'route_lookup_feed', 'POST /lookup/search' => 'route_lookup_search', 'POST /lookup/guid' => 'route_lookup_guid', 'POST /me/feeds/email-code' => 'route_email_code', 'GET /me/feeds' => 'route_list', 'POST /me/feeds' => 'route_create', 'POST /me/upgrade' => 'route_upgrade'];
   $k = $method . ' ' . ($id ? '/me/feeds' : $route); 
   if ($id && substr($route, -5) === '/move') $h = 'route_move'; elseif ($id) $h = ['GET' => 'route_get', 'PUT' => 'route_update', 'DELETE' => 'route_delete'][$method]; else $h = $map[$k];
   return PFG_Rest::$h($req);
@@ -197,24 +197,35 @@ ok(code(call('PUT', "/me/feeds/$id", ['feed' => feed()], $HB)) === 404, "other a
 ok(code(call('DELETE', "/me/feeds/$id", null, $HB)) === 404, "other account cannot delete someone else's feed");
 $_COOKIE['pfg_session'] = $savedCookie;
 
-// ---- TODO 150: profile picture upload
+// ---- TODO 150: profile picture, sent with a save and kept next to the feed file as <name>.jpg
 $mkimg = function ($w, $h, $fmt = 'png') { $im = imagecreatetruecolor($w, $h); imagefill($im, 0, 0, imagecolorallocate($im, 200, 30, 30)); imagefilledrectangle($im, 0, 0, intdiv($w, 2), $h, imagecolorallocate($im, 30, 30, 200)); ob_start(); $fmt === 'gif' ? imagegif($im) : ($fmt === 'jpeg' ? imagejpeg($im) : imagepng($im)); return ob_get_clean(); };
-$wpdb->query('DELETE FROM wp_pfg_limits');
-$pu = call('POST', '/me/picture', ['data' => base64_encode($mkimg(1200, 800))], $H); $picUrl = data($pu)['url'] ?? '';
-$picFile = $GLOBALS['__up'] . '/wp-content/pfeeds/img/' . basename($picUrl);
-$gi = file_exists($picFile) ? getimagesize($picFile) : [0, 0, 0];
-ok(code($pu) === 200 && preg_match('#^https://phafe\.com/wp-content/pfeeds/img/pic-[0-9a-f]{20}\.jpg$#', $picUrl) && $gi[0] === 800 && $gi[1] === 800 && $gi[2] === IMAGETYPE_JPEG, 'item 150: a 1200x800 PNG becomes an 800x800 JPEG (square, cut from the middle) at an address on this site');
-$pu2 = call('POST', '/me/picture', ['data' => base64_encode($mkimg(2400, 2400, 'jpeg'))], $H); $gi2 = getimagesize($picFile);
-ok(code($pu2) === 200 && data($pu2)['url'] === $picUrl && $gi2[0] === 1000 && $gi2[1] === 1000, 'item 150: uploading again replaces the same file (same address), cut down to 1000 pixels');
-ok(code(call('POST', '/me/picture', ['data' => base64_encode($mkimg(200, 200, 'gif'))], $H)) === 415, 'item 150: a GIF is refused');
-ok(code(call('POST', '/me/picture', ['data' => base64_encode('<svg xmlns="http://www.w3.org/2000/svg"/>')], $H)) === 415 && code(call('POST', '/me/picture', ['data' => '!!not base64!!'], $H)) === 400 && code(call('POST', '/me/picture', [], $H)) === 400, 'item 150: SVG, bad data and no data are refused');
-ok(code(call('POST', '/me/picture', ['data' => base64_encode(str_repeat('x', PFG_Storage::PIC_MAX_BYTES + 1))], $H)) === 413 && code(call('POST', '/me/picture', ['data' => base64_encode(substr($mkimg(100, 100), 0, 8) . str_repeat('x', PFG_Storage::PIC_MAX_BYTES))], $H)) === 413, 'item 150: more than 3 MB is refused');
+$wpdb->query('DELETE FROM wp_pfg_limits'); $b64 = fn($x) => base64_encode($x);
+$pslug = $wpdb->get_var("SELECT slug FROM wp_pfg_feeds WHERE id = " . (int) $id); $picFile = $GLOBALS['__up'] . '/wp-content/pfeeds/' . $pslug . '.jpg'; $picUrl = 'https://phafe.com/wp-content/pfeeds/' . $pslug . '.jpg';
+$pu = call('PUT', "/me/feeds/$id", ['feed' => feed(['title' => 'Acme Renamed']), 'picture' => $b64($mkimg(1200, 800))], $H); $gi = file_exists($picFile) ? getimagesize($picFile) : [0, 0, 0];
+ok(code($pu) === 200 && $gi[0] === 800 && $gi[1] === 800 && $gi[2] === IMAGETYPE_JPEG && data($pu)['feed']['image'] === $picUrl, 'item 150: a 1200x800 PNG sent with a save becomes an 800x800 JPEG (square, from the middle) next to the feed file, with the same name and .jpg, and the feed image is set to it');
+ok(strpos((string) @file_get_contents($GLOBALS['__up'] . '/wp-content/pfeeds/' . $pslug . '.xml'), $picUrl) !== false && PFG_Storage::picture_path($pslug)['url'] === $picUrl, 'item 150: the published feed carries that address');
+$pu2 = call('PUT', "/me/feeds/$id", ['feed' => feed(['title' => 'Acme Renamed']), 'picture' => $b64($mkimg(2400, 2400, 'jpeg'))], $H); $gi2 = getimagesize($picFile);
+ok(code($pu2) === 200 && data($pu2)['feed']['image'] === $picUrl && $gi2[0] === 1000, 'item 150: sending another replaces the same file (same address), cut down to 1000 pixels');
+$mt = filemtime($picFile); $pu3 = call('PUT', "/me/feeds/$id", ['feed' => feed(['title' => 'Acme Renamed', 'image' => $picUrl])], $H);
+ok(code($pu3) === 200 && getimagesize($picFile)[0] === 1000 && data($pu3)['feed']['image'] === $picUrl, 'item 150: a save without a picture leaves the picture alone');
+$before = md5_file($picFile);
+foreach ([['gif', $b64($mkimg(200, 200, 'gif')), 415], ['svg', $b64('<svg xmlns="http://www.w3.org/2000/svg"/>'), 415], ['not base64', '!!not base64!!', 400], ['over 3 MB', $b64(str_repeat('x', PFG_Storage::PIC_MAX_BYTES + 1)), 413], ['over 3 MB, real header', $b64(substr($mkimg(100, 100), 0, 8) . str_repeat('x', PFG_Storage::PIC_MAX_BYTES)), 413]] as $c) {
+  $bad = call('PUT', "/me/feeds/$id", ['feed' => feed(['title' => 'Should Not Save']), 'picture' => $c[1]], $H);
+  ok(code($bad) === $c[2] && md5_file($picFile) === $before && $wpdb->get_var("SELECT title FROM wp_pfg_feeds WHERE id = " . (int) $id) === 'Acme Renamed', 'item 150: ' . $c[0] . ' is refused (' . $c[2] . '), and nothing else in the save is kept');
+}
 $tooMany = imagecreatetruecolor(5100, 5100); ob_start(); imagepng($tooMany, null, 9); $big = ob_get_clean();
-ok(strlen($big) < PFG_Storage::PIC_MAX_BYTES && code(call('POST', '/me/picture', ['data' => base64_encode($big)], $H)) === 413, 'item 150: a picture with too many pixels is refused');
-$_COOKIE['pfg_session'] = $tokB; $pb = call('POST', '/me/picture', ['data' => base64_encode($mkimg(300, 300))], $HB); $_COOKIE['pfg_session'] = $savedCookie;
-ok(code($pb) === 200 && data($pb)['url'] !== $picUrl && file_exists($picFile), "item 150: each account has its own picture; one account's upload does not touch another's");
-PFG_Storage::delete_picture(2);
-ok(strpos(PFG_Rest::client_config()['urls']['picture'] ?? '', '/me/picture') !== false && PFG_Rest::client_config()['picturesAvailable'] === true, 'item 150: the editor is told where to upload and whether the server can');
+ok(strlen($big) < PFG_Storage::PIC_MAX_BYTES && code(call('PUT', "/me/feeds/$id", ['feed' => feed(['title' => 'Acme Renamed']), 'picture' => $b64($big)], $H)) === 413, 'item 150: a picture with too many pixels is refused');
+$wpdb->query('DELETE FROM wp_pfg_limits');
+// a new feed (the second account has none yet)
+$_COOKIE['pfg_session'] = $tokB; // the second account has no feed yet
+PFG_Verify::$required = false; $nf = call('POST', '/me/feeds', ['slug' => 'pic-new', 'feed' => feed(['title' => 'Pic New']), 'picture' => $b64($mkimg(300, 300))], $HB); PFG_Verify::$required = false;
+ok(code($nf) === 201 && data($nf)['slug'] === 'pic-new' && file_exists($GLOBALS['__up'] . '/wp-content/pfeeds/pic-new.jpg') && data($nf)['feed']['image'] === 'https://phafe.com/wp-content/pfeeds/pic-new.jpg', 'item 150: a new feed saved with a picture keeps it next to its file, with the same name and .jpg');
+$nfId = (int) data($nf)['id']; $nfJpg = $GLOBALS['__up'] . '/wp-content/pfeeds/pic-new.jpg';
+$d2 = call('DELETE', "/me/feeds/$nfId", null, $HB + ['X-PFG-Auth' => base64_encode(json_encode(sign($skB, "$B/me/feeds/$nfId", 'DELETE', nonce())))]);
+ok(code($d2) === 200 && !file_exists($nfJpg), 'item 150: the picture is deleted with its feed');
+ok(PFG_Rest::client_config()['picturesAvailable'] === true, 'item 150: the editor is told whether the server can process pictures');
+PFG_Verify::$required = false; $nf2 = call('POST', '/me/feeds', ['slug' => 'pic-bad', 'feed' => feed(['title' => 'Pic Bad']), 'picture' => $b64($mkimg(200, 200, 'gif'))], $HB); PFG_Verify::$required = false; $_COOKIE['pfg_session'] = $savedCookie;
+ok(code($nf2) === 415 && !$wpdb->get_var("SELECT id FROM wp_pfg_feeds WHERE slug = 'pic-bad'") && !file_exists($GLOBALS['__up'] . '/wp-content/pfeeds/pic-bad.jpg'), 'item 150: a new feed with a bad picture is not created at all');
 $wpdb->query('DELETE FROM wp_pfg_limits');
 // ---- delete
 ok(code(call('DELETE', "/me/feeds/$id", null, $H)) === 428, 'delete without fresh signature -> 428');
@@ -227,10 +238,7 @@ $GLOBALS['__mail'] = []; PFG_Storage::tombstone_feed(PFG_Storage::get_feed((int)
 ok(!file_exists($path) || strpos(file_get_contents($path), 'podcast:medium') === false, 'published file removed or neutralised');
 ok(PFG_Storage::available_slug('acme-records') === 'acme-records1' && !PFG_Storage::slug_is_free('acme-records'), 'deleted slug cannot be re-registered (the next free name is offered instead)');
 ok(code(call('GET', "/me/feeds/$id")) === 404, 'deleted feed no longer readable');
-ok(PFG_Storage::count_feeds_for_account(1) > 0 && file_exists($picFile), 'item 150: the picture stays while the account still has another feed');
-$solo = PFG_Storage::insert_feed(99, 'pic-solo', '55555599-2222-4333-8444-555555555555', ['title' => 'Solo'], 'published'); PFG_Storage::save_picture(99, $mkimg(300, 300)); $soloFile = PFG_Storage::picture_path(99)['file'];
-ok(file_exists($soloFile), 'precondition: the solo account has a picture'); PFG_Storage::tombstone_feed(PFG_Storage::get_feed((int) $solo));
-ok(!file_exists($soloFile), 'item 150: the profile picture is deleted with the account\'s last feed');
+ok(!file_exists($picFile), 'item 150: the profile picture is deleted with the feed');
 
 // ---- new feeds live straight in pfeeds/ (TODO 143); a feed that already has a folder of its own keeps it (never moved)
 $fr = call('POST', '/me/feeds', ['slug' => 'flat-test', 'feed' => feed()], $H);

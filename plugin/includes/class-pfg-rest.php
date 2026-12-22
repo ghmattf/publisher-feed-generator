@@ -102,7 +102,6 @@ class PFG_Rest {
 				array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'route_create' ), 'permission_callback' => $ses ),
 			)
 		);
-		register_rest_route( self::NS, '/me/picture', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'route_picture' ), 'permission_callback' => $ses ) );
 		register_rest_route( self::NS, '/me/feeds/email-code', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'route_email_code' ), 'permission_callback' => $ses ) );
 		register_rest_route( self::NS, '/me/feeds/(?P<id>\d+)/move', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'route_move' ), 'permission_callback' => $ses ) );
 		register_rest_route(
@@ -226,7 +225,6 @@ class PFG_Rest {
 				'lookupSearch' => rest_url( self::NS . '/lookup/search' ),
 				'lookupGuid'   => rest_url( self::NS . '/lookup/guid' ),
 				'emailCode'    => rest_url( self::NS . '/me/feeds/email-code' ),
-				'picture'      => rest_url( self::NS . '/me/picture' ),
 			),
 			'feedBaseUrl'            => PFG_Storage::base_url(),
 			'moreInfoUrl'            => (string) PFG_Settings::get( 'more_info_url' ),
@@ -425,21 +423,29 @@ class PFG_Rest {
 		return is_wp_error( $sent ) ? $sent : rest_ensure_response( array( 'sent' => true, 'minutes' => (int) ( PFG_Verify::TTL / 60 ) ) );
 	}
 
-	/** Upload (or replace) the signed-in account's profile picture. Body: { data: base64 of a JPG, PNG or WebP }. */
-	public static function route_picture( WP_REST_Request $r ) {
-		$s  = PFG_Auth::load_session();
-		$rl = PFG_Auth::rate_limit( 'picture', 20, HOUR_IN_SECONDS, 'acct' . (int) $s['account_id'] );
+	/**
+	 * A profile picture sent with a save (body "picture": base64 of a JPG, PNG or WebP). It is kept next to the feed file as
+	 * <name>.jpg and the feed's image address is set to it. Returns null when none was sent, the address when saved, or a WP_Error.
+	 */
+	private static function take_picture( $body, $slug, $account_id, &$model ) {
+		if ( ! isset( $body['picture'] ) || '' === $body['picture'] ) {
+			return null;
+		}
+		$rl = PFG_Auth::rate_limit( 'picture', 20, HOUR_IN_SECONDS, 'acct' . (int) $account_id );
 		if ( is_wp_error( $rl ) ) {
 			return $rl;
 		}
-		$body = $r->get_json_params();
-		$data = is_array( $body ) && isset( $body['data'] ) && is_string( $body['data'] ) ? $body['data'] : '';
+		$data = is_string( $body['picture'] ) ? $body['picture'] : '';
 		if ( strlen( $data ) > (int) ceil( PFG_Storage::PIC_MAX_BYTES * 4 / 3 ) + 8 ) {
 			return new WP_Error( 'pfg_pic_big', 'That picture is larger than 3 MB. Choose a smaller one.', array( 'status' => 413 ) );
 		}
 		$bytes = base64_decode( $data, true );
-		$url   = PFG_Storage::save_picture( (int) $s['account_id'], false === $bytes ? '' : $bytes );
-		return is_wp_error( $url ) ? $url : rest_ensure_response( array( 'url' => $url ) );
+		$url   = PFG_Storage::save_picture( $slug, false === $bytes ? '' : $bytes );
+		if ( is_wp_error( $url ) ) {
+			return $url;
+		}
+		$model['image'] = $url;
+		return $url;
 	}
 
 	public static function route_create( WP_REST_Request $r ) {
@@ -488,9 +494,16 @@ class PFG_Rest {
 			}
 		}
 		$res['model']['created'] = time(); // the server decides the creation date, whatever the browser sent.
+		$pic = self::take_picture( $body, $slug, (int) $s['account_id'], $res['model'] );
+		if ( is_wp_error( $pic ) ) {
+			return $pic;
+		}
 		$status = PFG_Settings::get( 'require_approval' ) ? 'pending' : 'published';
 		$id     = PFG_Storage::insert_feed( (int) $s['account_id'], $slug, $guid, $res['model'], $status );
 		if ( ! $id ) {
+			if ( $pic ) {
+				PFG_Storage::delete_picture( $slug );
+			}
 			return new WP_Error( 'pfg_taken', 'That feed name is already taken. Please choose another.', array( 'status' => 409 ) );
 		}
 		// Two requests at the same moment can both pass the count above. Count again now that this feed is in: if the
@@ -498,6 +511,9 @@ class PFG_Rest {
 		if ( PFG_Storage::count_feeds_for_account( (int) $s['account_id'] ) > (int) PFG_Settings::get( 'max_feeds_per_account' ) ) {
 			global $wpdb;
 			$wpdb->delete( PFG_Installer::table( 'feeds' ), array( 'id' => $id ), array( '%d' ) );
+			if ( $pic ) {
+				PFG_Storage::delete_picture( $slug );
+			}
 			return new WP_Error( 'pfg_limit', 'You have reached the maximum number of hosted feeds.', array( 'status' => 403 ) );
 		}
 		$xml = null;
@@ -506,6 +522,9 @@ class PFG_Rest {
 			if ( is_wp_error( $xml ) ) {
 				global $wpdb;
 				$wpdb->delete( PFG_Installer::table( 'feeds' ), array( 'id' => $id ), array( '%d' ) );
+				if ( $pic ) {
+					PFG_Storage::delete_picture( $slug );
+				}
 				return $xml;
 			}
 		}
@@ -564,6 +583,10 @@ class PFG_Rest {
 			if ( is_wp_error( $ck ) ) {
 				return $ck;
 			}
+		}
+		$pic = self::take_picture( $body, $feed['slug'], (int) $s['account_id'], $res['model'] );
+		if ( is_wp_error( $pic ) ) {
+			return $pic;
 		}
 		$xml = null;
 		if ( 'published' === $feed['status'] ) {

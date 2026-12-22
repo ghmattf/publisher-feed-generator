@@ -575,12 +575,10 @@
     getSession: function () { return session; },
     listFeeds: function () { return api('GET', cfg.urls.feeds); },
     getFeed: function (id) { return api('GET', feedUrl(id)); },
-    createFeed: function (slug, feed, emailCode) { var b = { slug: slug, feed: feed }; if (emailCode) b.emailCode = emailCode; return api('POST', cfg.urls.feeds, b); },
+    createFeed: function (slug, feed, emailCode, picture) { var b = { slug: slug, feed: feed }; if (emailCode) b.emailCode = emailCode; if (picture) b.picture = picture; return api('POST', cfg.urls.feeds, b); },
     /** Email a one-time code to the contact address; a new feed is saved only with that code. */
     sendEmailCode: function (email) { return api('POST', cfg.urls.emailCode, { email: email }); },
-    updateFeed: function (id, feed, emailCode) { var b = { feed: feed }; if (emailCode) b.emailCode = emailCode; return api('PUT', feedUrl(id), b); },
-    /** Upload (or replace) the account's profile picture: the base64 of a JPG, PNG or WebP. Resolves with { url }. */
-    uploadPicture: function (base64) { return api('POST', cfg.urls.picture, { data: base64 }); },
+    updateFeed: function (id, feed, emailCode, picture) { var b = { feed: feed }; if (emailCode) b.emailCode = emailCode; if (picture) b.picture = picture; return api('PUT', feedUrl(id), b); },
     deleteFeed: function (id) { return api('DELETE', feedUrl(id)); },
     // Tell apps this feed has moved (writes itunes:new-feed-url and publishes). Needs a fresh signature.
     moveFeed: function (id, newFeedUrl) { return api('POST', feedUrl(id) + '/move', { newFeedUrl: newFeedUrl }); },
