@@ -29,7 +29,7 @@ class PFG_Lookup {
 	 *
 	 * @return string|WP_Error
 	 */
-	public static function fetch_feed( $url ) {
+	public static function fetch_feed( $url, $timeout = 8 ) {
 		$url = is_string( $url ) ? trim( $url ) : '';
 		if ( '' === $url || strlen( $url ) > 2000 || ! preg_match( '#^https://[^\s<>"\']+$#i', $url ) ) {
 			return new WP_Error( 'pfg_bad_url', 'Enter a full https:// feed address.', array( 'status' => 422 ) );
@@ -37,7 +37,7 @@ class PFG_Lookup {
 		$res = wp_safe_remote_get(
 			$url,
 			array(
-				'timeout'             => 8,
+				'timeout'             => (int) $timeout,
 				'redirection'         => 3,
 				'limit_response_size' => self::MAX_FEED_SIZE + 1,
 				'headers'             => array(

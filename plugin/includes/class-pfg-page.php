@@ -19,6 +19,11 @@ class PFG_Page {
 	const REWRITE   = 'pfg_rewrite_version';
 	const REWRITE_REV = 2; // bump when the address rules change, so they are flushed once.
 	const MAX_CHECK = 30;  // release feeds read for the confirmation badges.
+	const CHECK_FETCHES = 4;   // feeds read by one request; the page asks again for the rest.
+	const CHECK_TIMEOUT = 4;   // seconds for one feed.
+	const CHECK_SECONDS = 4;   // no new feed is started after this long.
+	const FAIL_WINDOW   = 600; // a feed that failed is not tried again for this long.
+	const LOCK_SECONDS  = 10;  // a lock left by a dead request ends after this long.
 	const TTL_CHECK = HOUR_IN_SECONDS;
 
 	public static function init() {
@@ -291,41 +296,88 @@ class PFG_Page {
 		return is_array( $c ) ? $c : null;
 	}
 
+	/** A lock on one feed's checking, kept as a row in the limits table (a duplicate key means someone is already working). */
+	private static function take_lock( $slug ) {
+		global $wpdb;
+		$t   = PFG_Installer::table( 'limits' );
+		$bk  = substr( hash( 'sha256', 'pagecheck|' . $slug ), 0, 32 );
+		$now = time();
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$t} WHERE bk = %s AND expires <= %d", $bk, $now ) ); // phpcs:ignore
+		$exp = $now + self::LOCK_SECONDS; // if a request dies, the lock ends by itself after this.
+		if ( $wpdb->query( $wpdb->prepare( "INSERT INTO {$t} (bk, hits, expires) VALUES (%s, 1, %d)", $bk, $exp ) ) ) { // phpcs:ignore
+			return array( $bk, $exp );
+		}
+		return null;
+	}
+
+	private static function drop_lock( $lock ) {
+		global $wpdb;
+		$wpdb->query( $wpdb->prepare( 'DELETE FROM ' . PFG_Installer::table( 'limits' ) . ' WHERE bk = %s AND expires = %d', $lock[0], $lock[1] ) ); // phpcs:ignore
+	}
+
 	/**
-	 * Read each release's feed and work out its badge and artist. Keyed by lower-case release GUID. Cached for an hour when
-	 * all are confirmed, otherwise five minutes, and limited in time so a slow release feed cannot hold the page up.
+	 * Read each release's feed and work out its badge and artist. Keyed by lower-case release GUID. A request reads at most
+	 * CHECK_FETCHES feeds and carries on from the entries an earlier request finished, so the work is spread over several
+	 * short requests; one feed is worked on by one request at a time. The finished set is cached for an hour when all
+	 * are confirmed, otherwise five minutes, and a release feed that failed is not tried again for ten minutes.
+	 *
+	 * @return array array( map, pending ): the entries finished so far, and whether some are still unchecked.
 	 */
 	public static function compute_checks( $feed, $m, $only = '' ) {
 		$rels = array_slice( self::releases_of( $m, $only ), 0, self::MAX_CHECK );
 		$key  = self::check_key( $feed, $m, self::releases_of( $m, $only ), $only );
-		$out  = array();
-		$end  = microtime( true ) + 25;
-		$any  = false;
+		$wkey = $key . '_w';
+		$work = get_transient( $wkey );
+		$work = is_array( $work ) ? $work : array();
+		$lock = $rels ? self::take_lock( (string) $feed['slug'] ) : null;
+		if ( $rels && ! $lock ) {
+			return array( $work, true ); // someone else is checking this feed: answer with what is known.
+		}
+		$out     = $work;
+		$any     = false;
+		$fetches = 0;
+		$end     = microtime( true ) + self::CHECK_SECONDS;
+		$todo    = false;
 		foreach ( $rels as $r ) {
 			$g = strtolower( $r['feedGuid'] );
 			if ( isset( $out[ $g ] ) ) {
 				continue;
 			}
 			$res = array( 'status' => 'unknown', 'artist' => '', 'roles' => array() );
-			if ( microtime( true ) < $end && ! empty( $r['feedUrl'] ) ) {
-				$xml = PFG_Lookup::fetch_feed( $r['feedUrl'] );
-				if ( ! is_wp_error( $xml ) ) {
-					$i   = self::is_person( $m )
-						? self::inspect_person_credit( $xml, (string) $feed['guid'], PFG_Storage::feed_url( $feed['slug'] ), isset( $m['title'] ) ? (string) $m['title'] : '' )
-						: self::inspect_release( $xml, (string) $feed['guid'], isset( $r['rel'] ) ? $r['rel'] : array(), isset( $m['title'] ) ? (string) $m['title'] : '' );
-					$art = $i['artist'];
-					if ( '' === $art && '' !== $i['artistUrl'] && microtime( true ) < $end ) {
-						$ax  = PFG_Lookup::fetch_feed( $i['artistUrl'] );
-						$art = is_wp_error( $ax ) ? '' : self::channel_title( $ax );
-					}
-					$res = array( 'status' => $i['status'], 'artist' => $art, 'roles' => $i['roles'] );
-					$any = true;
+			$fk  = 'pfg_pf_' . md5( isset( $r['feedUrl'] ) ? (string) $r['feedUrl'] : '' );
+			if ( empty( $r['feedUrl'] ) || get_transient( $fk ) ) {
+				$out[ $g ] = $res; // nothing to read, or it failed a moment ago and is not tried again yet.
+				continue;
+			}
+			if ( $fetches >= self::CHECK_FETCHES || microtime( true ) >= $end ) {
+				$todo = true; // the next request carries on from here.
+				continue;
+			}
+			$xml = PFG_Lookup::fetch_feed( $r['feedUrl'], self::CHECK_TIMEOUT );
+			$fetches++;
+			if ( is_wp_error( $xml ) ) {
+				set_transient( $fk, 1, self::FAIL_WINDOW );
+			} else {
+				$i   = self::is_person( $m )
+					? self::inspect_person_credit( $xml, (string) $feed['guid'], PFG_Storage::feed_url( $feed['slug'] ), isset( $m['title'] ) ? (string) $m['title'] : '' )
+					: self::inspect_release( $xml, (string) $feed['guid'], isset( $r['rel'] ) ? $r['rel'] : array(), isset( $m['title'] ) ? (string) $m['title'] : '' );
+				$art = $i['artist'];
+				if ( '' === $art && '' !== $i['artistUrl'] && $fetches < self::CHECK_FETCHES && microtime( true ) < $end ) {
+					$ax  = PFG_Lookup::fetch_feed( $i['artistUrl'], self::CHECK_TIMEOUT );
+					$fetches++;
+					$art = is_wp_error( $ax ) ? '' : self::channel_title( $ax );
 				}
+				$res = array( 'status' => $i['status'], 'artist' => $art, 'roles' => $i['roles'] );
 			}
 			$out[ $g ] = $res;
 		}
-		// An hour only when every release is confirmed; otherwise five minutes, so a release owner's fix shows up soon.
-		$all_ok = $any;
+		if ( $todo ) {
+			set_transient( $wkey, $out, 300 );
+			self::drop_lock( $lock );
+			return array( $out, true );
+		}
+		// Every release is done. An hour only when every one is confirmed; otherwise five minutes, so a release owner's fix shows up soon.
+		$all_ok = ! empty( $out );
 		foreach ( $out as $o ) {
 			if ( 'confirmed' !== $o['status'] ) {
 				$all_ok = false;
@@ -339,7 +391,11 @@ class PFG_Page {
 			}
 		}
 		set_transient( $key, $out, $all_ok || ! $rels ? self::TTL_CHECK : 300 );
-		return $out;
+		delete_transient( $wkey );
+		if ( $lock ) {
+			self::drop_lock( $lock );
+		}
+		return array( $out, false );
 	}
 
 	public static function route_releases( WP_REST_Request $r ) {
@@ -354,7 +410,11 @@ class PFG_Page {
 		}
 		$only = isset( $r['release'] ) ? (string) $r['release'] : ''; // the details page asks about its one release
 		$c    = self::cached_checks( $feed, $m, $only );
-		return rest_ensure_response( array( 'releases' => null === $c ? self::compute_checks( $feed, $m, $only ) : $c ) );
+		if ( null !== $c ) {
+			return rest_ensure_response( array( 'releases' => $c, 'pending' => false ) );
+		}
+		$res = self::compute_checks( $feed, $m, $only ); // always HTTP 200, so the page keeps asking while "pending".
+		return rest_ensure_response( array( 'releases' => (object) $res[0], 'pending' => (bool) $res[1] ) );
 	}
 
 	private static function badge( $status, $person = false ) {
@@ -660,12 +720,14 @@ if(navigator.share){navigator.share({title:s.getAttribute('data-title'),url:u}).
 var R=d.getElementById('releases');
 if(R&&R.getAttribute('data-src')&&window.fetch){
 var L=R.getAttribute('data-person')?{confirmed:['ok','Credit confirmed'],'name-only':['warn','Partial'],missing:['bad','Not confirmed']}:{confirmed:['ok','2-way confirmed'],'rel-mismatch':['warn','Partial'],missing:['bad','Not confirmed']};
-fetch(R.getAttribute('data-src'),{credentials:'omit'}).then(function(r){return r.json();}).then(function(j){var c=(j&&j.releases)||{};
-[].forEach.call(R.querySelectorAll('.rel'),function(li){var x=c[li.getAttribute('data-guid')]||{},st=li.querySelector('.stat'),by=li.querySelector('.rt-by');
+var tries=0;
+function show(c,done){
+[].forEach.call(R.querySelectorAll('.rel'),function(li){var x=c[li.getAttribute('data-guid')];if(!x&&!done){return;}x=x||{};var st=li.querySelector('.stat'),by=li.querySelector('.rt-by');
 if(by&&x.artist){by.textContent='by '+x.artist;}
 var l=L[x.status];if(st){st.textContent='';if(l){var b=d.createElement('span');b.className='badge '+l[0];b.textContent=l[1];st.appendChild(b);}}
-[].forEach.call(li.querySelectorAll('[data-role]'),function(e){var v=!x.status||x.status==='unknown'?['wait','Not checked']:(x.roles||[]).indexOf(e.getAttribute('data-role'))>=0?['ok','Confirmed']:['bad','Not confirmed'],g=e.querySelector('.badge');g.className='badge '+v[0];g.textContent=v[1];});});
-}).catch(function(){[].forEach.call(R.querySelectorAll('.stat'),function(e){e.textContent='';});[].forEach.call(R.querySelectorAll('[data-role] .badge'),function(e){e.textContent='Not checked';});});}
+[].forEach.call(li.querySelectorAll('[data-role]'),function(e){var v=!x.status||x.status==='unknown'?['wait','Not checked']:(x.roles||[]).indexOf(e.getAttribute('data-role'))>=0?['ok','Confirmed']:['bad','Not confirmed'],g=e.querySelector('.badge');g.className='badge '+v[0];g.textContent=v[1];});});}
+function go(){fetch(R.getAttribute('data-src'),{credentials:'omit'}).then(function(r){if(!r.ok){throw 0;}return r.json();}).then(function(j){var c=(j&&j.releases)||{},more=!!(j&&j.pending);show(c,!more);if(more&&++tries<8){setTimeout(go,1500);}}).catch(function(){});}
+go();}
 })();
 JS;
 	}

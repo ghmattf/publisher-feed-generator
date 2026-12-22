@@ -167,6 +167,15 @@ ok(!PFG_Notify::pending_notices(), 'admin notice: none when payment details did 
 $GLOBALS['__tr'] = []; $wpdb->query('DELETE FROM wp_pfg_limits'); $GLOBALS['__mail'] = [];
 for ($i = 0; $i < 12; $i++) call('PUT', "/me/feeds/$id", ['feed' => feed(['title' => 'Acme Renamed'])], $H);
 ok(count($GLOBALS['__mail']) === PFG_Notify::MAIL_MAX, 'email: at most ' . PFG_Notify::MAIL_MAX . ' an hour to one address (12 saves -> ' . count($GLOBALS['__mail']) . ' emails), so nobody can use it to flood a stranger');
+// TODO 167: routine mail used up the hourly budget, yet a security notice (the feed was deleted) still gets through
+$GLOBALS['__mail'] = []; $wpdb->query('DELETE FROM wp_pfg_limits');
+for ($i = 0; $i < 12; $i++) call('PUT', "/me/feeds/$id", ['feed' => feed(['title' => 'Acme Budget ' . $i])], $H);
+$routine = count($GLOBALS['__mail']); $feedRow = $wpdb->get_row("SELECT * FROM wp_pfg_feeds WHERE id = " . (int) $id, ARRAY_A);
+$GLOBALS['__mail'] = []; PFG_Notify::feed_deleted($feedRow);
+ok($routine === PFG_Notify::MAIL_MAX && count($GLOBALS['__mail']) === 1 && strpos($GLOBALS['__mail'][0]['subject'], 'was deleted') !== false, 'item 167: a security notice has its own budget, so a full routine budget does not stop it');
+$GLOBALS['__mail'] = []; $wpdb->query('DELETE FROM wp_pfg_limits'); for ($i = 0; $i < 12; $i++) PFG_Notify::feed_deleted($feedRow);
+ok(count($GLOBALS['__mail']) === PFG_Notify::SECURITY_MAX, 'item 167: security notices are still capped per address and hour');
+call('PUT', "/me/feeds/$id", ['feed' => feed(['title' => 'Acme Renamed'])], $H); // back to the title the next checks expect
 $GLOBALS['__tr'] = []; $wpdb->query('DELETE FROM wp_pfg_limits'); $GLOBALS['__mail'] = []; delete_option('pfg_payment_notices');
 $noRole = feed(['title' => 'Acme Renamed']); $noRole['releases'] = [['feedGuid' => '07adf84f-c1fa-47a7-a121-0fb544e859bd', 'feedUrl' => 'https://x.example/a.xml', 'medium' => 'music', 'title' => 'A', 'rel' => []]];
 $r = call('PUT', "/me/feeds/$id", ['feed' => $noRole], $H); ok(code($r) === 422, 'server: a release without a role is refused');
@@ -458,6 +467,12 @@ ok(code(upgrade_call($skX, $skN, $pubN, $HC)) === 403, 'old-key signature from a
 $same = nonce(); ok(code(upgrade_call($skC, $skN, $pubN, $HC, $same, $same)) >= 400, 'both keys sharing one nonce refused');
 $me = data(call('GET', '/me')); $HC = ['X-PFG-CSRF' => $me['csrf']]; ok($me['pubkey'] === $pubC, 'failed attempts changed nothing');
 ok(code(upgrade_call($skC, $skA, $pubA, $HC)) === 409, 'new key that already has an account with feeds: refused');
+// TODO 165: a blocked account with no feeds is not erased by an upgrade (that would lift the block)
+$skBl = bin2hex(random_bytes(32)); $pubBl = pubof($skBl); $nBl = nonce(); call('POST', '/auth/login', ['event' => sign($skBl, "$B/auth/login", 'POST', $nBl)]); $_COOKIE['pfg_session'] = $tokC;
+$wpdb->query("UPDATE wp_pfg_accounts SET status = 'blocked' WHERE pubkey = '$pubBl'");
+$HC = ['X-PFG-CSRF' => data(call('GET', '/me'))['csrf']];
+ok(code(upgrade_call($skC, $skBl, $pubBl, $HC)) === 403 && $wpdb->get_var("SELECT status FROM wp_pfg_accounts WHERE pubkey = '$pubBl'") === 'blocked', 'item 165: upgrading to a key whose account is blocked is refused and the block stays');
+$wpdb->query("DELETE FROM wp_pfg_accounts WHERE pubkey = '$pubBl'");
 // a throwaway empty account for the new key is replaced, not blocking
 $nE = nonce(); call('POST', '/auth/login', ['event' => sign($skN, "$B/auth/login", 'POST', $nE)]); $_COOKIE['pfg_session'] = $tokC;
 ok((int) $wpdb->get_var("SELECT COUNT(*) FROM wp_pfg_accounts WHERE pubkey = '$pubN'") === 1, 'precondition: the new key already has an empty account');
@@ -628,7 +643,7 @@ unset($_SERVER['HTTP_CF_CONNECTING_IP']); unset($_SERVER['REMOTE_ADDR']);
   $GLOBALS['__http'] = fn($u, $a) => ['code' => 200, 'body' => $rss('<podcast:publisher><podcast:remoteItem medium="publisher" feedGuid="55555554-2222-4333-8444-555555555555" rel="label" /></podcast:publisher>')];
   $pg = PFG_Page::render('detailsr', $R1)['html'];
   ok(substr_count($pg, 'class="role"') === 2 && substr_count($pg, 'Checking…</span>') === 2 && strpos($pg, 'releases?release=' . $R1) !== false, 'item 156: a card per role, checked for this release only');
-  $q = new WP_REST_Request('GET', '/pfg/v1/page/detailsr/releases'); $q['slug'] = 'detailsr'; $q['release'] = $R1; $d = data(PFG_Page::route_releases($q))['releases'];
+  $q = new WP_REST_Request('GET', '/pfg/v1/page/detailsr/releases'); $q['slug'] = 'detailsr'; $q['release'] = $R1; $d = (array) data(PFG_Page::route_releases($q))['releases'];
   ok(array_keys($d) === [$R1] && $d[$R1]['roles'] === ['label'] && end($GLOBALS['__trttl']) === 300, 'item 156: only the asked release is read, and a missing role is cached briefly');
   $pg = PFG_Page::render('detailsr', $R1)['html'];
   ok(preg_match('#data-role="label"><span>Label</span><span class="badge ok">Confirmed<#', $pg) && preg_match('#data-role="studio"><span>Studio</span><span class="badge bad">Not confirmed<#', $pg) && strpos($pg, '>Partial<') === false, 'item 156: each role has its own badge');
@@ -678,11 +693,33 @@ unset($_SERVER['HTTP_CF_CONNECTING_IP']); unset($_SERVER['REMOTE_ADDR']);
     ['feedGuid' => $RG4, 'feedUrl' => 'https://x.example/gone.xml', 'title' => 'Four', 'feedImg' => '', 'rel' => ['producer']]]];
   PFG_Storage::insert_feed(1, 'relcheck', $OWN, $mm, 'published');
   $rr = function ($slug) { $q = new WP_REST_Request('GET', '/pfg/v1/page/' . $slug . '/releases'); $q['slug'] = $slug; return PFG_Page::route_releases($q); };
+  $rrAll = function ($slug) use ($rr) { for ($i = 0; $i < 10; $i++) { $res = $rr($slug); if (is_wp_error($res) || !data($res)['pending']) break; } return $res; }; // asks again while the server says pending, like the page
   $GLOBALS['__tr'] = []; $wpdb->query('DELETE FROM wp_pfg_limits');
   $pg = PFG_Page::render('relcheck')['html'];
   ok(strpos($pg, 'Valueverse Releases') !== false && strpos($pg, 'data-src="') !== false && substr_count($pg, 'Checking…') === 4 && strpos($pg, '>Share<') !== false && strpos($pg, 'Copy link') === false, 'item 106: heading, Share button (no Copy link); badges start as "Checking…" until the releases are read');
   ok(strpos($pg, 'href="https://phafe.com/musiclink/?album=' . $RG1 . '"') !== false && substr_count($pg, 'musiclink/?album=' . $RG1) === 2 && substr_count($pg, 'target="_blank" rel="noopener"') >= 8, 'item 106: the cover and the title both link to the release page, in a new tab');
-  $res = $rr('relcheck'); $d = data($res)['releases'] ?? [];
+  // TODO 132: a request reads at most 4 feeds, says "pending" and carries on from there on the next request
+  $GLOBALS['__httplog'] = []; $res = $rr('relcheck'); $d1 = (array) (data($res)['releases'] ?? []);
+  ok(!is_wp_error($res) && count($GLOBALS['__httplog']) === 4 && data($res)['pending'] === true && count($d1) === 3 && !isset($d1[$RG4]) && ($d1[$RG1]['status'] ?? '') === 'confirmed' && end($GLOBALS['__httplog'])[2]['timeout'] === 4, 'item 132: the first request reads 4 feeds (4 s each), returns what is finished and says pending');
+  $GLOBALS['__httplog'] = []; $res = $rr('relcheck'); $d = (array) (data($res)['releases'] ?? []);
+  ok(count($GLOBALS['__httplog']) === 1 && data($res)['pending'] === false && count($d) === 4, 'item 132: the next request carries on with the unchecked one only, and is then done');
+  $gone = fn() => count(array_filter($GLOBALS['__httplog'], fn($l) => strpos($l[1], 'gone.xml') !== false));
+  $GLOBALS['__httplog'] = [];
+  // the finished map expires (5 minutes): a feed that failed is still not tried again within its own 10 minutes
+  foreach (array_keys($GLOBALS['__tr']) as $k) { if (strpos($k, 'pfg_pg2_') === 0) unset($GLOBALS['__tr'][$k]); }
+  $res = $rr('relcheck'); $r2 = $rr('relcheck');
+  ok($gone() === 0, 'item 132: a feed that failed is not tried again for 10 minutes');
+  // a lock held by another request: the cached (here empty) answer comes back with pending, and nothing is fetched
+  foreach (array_keys($GLOBALS['__tr']) as $k) { if (strpos($k, 'pfg_pg2_') === 0) unset($GLOBALS['__tr'][$k]); }
+  $wpdb->query("INSERT INTO wp_pfg_limits (bk, hits, expires) VALUES ('" . substr(hash('sha256', 'pagecheck|relcheck'), 0, 32) . "', 1, " . (time() + 10) . ")");
+  $GLOBALS['__httplog'] = []; $res = $rr('relcheck');
+  ok(!is_wp_error($res) && count($GLOBALS['__httplog']) === 0 && data($res)['pending'] === true, 'item 132: while another request holds the lock, nothing is fetched and the answer is pending (HTTP 200)');
+  $wpdb->query("UPDATE wp_pfg_limits SET expires = " . (time() - 1) . " WHERE bk = '" . substr(hash('sha256', 'pagecheck|relcheck'), 0, 32) . "'");
+  $res = $rr('relcheck'); ok(count($GLOBALS['__httplog']) > 0, 'item 132: a lock left by a dead request ends by itself');
+  ok((int) $wpdb->get_var("SELECT COUNT(*) FROM wp_pfg_limits WHERE bk = '" . substr(hash('sha256', 'pagecheck|relcheck'), 0, 32) . "'") === 0, 'item 132: the lock is removed when the request is done');
+  // back to a finished, cached state for the checks below
+  foreach (array_keys($GLOBALS['__tr']) as $k) { if (strpos($k, 'pfg_pg2_') === 0) unset($GLOBALS['__tr'][$k]); }
+  $wpdb->query('DELETE FROM wp_pfg_limits'); for ($i = 0; $i < 3; $i++) { $res = $rr('relcheck'); } $d = (array) (data($res)['releases'] ?? []);
   ok(!is_wp_error($res) && ($d[$RG1]['status'] ?? '') === 'confirmed' && ($d[$RG1]['artist'] ?? '') === 'Acme' && ($d[$RG2]['status'] ?? '') === 'rel-mismatch' && ($d[$RG3]['status'] ?? '') === 'missing' && ($d[$RG3]['artist'] ?? '') === 'Artist Feed Title' && ($d[$RG4]['status'] ?? '') === 'unknown', 'item 106: the releases route gives confirmed / partial / not confirmed / unknown, and reads the artist feed when needed');
   $n = count($GLOBALS['__httplog']); $res = $rr('relcheck'); ok(count($GLOBALS['__httplog']) === $n, 'item 106: the result is cached (no more fetches)');
   $pg = PFG_Page::render('relcheck')['html'];
@@ -703,7 +740,7 @@ unset($_SERVER['HTTP_CF_CONNECTING_IP']); unset($_SERVER['REMOTE_ADDR']);
   $pg = PFG_Page::render('janedoe')['html'];
   ok(strpos($pg, 'Person feed for') !== false && strpos($pg, '>Credits <') !== false && strpos($pg, 'Valueverse Releases') === false && strpos($pg, 'data-person="1"') !== false, 'person page: kicker and heading are for a person feed');
   ok(strpos($pg, 'href="https://bsky.app/profile/jane.example" rel="me noopener"') !== false && strpos($pg, 'insecure.example') === false && strpos($pg, '<h2>Links</h2>') !== false && strpos($pg, 'Mixing engineer') !== false, 'person page: https links with rel="me", no http link, the credit roles are shown');
-  $res = $rr('janedoe'); $d = data($res)['releases'] ?? [];
+  $res = $rrAll('janedoe'); $d = (array) (data($res)['releases'] ?? []);
   ok(($d[$RG1]['status'] ?? '') === 'confirmed' && ($d[$RG2]['status'] ?? '') === 'name-only' && ($d[$RG3]['status'] ?? '') === 'missing', 'person page: credits are confirmed by feedGuid, partial by name only, otherwise missing');
   $pg = PFG_Page::render('janedoe')['html'];
   ok(strpos($pg, 'Credit confirmed') !== false && strpos($pg, 'class="badge warn"') !== false && strpos($pg, 'links back to this publisher feed') === false, 'person page: once cached, badges use credit wording');
@@ -713,7 +750,7 @@ unset($_SERVER['HTTP_CF_CONNECTING_IP']); unset($_SERVER['REMOTE_ADDR']);
   $feedsXml['https://x.example/p3.xml'] = $feedsXml['https://x.example/p2.xml'];
   $GLOBALS['__tr'] = []; $wpdb->query('DELETE FROM wp_pfg_limits');
   $GLOBALS['__http'] = fn($u, $a) => isset($feedsXml[$u]) ? ['code' => 200, 'body' => $feedsXml[$u]] : ['code' => 404, 'body' => ''];
-  $d = data($rr('janedoe'))['releases'] ?? [];
+  $d = (array) (data($rrAll('janedoe'))['releases'] ?? []);
   ok(($d[$RG2]['status'] ?? '') === 'confirmed' && ($d[$RG3]['status'] ?? '') === 'confirmed' && $ttl() === 3600, 'item 138: once every release is confirmed the result is cached for an hour');
   $i = PFG_Page::inspect_person_credit($per('<podcast:person feedUrl="https://phafe.com/wp-content/uploads/rssfeed/janedoe.xml">J</podcast:person>'), $PG, 'https://phafe.com/wp-content/uploads/rssfeed/janedoe.xml', 'Jane Doe');
   ok($i['status'] === 'confirmed' && PFG_Page::inspect_person_credit('<html>', $PG, '', 'x')['status'] === 'unknown', 'person page: matched by feedUrl too; an unreadable feed is unknown');
