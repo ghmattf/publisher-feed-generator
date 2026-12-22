@@ -327,13 +327,22 @@ ok(!$('.pfg-loading') && $$('section.pfg-section').filter(d => !d.hidden).length
   ok(got.length === 0, 'item 150: choosing a picture does not save anything');
   [...$$('button')].find(b => b.textContent === 'Save').click(); await tick(); await tick();
   ok(got.length === 1 && got[0].pic === 'QUJD' && got[0].id === 7, 'item 150: Save sends the cropped picture with the feed');
+  // the Nostr profile picture: only its address is saved, no upload; Remove saves an empty address
+  const NPIC = 'https://img.example/me.png';
+  hh.fetchProfile = async () => ({ picture: NPIC }); hh.getSession = () => ({ kind: 'signer', pubkey: 'ab', npub: 'npub1x' });
+  w.PFGEditor.render($('#c'), { cfg: Object.assign({}, cfg, { picturesAvailable: true }), model: m0, hosted: hd, host: hh, hostingOn: true, importNotes: [], saveDraft() {}, clearDraft() {}, back() {}, h, btn, note, clear }); await tick();
+  const pb = t => [...$$('.pfg-pic-up button')].find(b => b.textContent === t);
+  pb('Use my Nostr profile picture').click(); await tick(); [...$$('button')].find(b => b.textContent === 'Save').click(); await tick(); await tick();
+  ok(got.length === 2 && got[1].image === NPIC && !got[1].pic, 'item 150: using the Nostr profile picture saves only its address (nothing uploaded)');
+  pb('Remove').click(); await tick(); [...$$('button')].find(b => b.textContent === 'Save').click(); await tick(); await tick();
+  ok(got.length === 3 && got[2].image === '' && !got[2].pic, 'item 150: Remove saves the feed with no picture address');
 }
 // not for existing feeds, not anonymous
 let calls = 0; const spy = Object.assign(mkHost(profile), { fetchProfile: () => { calls++; return Promise.resolve(profile); } });
 renderNew(spy, { hosted: { id: 7, slug: 'x', status: 'published', url: 'https://phafe.com/x' } }); await tick();
-ok(calls === 0 && $('#pfg-f-title').value === '', 'existing hosted feed is not prefilled');
+ok($('#pfg-f-title').value === '', 'existing hosted feed is not prefilled'); const callsExisting = calls; // (it only looks up the picture, in the background)
 $('#c').innerHTML = ''; w.PFGEditor.render($('#c'), { cfg, model: w.PFGCore.emptyModel({ defaults: cfg.defaults, platformApplied: [] }), hosted: null, host: spy, importNotes: [], saveDraft() {}, clearDraft() {}, back() {}, h, btn, note, clear }); await tick();
-ok(calls === 0, 'anonymous mode never looks up a profile');
+ok(calls === callsExisting, 'anonymous mode never looks up a profile');
 // "Back to my feeds" only asks when there are unsaved changes
 let backed = 0, confirms = 0; w.confirm = () => { confirms++; return true; };
 const backBtn = () => $$('button').filter(b => b.textContent === 'Back').pop(); // the last one: the editor's own, after the screens' Back buttons

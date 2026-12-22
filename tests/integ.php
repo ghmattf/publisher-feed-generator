@@ -216,6 +216,13 @@ foreach ([['gif', $b64($mkimg(200, 200, 'gif')), 415], ['svg', $b64('<svg xmlns=
 $tooMany = imagecreatetruecolor(5100, 5100); ob_start(); imagepng($tooMany, null, 9); $big = ob_get_clean();
 ok(strlen($big) < PFG_Storage::PIC_MAX_BYTES && code(call('PUT', "/me/feeds/$id", ['feed' => feed(['title' => 'Acme Renamed']), 'picture' => $b64($big)], $H)) === 413, 'item 150: a picture with too many pixels is refused');
 $wpdb->query('DELETE FROM wp_pfg_limits');
+// Remove, or an outside address instead: the feed stops using its picture, so the file goes
+$pr = call('PUT', "/me/feeds/$id", ['feed' => feed(['title' => 'Acme Renamed', 'image' => ''])], $H);
+ok(code($pr) === 200 && !file_exists($picFile) && (data($pr)['feed']['image'] ?? '') === '', 'item 150: removing the picture clears the address from the feed and deletes the file');
+call('PUT', "/me/feeds/$id", ['feed' => feed(['title' => 'Acme Renamed']), 'picture' => $b64($mkimg(300, 300))], $H); $pr2 = file_exists($picFile);
+$pe = call('PUT', "/me/feeds/$id", ['feed' => feed(['title' => 'Acme Renamed', 'image' => 'https://img.example/me.png'])], $H);
+ok($pr2 && code($pe) === 200 && data($pe)['feed']['image'] === 'https://img.example/me.png' && !file_exists($picFile), 'item 150: using an outside picture address (the Nostr profile picture) keeps only the address and deletes the uploaded file');
+$wpdb->query('DELETE FROM wp_pfg_limits');
 // a new feed (the second account has none yet)
 $_COOKIE['pfg_session'] = $tokB; // the second account has no feed yet
 PFG_Verify::$required = false; $nf = call('POST', '/me/feeds', ['slug' => 'pic-new', 'feed' => feed(['title' => 'Pic New']), 'picture' => $b64($mkimg(300, 300))], $HB); PFG_Verify::$required = false;

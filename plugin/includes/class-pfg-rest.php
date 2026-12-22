@@ -598,6 +598,11 @@ class PFG_Rest {
 			}
 		}
 		PFG_Storage::update_feed_data( (int) $feed['id'], $res['model'] );
+		// The picture kept on this site is only deleted when the feed stops using it (removed, or an outside address used instead).
+		$own = PFG_Storage::picture_path( $feed['slug'] );
+		if ( $own && ! $pic && isset( $old['image'] ) && $old['image'] === $own['url'] && ( isset( $res['model']['image'] ) ? $res['model']['image'] : '' ) !== $own['url'] ) {
+			PFG_Storage::delete_picture( $feed['slug'] );
+		}
 		$row = PFG_Storage::get_feed( (int) $feed['id'] );
 		if ( PFG_Feed::payment_fingerprint( $old ) !== PFG_Feed::payment_fingerprint( $res['model'] ) ) {
 			PFG_Notify::payments_changed( $row, 'changed' );

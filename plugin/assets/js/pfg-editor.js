@@ -278,6 +278,7 @@
     var relFolds = []; // {r, set(on)} for the releases drawn now
     var ui = new Map();   // release object -> {status, info, open}
     var pic = { b64: '', dataUrl: '' }; // a profile picture chosen but not saved yet (hosted feeds)
+    var nostrPic = '', picUi = function () {}; // the picture on the signed-in Nostr profile (if any), and the code that shows/hides the picture buttons
     var timer = null, saving = false, slugMsg = '', dirty = false; // dirty: changed since the last save
     var slugAuto = !!(hosted && !hosted.id); // the feed name follows the title until the user types their own
 
@@ -340,30 +341,53 @@
           pimg.onload = function () { pimg.hidden = false; pmsg.textContent = ''; };
           pimg.onerror = function () { pimg.hidden = true; pmsg.textContent = upMode ? 'The current picture could not be loaded.' : 'This image could not be loaded. Check the address.'; };
           // our own picture keeps its address when it is replaced, so ask for it afresh
-          pimg.src = !pic.dataUrl && upMode && /\/[^\/]+\.jpg$/.test(v) && v.indexOf('?') < 0 ? v + '?v=' + openedAt : v;
+          pimg.src = !pic.dataUrl && upMode && v.indexOf(cfg.feedBaseUrl) === 0 && v.indexOf('?') < 0 ? v + '?v=' + openedAt : v;
         };
         input.addEventListener('input', function () { clearTimeout(ptimer); ptimer = setTimeout(showPrev, 400); });
         input.addEventListener('change', function () { clearTimeout(ptimer); showPrev(); });
         input._pfgRefresh = showPrev;
         showPrev();
       }
-      if (upMode && ctx.host && cfg.picturesAvailable) {
-        var fileIn = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', hidden: '', 'aria-label': 'Choose a picture to upload' });
+      if (upMode && ctx.host) {
         var upMsg = h('div', { class: 'pfg-hint', role: 'status' });
-        var upBtn = btn('', 'pfg-btn-small', function () { upMsg.textContent = ''; fileIn.value = ''; fileIn.click(); });
-        var labelUp = function () { upBtn.textContent = pic.dataUrl || Core.line(input.value) ? 'Replace picture' : 'Upload a picture'; };
-        labelUp();
-        fileIn.addEventListener('change', function () {
-          var f = fileIn.files && fileIn.files[0], bad = pictureProblem(f);
-          if (bad) { upMsg.textContent = bad; return; }
-          openCropper(h, btn, f, function (b64, dataUrl) {
-            pic.b64 = b64; pic.dataUrl = dataUrl; // sent with the feed when it is saved
-            input.dispatchEvent(new Event('input', { bubbles: true })); // counts as a change: the feed is saved with it
-            showPrev(); labelUp();
-            upMsg.textContent = 'Picture chosen. It is published when you save the feed.';
+        var setImage = function (v) { // the address in the feed changes: the same as typing it
+          input.value = v; input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('change', { bubbles: true }));
+          picUi();
+        };
+        var fileIn = null, upBtn = null;
+        if (cfg.picturesAvailable) {
+          fileIn = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', hidden: '', 'aria-label': 'Choose a picture to upload' });
+          upBtn = btn('', 'pfg-btn-small', function () { upMsg.textContent = ''; fileIn.value = ''; fileIn.click(); });
+          fileIn.addEventListener('change', function () {
+            var f = fileIn.files && fileIn.files[0], bad = pictureProblem(f);
+            if (bad) { upMsg.textContent = bad; return; }
+            openCropper(h, btn, f, function (b64, dataUrl) {
+              pic.b64 = b64; pic.dataUrl = dataUrl; // sent with the feed when it is saved
+              input.dispatchEvent(new Event('input', { bubbles: true })); // counts as a change: the feed is saved with it
+              showPrev(); picUi();
+              upMsg.textContent = 'Picture chosen. It is published when you save the feed.';
+            });
           });
+        }
+        // The picture on the person's Nostr profile can be used as it is: only its address goes in the feed, nothing is copied here.
+        var useBtn = btn('Use my Nostr profile picture', 'pfg-btn-small', function () {
+          pic.b64 = ''; pic.dataUrl = '';
+          setImage(nostrPic);
+          upMsg.textContent = 'Using your Nostr profile picture. Save the feed to publish it.';
         });
-        upEl = h('div', { class: 'pfg-pic-up' }, [upBtn, fileIn, upMsg]);
+        var rmBtn = btn('Remove', 'pfg-btn-small', function () {
+          pic.b64 = ''; pic.dataUrl = '';
+          setImage('');
+          upMsg.textContent = 'Picture removed. Save the feed to publish the change.';
+        });
+        picUi = function () {
+          var cur = Core.line(input.value), has = !!(pic.dataUrl || cur);
+          if (upBtn) upBtn.textContent = has ? 'Replace picture' : 'Upload a picture';
+          useBtn.hidden = !nostrPic || (!pic.dataUrl && cur === nostrPic); // already the one in the feed
+          rmBtn.hidden = !has;
+        };
+        picUi();
+        upEl = h('div', { class: 'pfg-pic-up' }, [upBtn, useBtn, rmBtn, fileIn, upMsg]);
       }
       var kids = upMode ? [h('label', { text: label }), hintEl, prevEl, upEl, err] : [h('label', { for: id, text: label }), input, hintEl, prevEl, err];
       // Language: the hint comes first, then the chosen language in bold with a Change button; the
@@ -1072,6 +1096,7 @@
         if (fillIfEmpty('description', f.about)) filled.push('description');
         if (fillIfEmpty('link', f.website)) filled.push('website');
         if (profile && gotNpub) filled.push('npub');
+        nostrPic = f.picture; picUi(); // offered as a button, not filled in
         autoSlug();
         changed(true); dirty = wasDirty; // filled in by us, not edited by the user
         reveal();
@@ -1082,6 +1107,10 @@
       }, function () { clearTimeout(giveUp); reveal(); });
     }
     if (hosted && !hosted.id && ctx.host) prefillFromNostr();
+    else if (hosted && ctx.host && ctx.host.fetchProfile && ctx.host.getSession && !ctx.paymentsLocked) { // an existing feed: only look for the profile picture, in the background
+      var ss = ctx.host.getSession();
+      if (ss && ss.pubkey) ctx.host.fetchProfile(ss.pubkey).then(function (profile) { if (container.isConnected !== false) { nostrPic = Core.profileToFields(profile).picture; picUi(); } }, function () {});
+    }
   }
 
   window.PFGEditor = { render: render, checkRelease: checkRelease, releaseBadge: releaseBadge, releaseActions: releaseActions };
